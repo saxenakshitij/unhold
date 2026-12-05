@@ -4,7 +4,7 @@
 PY := .venv/bin/python
 PIP := .venv/bin/pip
 
-.PHONY: help venv install seed reset run dev test verify clean
+.PHONY: help venv install seed reset run dev test verify eval clean
 
 help:
 	@echo "make install   create .venv and install dependencies"
@@ -13,6 +13,7 @@ help:
 	@echo "make run       serve API + console on http://127.0.0.1:8010"
 	@echo "make test      run the test suite"
 	@echo "make verify    check ledger integrity on the live database"
+	@echo "make eval      run the voice eval cases (AGENT=card_specialist, LIVE=1 for Gemini)"
 
 venv:
 	@test -d .venv || python3 -m venv .venv
@@ -37,6 +38,9 @@ test: install
 
 verify: install
 	$(PY) -m cms.verify
+
+eval: install
+	$(PY) scripts/run_evals.py $(if $(AGENT),--agent $(AGENT),) $(if $(LIVE),--engine live,)
 
 clean:
 	rm -f var/cms.db

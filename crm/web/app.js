@@ -3690,6 +3690,10 @@ async function renderAgents() {
           <div class="list-row"><span class="k">Actions</span><span class="v">${a.actions}</span></div>
           <div class="list-row"><span class="k">Escalated</span><span class="v">${a.escalated}</span></div>
           <div class="list-row"><span class="k">Money moved</span><span class="v">${money(a.amount_moved_paise)}</span></div>
+          ${a.turns !== undefined && a.kind ? `
+          <div class="list-row"><span class="k">Turns answered</span><span class="v">${a.turns}</span></div>
+          <div class="list-row"><span class="k">Avg reply time</span><span class="v">${a.avg_latency_ms == null ? "—" : a.avg_latency_ms + " ms"}</span></div>
+          <div class="list-row"><span class="k">Hand-offs to a person</span><span class="v">${a.handoffs || 0}</span></div>` : ""}
         </div>
         <div class="btn-row" style="margin-top:10px">
           <button class="btn btn-secondary btn-sm" data-agent-sessions="${esc(a.voice_agent_id)}">View sessions</button>
@@ -3711,8 +3715,7 @@ async function renderAgents() {
       </div>
       <div class="field"><label>Agent Mode</label>
         <select name="mode">
-          <option value="HARNESS">Voice harness: coordinator + specialists (verifies, confirms, remembers the call)</option>
-          <option value="INBOUND">Inbound Support Coordinator (Queries / Requests / Disputes)</option>
+          <option value="HARNESS">Inbound voice harness: coordinator + specialists (verifies, confirms, remembers the call)</option>
           <option value="PRE_DUE_REMINDER">Outbound: Pre-Due Payment Reminder</option>
           <option value="COLLECTIONS_OTS">Outbound: Delinquency Collections &amp; OTS</option>
           <option value="SURPLUS_REFUND">Outbound: Surplus refund bank details</option>

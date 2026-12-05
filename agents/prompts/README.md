@@ -42,3 +42,19 @@ shared default; each agent writes its own `system`, `objective`, `guidelines` an
 
 Keep the text short and spoken-friendly: no markdown in what the agent says, one or two
 sentences a turn.
+
+## Languages
+
+Behavioural instructions are one English text per agent. What differs by language:
+
+* `persona.hi-IN.md` / `persona.hinglish.md` (shared): register, script, which banking words stay in
+  English, how numbers and dates are said. A variant replaces the `*` text of that type for that
+  language, so it is complete on its own.
+* A **PREFERRED TERMS** section built from `agents/locales/<id>/glossary.yaml` is added to the
+  prompt for non-English calls.
+* Everything the *harness* says (fixed phrases, read-backs, outcome sentences, request names,
+  amounts, dates, reference numbers) comes from the locale pack, never from a model.
+
+A new language is `agents/locales/<id>/` plus a `persona.<id>.md`; the registry, the prompt
+manager and the coordinator contract pick it up with no code change.
+

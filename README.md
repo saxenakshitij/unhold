@@ -140,8 +140,9 @@ the sentences the agents read at the start of every session; the policy screen
 previews the same text live. Activating a version is what changes agent behaviour.
 The new request types are card upgrade (along the policy's variant path, with
 approval), domestic/international usage on or off, statement re-send (capped), and
-address update (cooling-off period). OTP caller verification is off; set
-`CMS_REQUIRE_CALLER_VERIFICATION=1` to turn it back on.
+address update (cooling-off period). Inbound callers are always verified by the
+voice harness (date of birth plus the last four digits of a card or the registered
+mobile) before any account information or action; the old optional OTP flag is gone.
 
 **Outbound calls** — two more CAMPAIGN policies. `CAMPAIGN_SURPLUS_REFUND` queues
 a call when a surplus has sat unused past `min_surplus_age_days` (7); the
@@ -202,6 +203,35 @@ decision with consequences:
   handed to a person), never retried blindly.
 * **Turns are serialised by the database** (a lease and a session version), so several workers
   cannot process the same call at once.
+
+Inbound calls are always on the harness (`mode` INBOUND is an alias for HARNESS; there is no
+keyword fallback, so no model key means a 503). Live inbound voice (`/live`) is refused until the
+voice layer exists. The outbound campaign agents still use the older runtime until W10.
+
+**What a specialist knows.** Four kinds of data, each versioned and pinned by the agent
+version that was released with it, so a change reaches callers only through a new version, an
+evaluation and a second approver:
+
+* `docs/agents/*.md` the agent sheets (scope, owned codes, tools).
+* `agents/prompts/` behavioural instructions, in English, shared across languages.
+* `specs/requests/<CODE>.yaml` one specification per request: the customer's problem, what to
+  collect and from where, the workflow, the decision rules, the read-back, how each outcome is
+  worded. They guide the agent; the policy engine and `ServiceRequestService.validate` stay the
+  authority, and tests prove each spec's examples pass or fail validation as stated.
+* `agents/locales/<language>/` everything a caller reads or hears: fixed phrases and outcome
+  sentences, spoken request names, read-back templates, a glossary, number and date rules. Adding
+  a language is a folder, a persona prompt and a passing completeness check; no code changes.
+
+**The read-back is the harness's, not the model's.** Before a change the caller hears a
+sentence built from the *stored* arguments of the pending confirmation and the locale's
+template, so they confirm exactly what will run, with amounts, dates and digits rendered by the
+locale.
+
+**Evaluation.** Cases live in `evals/<agent>/*.yaml` and are scored on six dimensions: intent,
+workflow, tools, policy, resolution, conversation. `make eval` replays them on a scripted model
+through the real harness on a fresh database; `make eval LIVE=1` uses Gemini and a rubric judge
+that scores correctness and naturalness separately (costs money). `.venv/bin/python
+scripts/check_agent_sheets.py` checks the sheets, locale packs and specs together.
 
 `python scripts/harness_smoke.py` plays five short conversations against the real model (needs
 `GEMINI_API_KEY` in `.env`; it costs a few cents) and prints routing, tools, real token counts

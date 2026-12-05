@@ -45,6 +45,7 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/cards/{}/replace", (("support", "card_replacement"),)),
     ("POST", "/cms/v1/cards/{}/block", (("support", "card_block"), ("support", "card_lock"))),
     ("POST", "/cms/v1/cards/{}/unblock", (("support", "card_block"), ("support", "card_lock"))),
+    ("POST", "/cms/v1/cards/{}/pin/reset", (("support", "card_lock"),)),
     ("POST", "/cms/v1/accounts/{}/block", (("blocks", "apply_temp_block"), ("blocks", "apply_perm_block"))),
     ("POST", "/cms/v1/accounts/{}/unblock", (("blocks", "remove_block"),)),
     ("POST", "/cms/v1/accounts/{}/block-codes", (("blocks", "apply_temp_block"), ("blocks", "apply_perm_block"))),

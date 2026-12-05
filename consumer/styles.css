@@ -235,6 +235,11 @@ details.card summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .chips button[aria-checked="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
 a.item.link-row { text-decoration: none; color: inherit; }
 .item.req { align-items: flex-start; }
-.code-input { font-family: var(--mono); font-size: 22px; letter-spacing: .4em; text-align: center; }
 .split-actions { display: flex; justify-content: space-between; gap: 8px; }
 textarea { resize: vertical; }
+a.switch-row.link-row { text-decoration: none; color: inherit; }
+a.switch-row .btn.ghost { flex: none; }
+.pin-input { font-family: var(--mono); font-size: 20px; letter-spacing: .5em; text-align: center; }
+.gateway { border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 16px; background: var(--subtle); }
+.gateway-head { display: flex; justify-content: space-between; align-items: center; font-weight: 800; margin-bottom: 6px; }
+.done-mark.fail { background: var(--crimson-soft); color: var(--crimson); }

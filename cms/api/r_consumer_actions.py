@@ -38,6 +38,7 @@ from cms.models import (
 )
 from cms.services.billing import BillingService
 from cms.services.blockcodes import BlockCodeService
+from cms.services.card_pin import CardPinService
 from cms.services.cards import CardService
 from cms.services.disputes import DisputeService
 from cms.services.ledger import LedgerService
@@ -61,8 +62,13 @@ def _actor(customer: Customer) -> str:
 # ---------------------------------------------------------------------------
 # Pay a bill
 # ---------------------------------------------------------------------------
+PAY_METHODS = {"UPI": "UPI", "DEBIT_CARD": "Debit card", "NETBANKING": "Net banking"}
+
+
 class PaymentIn(BaseModel):
     amount_paise: int = Field(gt=0, le=10_000_000_000)
+    #: How the customer paid at the (simulated) gateway; kept on the receipt.
+    method: Literal[tuple(PAY_METHODS)] = "UPI"  # type: ignore[valid-type]
 
 
 @router.post("/accounts/{account_id}/payments", status_code=201,
@@ -88,17 +94,20 @@ def pay(account_id: str, payload: PaymentIn,
         reference = "APP" + op.operation_id.rsplit("_", 1)[-1][-10:].upper()
         service = BillingService(session)
         result = service.receive_repayment(
-            account.account_id, amount_paise=payload.amount_paise, channel="APP",
+            account.account_id, amount_paise=payload.amount_paise,
+            channel=f"APP_{payload.method}",
             external_ref=reference, operation_id=op.operation_id)
         after = service.ledger.balance(account.account_id)
         return {"account_id": account.account_id, "reference": reference,
+                "method": payload.method, "method_label": PAY_METHODS[payload.method],
                 "amount_paise": payload.amount_paise,
                 "allocated_paise": result.get("allocated_paise", 0),
                 "outstanding_paise": after.total_outstanding_paise,
                 "paid_at": datetime.now(UTC).isoformat()}
 
     return run_operation(session, operation_type="REPAYMENT", key=key,
-                         payload={"account_id": account.account_id, "channel": "APP",
+                         payload={"account_id": account.account_id,
+                                  "channel": f"APP_{payload.method}",
                                   "amount_paise": payload.amount_paise},
                          actor_name=_actor(customer), account_id=account.account_id, fn=work)
 
@@ -152,6 +161,7 @@ def _card_view(session: Session, card: Card) -> dict:
         "usable": usable,
         "replaces": card.replaced_card_id,
         "controls": {f: bool(getattr(card, f)) for f in CONTROL_FIELDS},
+        **CardPinService(session).status(card.card_id),
     }
 
 
@@ -241,6 +251,34 @@ def controls(card_id: str, payload: ControlsIn,
     record_operation(session, "CARD_CONTROLS", actor=_actor(customer),
                      account_id=card.account_id, payload={"card_id": card.card_id,
                                                          **changes},
+                     result={"card_id": card.card_id})
+    session.commit()
+    return _card_view(session, card)
+
+
+class PinIn(BaseModel):
+    pin: str = Field(min_length=4, max_length=4, pattern=r"^[0-9]{4}$")
+    current_pin: str | None = Field(default=None, min_length=4, max_length=4,
+                                    pattern=r"^[0-9]{4}$")
+
+
+@router.put("/cards/{card_id}/pin", summary="Set or change the card PIN")
+def set_pin(card_id: str, payload: PinIn, customer: Customer = Depends(consumer_customer),
+            session: Session = Depends(db)):
+    card = _card_for(session, customer, card_id)
+    result = CardPinService(session).set_pin(card.card_id, payload.pin,
+                                             current_pin=payload.current_pin,
+                                             actor=_actor(customer))
+    if not result["changed"]:
+        session.commit()  # keep the attempt count; the refusal below rolls back
+        raise ValidationFailed(result["message"], code=result["code"],
+                               details={"attempts_left": result["attempts_left"]})
+    from cms.services.ledger import record_operation
+
+    # The PIN itself is never recorded, only that it changed.
+    record_operation(session, "CARD_PIN_SET", actor=_actor(customer),
+                     account_id=card.account_id,
+                     payload={"card_id": card.card_id, "first_time": result["first_time"]},
                      result={"card_id": card.card_id})
     session.commit()
     return _card_view(session, card)

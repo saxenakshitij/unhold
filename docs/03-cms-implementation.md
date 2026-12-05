@@ -1122,8 +1122,8 @@ that the voice agents answer — without telephony.
 ### Sign-in
 
 Mobile number only, no password and no OTP, exactly as asked. The trade is
-explicit: this is a simulation, so the switch `CMS_CONSUMER_PHONE_LOGIN` (default on)
-turns it off per environment, and the login issues a signed, 12-hour token bound to
+explicit: this is a simulation, so the switch `CMS_CONSUMER_PHONE_LOGIN` (on by default in
+local and test only) controls it per environment, and the login issues a signed, 12-hour token bound to
 one customer. Every read then goes through that token plus an ownership check, so
 one customer can never read another's account even though they know the id.
 

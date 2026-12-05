@@ -1,4 +1,4 @@
-"""Consumer app self-service: sign-in codes, paying, cards, statements,
+"""Consumer app self-service: sign-in switch, paying, cards, statements,
 disputes, requests, rewards, EMI conversion and profile."""
 from __future__ import annotations
 
@@ -15,51 +15,14 @@ def _signed_in(client, mobile="9876512477"):
 
 
 # -- sign-in -------------------------------------------------------------------
-def test_sign_in_needs_the_code_and_a_code_works_once(client):
-    _setup(client, mobile="9876512401")
-    sent = client.post(f"{APP}/login", json={"mobile": "9876512401"}).json()
-    assert "token" not in sent and sent["sent_to"].endswith("2401")
-    wrong = client.post(f"{APP}/login/verify",
-                        json={"challenge_id": sent["challenge_id"], "code": "000000"
-                              if sent["dev_code"] != "000000" else "111111"})
-    assert wrong.status_code == 422
-    assert wrong.json()["error"]["details"]["attempts_left"] == 4
-    ok = client.post(f"{APP}/login/verify",
-                     json={"challenge_id": sent["challenge_id"], "code": sent["dev_code"]})
-    assert ok.status_code == 200 and ok.json()["token"]
-    again = client.post(f"{APP}/login/verify",
-                        json={"challenge_id": sent["challenge_id"], "code": sent["dev_code"]})
-    assert again.status_code == 409 and again.json()["error"]["code"] == "OTP_USED"
-
-
-def test_wrong_codes_lock_the_challenge(client):
-    _setup(client, mobile="9876512402")
-    sent = client.post(f"{APP}/login", json={"mobile": "9876512402"}).json()
-    bad = "000000" if sent["dev_code"] != "000000" else "111111"
-    for _ in range(5):
-        r = client.post(f"{APP}/login/verify",
-                        json={"challenge_id": sent["challenge_id"], "code": bad})
-    assert r.json()["error"]["code"] == "OTP_LOCKED"
-    r = client.post(f"{APP}/login/verify",
-                    json={"challenge_id": sent["challenge_id"], "code": sent["dev_code"]})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "OTP_LOCKED"
-
-
-def test_sign_in_codes_are_rate_limited(client):
-    _setup(client, mobile="9876512403")
-    codes = [client.post(f"{APP}/login", json={"mobile": "9876512403"}).status_code
-             for _ in range(4)]
-    assert codes == [200, 200, 200, 429]
-
-
 def test_demo_helpers_are_off_outside_demo_mode(client, monkeypatch):
     from cms.api import r_consumer
 
     _setup(client, mobile="9876512404")
     monkeypatch.setattr(r_consumer, "DEMO_MODE", False)
     assert client.get(f"{APP}/demo-customers").status_code == 404
-    sent = client.post(f"{APP}/login", json={"mobile": "9876512404"}).json()
-    assert "dev_code" not in sent
+    r = client.post(f"{APP}/login", json={"mobile": "9876512404"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "CONSUMER_LOGIN_DISABLED"
 
 
 # -- pay -----------------------------------------------------------------------
@@ -72,6 +35,7 @@ def test_paying_reduces_what_is_owed_and_replays_on_retry(client):
                         json={"amount_paise": 150_000})
     assert first.status_code == 201, first.text
     assert first.json()["outstanding_paise"] == before - 150_000
+    assert first.json()["method"] == "UPI"  # the default
     again = client.post(f"{APP}/accounts/{acc}/payments", headers=headers,
                         json={"amount_paise": 150_000})
     assert again.json().get("replayed") is True
@@ -93,14 +57,37 @@ def test_a_retried_full_payment_replays_instead_of_saying_nothing_is_due(client)
     assert again.json()["reference"] == first.json()["reference"]
 
 
+def test_a_payment_is_one_activity_row_for_its_full_amount(client):
+    ids, acc, h = _signed_in(client)
+    _authorise_and_settle(client, ids["account"], 2_500_000)
+    client.post(f"{APP}/accounts/{acc}/payments", headers=h, json={"amount_paise": 300_000})
+    client.post(f"{APP}/accounts/{acc}/rewards/redeem", headers=h, json={"points": 200})
+    items = client.get(f"{APP}/accounts/{acc}/transactions", headers=h).json()["items"]
+    credits = [i for i in items if i["direction"] == "C"]
+    assert [(c["label"], c["amount_paise"]) for c in credits] == [
+        ("Reward points redeemed", 5_000), ("Payment received", 300_000)]
+    assert not any("applied" in (i["narrative"] or "") for i in items)
+    # The receipt opens like any other row; an allocation line does not.
+    base = f"{APP}/accounts/{acc}/transactions"
+    assert client.get(f"{base}/{credits[1]['entry_id']}", headers=h).status_code == 200
+    page = client.get(f"{base}?limit=2", headers=h).json()["items"]
+    assert len(page) == 2
+
+
 def test_paying_more_than_owed_or_nothing_owed_is_refused(client):
     ids, acc, h = _signed_in(client)
     nothing = client.post(f"{APP}/accounts/{acc}/payments", headers=h,
                           json={"amount_paise": 100})
     assert nothing.status_code == 409 and nothing.json()["error"]["code"] == "NOTHING_DUE"
     _authorise_and_settle(client, ids["account"], 100_000)
+    bad_method = client.post(f"{APP}/accounts/{acc}/payments", headers=h,
+                             json={"amount_paise": 100, "method": "CASH"})
+    assert bad_method.status_code == 422
+    card = client.post(f"{APP}/accounts/{acc}/payments", headers=h,
+                       json={"amount_paise": 100, "method": "DEBIT_CARD"})
+    assert card.status_code == 201 and card.json()["method_label"] == "Debit card"
     over = client.post(f"{APP}/accounts/{acc}/payments", headers=h,
-                       json={"amount_paise": 100_001})
+                       json={"amount_paise": 100_000})
     assert over.status_code == 422
     assert over.json()["error"]["code"] == "AMOUNT_ABOVE_OUTSTANDING"
 
@@ -326,4 +313,75 @@ def test_a_program_without_block_codes_gets_a_plain_refusal(client):
     finally:
         row.block_code_alias_name = "CARD_TEMP_BLOCK"
         session.commit()
+        session.close()
+
+
+def test_bootstrap_tops_up_missing_block_codes(session):
+    from cms.bootstrap import _ensure_block_codes
+    from cms.models import BlockCode, Program
+
+    assert _ensure_block_codes(session) == 0  # a complete catalogue is left alone
+    program_id = session.query(Program).first().program_id
+    row = session.query(BlockCode).filter_by(program_id=program_id,
+                                             block_code_alias_name="CARD_LOST").one()
+    row.block_code_alias_name = "CARD_LOST_OLD"
+    session.flush()
+    try:
+        assert _ensure_block_codes(session) == 1
+        assert session.query(BlockCode).filter_by(
+            program_id=program_id, block_code_alias_name="CARD_LOST").count() == 1
+    finally:
+        session.rollback()
+
+
+# -- card PIN ------------------------------------------------------------------
+def test_set_and_change_a_card_pin(client):
+    _, acc, h = _signed_in(client)
+    card = _first_card(client, acc, h)
+    assert card["pin_set"] is False
+    url = f"{APP}/cards/{card['card_id']}/pin"
+    for weak in ("1111", "1234", "9876"):
+        r = client.put(url, headers=h, json={"pin": weak})
+        assert r.status_code == 422 and r.json()["error"]["code"] == "PIN_TOO_WEAK", weak
+    assert client.put(url, headers=h, json={"pin": "12a4"}).status_code == 422
+    first = client.put(url, headers=h, json={"pin": "4071"})
+    assert first.status_code == 200 and first.json()["pin_set"] is True
+    assert "4071" not in first.text
+    # Changing needs the current PIN.
+    r = client.put(url, headers=h, json={"pin": "5182"})
+    assert r.json()["error"]["code"] == "CURRENT_PIN_REQUIRED"
+    r = client.put(url, headers=h, json={"pin": "4071", "current_pin": "4071"})
+    assert r.json()["error"]["code"] == "PIN_UNCHANGED"
+    ok = client.put(url, headers=h, json={"pin": "5182", "current_pin": "4071"})
+    assert ok.status_code == 200, ok.text
+
+
+def test_wrong_current_pins_lock_changes_until_support_resets(client):
+    from cms.core.db import SessionLocal
+    from cms.models import CardPin, Operation
+
+    _, acc, h = _signed_in(client)
+    card = _first_card(client, acc, h)
+    url = f"{APP}/cards/{card['card_id']}/pin"
+    client.put(url, headers=h, json={"pin": "4071"})
+    codes = [client.put(url, headers=h, json={"pin": "5182", "current_pin": "0000"})
+             .json()["error"] for _ in range(3)]
+    assert [c["details"]["attempts_left"] for c in codes] == [2, 1, 0]
+    assert codes[-1]["code"] == "PIN_LOCKED"
+    r = client.put(url, headers=h, json={"pin": "5182", "current_pin": "4071"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "PIN_LOCKED"
+    assert _first_card(client, acc, h)["pin_locked"] is True
+
+    reset = client.post(f"/api/cms/v1/cards/{card['card_id']}/pin/reset")
+    assert reset.status_code == 200 and reset.json()["reset"] is True
+    assert client.put(url, headers=h, json={"pin": "5182"}).status_code == 200
+
+    session = SessionLocal()
+    try:
+        row = session.get(CardPin, card["card_id"])
+        assert row.pin_hash and "5182" not in row.pin_hash
+        logged = " ".join(str(o.payload) + str(o.result)
+                          for o in session.query(Operation).all())
+        assert "5182" not in logged and "4071" not in logged
+    finally:
         session.close()

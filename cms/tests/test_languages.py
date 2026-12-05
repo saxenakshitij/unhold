@@ -117,11 +117,21 @@ def test_chat_follows_the_saved_preference_and_rejects_unknown_languages(client,
     assert bad.status_code == 422
 
 
-def test_live_speech_config_uses_the_language_speech_code():
-    from agents.config import build_live_speech_config
+def test_live_speech_config_leaves_the_language_free_to_switch_mid_call():
+    """The live voice is not pinned to a locale, so it can follow the caller into
+    another language; the opening language reaches the model through the prompt."""
+    from agents import multilingual
+    from agents.config import ADK_LIVE_VOICE_NAME, build_live_speech_config
 
-    assert build_live_speech_config("ta-IN").language_code == "ta-IN"
-    assert build_live_speech_config().language_code.endswith("-IN")
+    config = build_live_speech_config("ta-IN", voice_name="Puck")
+    assert config.language_code is None
+    assert config.voice_config.prebuilt_voice_config.voice_name == "Puck"
+    default = build_live_speech_config()
+    assert default.voice_config.prebuilt_voice_config.voice_name == ADK_LIVE_VOICE_NAME
+
+    prompt = multilingual.instruction("ta")
+    assert "Opening language" in prompt and "Tamil" in prompt
+    assert "switch" in prompt.lower()
 
 
 def test_preferred_language_learns_from_majority_of_sessions(session, account):

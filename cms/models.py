@@ -1714,6 +1714,23 @@ class RewardEntry(Base, TimestampMixin):
 # ---------------------------------------------------------------------------
 # Verification, customer care and offers
 # ---------------------------------------------------------------------------
+class CardPin(Base, TimestampMixin):
+    """The card PIN, as a salted slow hash only. One row per card once a PIN is set.
+
+    Kept apart from ``card`` so adding it needs no column migration, and so the
+    secret never rides along when a card row is serialised.
+    """
+    __tablename__ = "card_pin"
+
+    card_id: Mapped[str] = mapped_column(ForeignKey("card.card_id"), primary_key=True)
+    pin_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    salt: Mapped[str] = mapped_column(String(32), nullable=False)
+    set_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    set_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    locked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
 class OtpChallenge(Base, TimestampMixin):
     """A one-time code sent to the registered mobile to confirm a sensitive change.
 

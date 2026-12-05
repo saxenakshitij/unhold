@@ -1,4 +1,4 @@
-/* Unhold consumer app: sign in with a one-time code, read and manage the account, call support. */
+/* Unhold consumer app: sign in by mobile, read and manage the account, call support. */
 const API = "/api/app/v1";
 const state = { token: null, customer: null, accounts: [], account: null,
                 call: null, callBusy: false, route: "login" };
@@ -53,7 +53,6 @@ const FRIENDLY = {
   CARD_REPLACEMENT_BLOCKED: "A new card can't be issued on this account right now. Call support.",
   INSUFFICIENT_POINTS: "You don't have that many points.",
   REWARDS_NOT_OFFERED: "This card doesn't earn reward points.",
-  OTP_RATE_LIMITED: "Too many codes sent. Wait a few minutes and try again.",
 };
 
 async function api(path, { method = "GET", body, idem } = {}) {
@@ -153,7 +152,7 @@ function renderLogin() {
       <div class="login-mark">U</div>
       <h1 class="title">Your Unhold account</h1>
       <p class="muted" style="margin:8px 0 0">Sign in with the mobile number registered with the bank.
-        We'll send a 6-digit code to it.</p>
+        No password or OTP in this simulation.</p>
     </div>
     <form id="login-form" class="card" style="display:flex;flex-direction:column;gap:12px" novalidate>
       <div class="field">
@@ -161,10 +160,10 @@ function renderLogin() {
         <input id="mobile" name="mobile" inputmode="numeric" autocomplete="tel"
           placeholder="10-digit mobile number" maxlength="13" required />
       </div>
-      <button class="btn block" type="submit">Send code</button>
+      <button class="btn block" type="submit">Continue</button>
     </form>
     <div id="demo-box" hidden>
-      <div class="hint">Demo customers (this environment only)</div>
+      <div class="hint">Demo customers sign in instantly.</div>
       <div class="demo-list" id="demo-list"></div>
     </div>`;
   $("#login-form").addEventListener("submit", async (e) => {
@@ -172,8 +171,13 @@ function renderLogin() {
     const mobile = $("#mobile").value.replace(/[^0-9+]/g, "");
     if (!/^\+?[0-9]{10,15}$/.test(mobile)) { toast("Enter your 10-digit mobile number.", "error"); $("#mobile").focus(); return; }
     await once(e.submitter || $("#login-form button"), async () => {
-      const sent = await api("/login", { method: "POST", body: { mobile } });
-      renderCode(mobile, sent);
+      const data = await api("/login", { method: "POST", body: { mobile } });
+      state.token = data.token; state.customer = data.customer;
+      state.accounts = data.accounts || [];
+      state.account = state.accounts[0] || null;
+      sessionStorage.removeItem("unhold.consumer.call");
+      sessionStorage.setItem("unhold.consumer.token", state.token);
+      location.hash = "#/home";
     });
   });
   api("/demo-customers").then((data) => {
@@ -182,62 +186,6 @@ function renderLogin() {
     box.innerHTML = data.items.slice(0, 4).map((c) =>
       `<button type="button" data-demo="${esc(c.mobile)}"><strong>${esc(c.name)}</strong><span class="mono">${esc(c.mobile)}</span></button>`).join("");
   }).catch(() => {});
-}
-
-function renderCode(mobile, sent) {
-  $("#screen").innerHTML = `
-    <div class="login-hero">
-      <div class="login-mark">U</div>
-      <h1 class="title">Enter the code</h1>
-      <p class="muted" style="margin:8px 0 0">We sent a 6-digit code to ${esc(sent.sent_to)}.
-        It works for ${Math.round((sent.expires_in_seconds || 600) / 60)} minutes.</p>
-    </div>
-    <form id="code-form" class="card" style="display:flex;flex-direction:column;gap:12px" novalidate>
-      <div class="field">
-        <label for="code">6-digit code</label>
-        <input id="code" class="code-input" inputmode="numeric" autocomplete="one-time-code"
-          pattern="[0-9]*" maxlength="6" placeholder="••••••" required />
-      </div>
-      ${sent.dev_code ? `<p class="note" style="margin:0">Demo: there's no SMS here, so your code is
-        <strong class="mono">${esc(sent.dev_code)}</strong>.</p>` : ""}
-      <button class="btn block" type="submit">Sign in</button>
-      <div class="split-actions">
-        <button class="btn ghost" type="button" id="resend">Send a new code</button>
-        <button class="btn ghost" type="button" id="change-number">Change number</button>
-      </div>
-    </form>`;
-  const input = $("#code");
-  input.focus();
-  if (sent.dev_code && state.demoAutofill) { input.value = sent.dev_code; state.demoAutofill = false; }
-  $("#code-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const code = input.value.replace(/\D/g, "");
-    if (code.length !== 6) { toast("Enter the 6-digit code.", "error"); input.focus(); return; }
-    await once(e.submitter || $("#code-form button[type=submit]"), async () => {
-      try {
-        const data = await api("/login/verify", { method: "POST",
-          body: { challenge_id: sent.challenge_id, code } });
-        state.token = data.token; state.customer = data.customer;
-        state.accounts = data.accounts || [];
-        state.account = state.accounts[0] || null;
-        sessionStorage.removeItem("unhold.consumer.call");
-        sessionStorage.setItem("unhold.consumer.token", state.token);
-        location.hash = "#/home";
-      } catch (err) {
-        input.value = ""; input.focus();
-        if (["OTP_LOCKED", "OTP_EXPIRED", "OTP_USED", "OTP_INVALID"].includes(err.code)) {
-          err.message += " Tap “Send a new code”.";
-        }
-        throw err;
-      }
-    });
-  });
-  $("#resend").addEventListener("click", (e) => once(e.currentTarget, async () => {
-    const again = await api("/login", { method: "POST", body: { mobile } });
-    renderCode(mobile, again);
-    toast(`New code sent to ${again.sent_to}.`);
-  }));
-  $("#change-number").addEventListener("click", () => renderLogin());
 }
 
 async function renderHome() {
@@ -303,7 +251,7 @@ async function renderHome() {
     <a class="btn secondary block" href="#/support">Call support</a>`;
 }
 
-const txnTitle = (t) => t.merchant || t.narrative || human(t.code);
+const txnTitle = (t) => t.label || t.merchant || t.narrative || human(t.code);
 function activityRow(t) {
   const inflow = t.direction === "C";
   const title = txnTitle(t);
@@ -311,7 +259,7 @@ function activityRow(t) {
     <div class="ico" aria-hidden="true">${esc(title.slice(0, 2).toUpperCase())}</div>
     <div class="body">
       <div class="name">${esc(title)}</div>
-      <div class="meta">${shortDate(t.date)} · ${t.billed ? "Billed" : "Unbilled"}</div>
+      <div class="meta">${shortDate(t.date)} · ${t.receipt ? "Received" : t.billed ? "Billed" : "Unbilled"}</div>
     </div>
     <div class="amt" style="color:${inflow ? "var(--emerald)" : "var(--ink)"}">
       ${inflow ? "+" : ""}${money(t.amount_paise)}</div>
@@ -351,8 +299,8 @@ async function renderTxn(entryId) {
       <div class="row" style="margin-top:12px"><span class="k">Transaction ID</span>
         <span class="v">#${esc(String(t.number))}</span></div>
       ${t.direction === "D" ? `<div class="row"><span class="k">Still to pay</span><span class="v">${money(Math.max(0, t.due_paise))}</span></div>` : ""}
-      <div class="row"><span class="k">Bill status</span>
-        <span class="v">${t.billed ? "Billed" : "Unbilled"}${t.bill_number ? ` · #${esc(String(t.bill_number))}` : ""}</span></div>
+      ${t.receipt ? "" : `<div class="row"><span class="k">Bill status</span>
+        <span class="v">${t.billed ? "Billed" : "Unbilled"}${t.bill_number ? ` · #${esc(String(t.bill_number))}` : ""}</span></div>`}
       <div class="row"><span class="k">Category</span><span class="v">${esc(human(t.code))}</span></div>
       <div class="row"><span class="k">Description</span><span class="v">${esc(t.narrative || "—")}</span></div>
       <div class="row"><span class="k">Posted</span><span class="v">${shortDate(t.posted_at)} ${shortTime(t.posted_at)}</span></div>
@@ -576,8 +524,6 @@ async function renderPay() {
         <label for="custom-amt">Amount in ₹</label>
         <input id="custom-amt" inputmode="decimal" placeholder="0.00" autocomplete="off" />
       </div>
-      <p class="note">Simulated payment: no money moves and no bank details are needed.
-        The payment is applied to your account straight away.</p>
       <button class="btn block" type="submit" id="pay-btn">Pay</button>
     </form>`;
   const form = $("#pay-form");
@@ -600,23 +546,58 @@ async function renderPay() {
     const v = amount();
     if (!Number.isFinite(v) || v <= 0) { toast("Enter an amount, like 500 or 1250.50.", "error"); $("#custom-amt").focus(); return; }
     if (v > owed) { toast(`You can pay up to ${money(owed)}.`, "error"); return; }
-    const button = $("#pay-btn");
-    await once(button, async (key) => {
-      const r = await api(`/accounts/${a.account_id}/payments`, { method: "POST", idem: key,
-        body: { amount_paise: v } });
-      await refreshAccounts().catch(() => {});
-      $("#screen").innerHTML = `
-        <section class="card done" role="status">
-          <div class="done-mark" aria-hidden="true">✓</div>
-          <h1 class="title">Payment received</h1>
-          <div class="figure">${money(r.amount_paise)}</div>
-          <div class="row" style="margin-top:12px"><span class="k">Reference</span><span class="v">${esc(r.reference)}</span></div>
-          <div class="row"><span class="k">Still outstanding</span><span class="v">${money(r.outstanding_paise)}</span></div>
-          <div class="row"><span class="k">Paid at</span><span class="v">${shortDate(r.paid_at)} ${shortTime(r.paid_at)}</span></div>
-        </section>
-        <a class="btn block" href="#/home">Done</a>`;
-    });
+    renderGateway(a, v);
   });
+}
+
+/* A stand-in for the bank's payment gateway: pick how to pay, then approve it,
+   or make it fail to see what a declined payment looks like. No money moves. */
+function renderGateway(a, amount) {
+  const methods = [["UPI", "UPI", "Pay from any UPI app"], ["DEBIT_CARD", "Debit card", "Visa, Mastercard or RuPay"],
+                   ["NETBANKING", "Net banking", "Log in to your bank"]];
+  $("#screen").innerHTML = `
+    <section class="gateway" aria-label="Payment gateway">
+      <div class="gateway-head"><span>Unhold Pay</span><span class="pill muted">Simulated</span></div>
+      <div class="muted">Paying Unhold · account #${esc(String(a.number))}</div>
+      <div class="figure" style="font-size:28px">${money(amount)}</div>
+      <fieldset class="choices" style="margin-top:12px">
+        <legend class="eyebrow" style="margin-bottom:6px">Pay with</legend>
+        ${methods.map(([v, label, meta], n) => `<label class="choice">
+          <input type="radio" name="method" value="${v}" ${n === 0 ? "checked" : ""} />
+          <span class="body"><span class="name">${label}</span><span class="meta">${meta}</span></span></label>`).join("")}
+      </fieldset>
+      <p class="note">This is a simulation: no app opens and no money leaves any account.</p>
+      <button class="btn block" type="button" id="gw-approve">Approve ${money(amount)}</button>
+      <button class="btn secondary block" type="button" id="gw-decline" style="margin-top:10px">Simulate a failed payment</button>
+      <button class="btn ghost block" type="button" data-retry style="margin-top:6px">Cancel</button>
+    </section>`;
+  const method = () => document.querySelector("input[name=method]:checked")?.value || "UPI";
+  $("#gw-decline").addEventListener("click", () => {
+    $("#screen").innerHTML = `
+      <section class="card done" role="alert">
+        <div class="done-mark fail" aria-hidden="true">!</div>
+        <h1 class="title">Payment didn't go through</h1>
+        <p class="muted">Your bank declined it, so no money was taken and nothing changed on your account.</p>
+      </section>
+      <button class="btn block" type="button" data-retry>Try again</button>
+      <a class="btn secondary block" href="#/home">Back to home</a>`;
+  });
+  $("#gw-approve").addEventListener("click", (e) => once(e.currentTarget, async (key) => {
+    const r = await api(`/accounts/${a.account_id}/payments`, { method: "POST", idem: key,
+      body: { amount_paise: amount, method: method() } });
+    await refreshAccounts().catch(() => {});
+    $("#screen").innerHTML = `
+      <section class="card done" role="status">
+        <div class="done-mark" aria-hidden="true">✓</div>
+        <h1 class="title">Payment received</h1>
+        <div class="figure">${money(r.amount_paise)}</div>
+        <div class="row" style="margin-top:12px"><span class="k">Reference</span><span class="v">${esc(r.reference)}</span></div>
+        <div class="row"><span class="k">Paid with</span><span class="v">${esc(r.method_label || "")}</span></div>
+        <div class="row"><span class="k">Still outstanding</span><span class="v">${money(r.outstanding_paise)}</span></div>
+        <div class="row"><span class="k">Paid at</span><span class="v">${shortDate(r.paid_at)} ${shortTime(r.paid_at)}</span></div>
+      </section>
+      <a class="btn block" href="#/home">Done</a>`;
+  }));
 }
 
 /* ---------------- cards ---------------- */
@@ -676,6 +657,11 @@ function cardBlock(c) {
         <input type="checkbox" role="switch" data-control="${field}" data-card-id="${esc(c.card_id)}"
           data-label="${esc(group === "Other" ? label : `${label} (${group.toLowerCase().replace("in india", "India")})`)}" ${c.controls[field] ? "checked" : ""} />
       </label>`).join("")}`).join("")}
+    <a class="switch-row link-row" href="#/card-pin/${esc(c.card_id)}">
+      <span><span class="name">Card PIN</span><span class="meta">${c.pin_locked ? "Locked after wrong tries · call support to reset"
+        : c.pin_set ? `Set ${shortDate(c.pin_set_at)}` : "Not set yet"}</span></span>
+      <span class="btn ghost">${c.pin_locked ? "Details" : c.pin_set ? "Change" : "Set PIN"}</span>
+    </a>
     <a class="btn secondary block danger-text" style="margin-top:14px" href="#/card-report/${esc(c.card_id)}">Report lost or stolen</a>
   </section>`;
 }
@@ -746,6 +732,54 @@ async function renderCardReport(cardId) {
             <div class="row"><span class="k">Expires</span><span class="v">${esc(r.replacement.expiry)}</span></div>` : ""}
         </section>
         <a class="btn block" href="#/card">Back to card</a>`;
+    });
+  });
+}
+
+async function renderCardPin(cardId) {
+  state.route = "home";
+  setChrome(true);
+  const data = await api(`/accounts/${state.account.account_id}/cards`);
+  const c = (data.items || []).find((x) => x.card_id === cardId && x.usable);
+  if (!c) { location.hash = "#/card"; return; }
+  const pinInput = (id, label) => `<div class="field" style="margin-top:10px">
+      <label for="${id}">${label}</label>
+      <input id="${id}" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*"
+        maxlength="4" autocomplete="off" placeholder="••••" />
+    </div>`;
+  $("#screen").innerHTML = `
+    <a class="btn ghost back" href="#/card">← Card</a>
+    <h1 class="title">${c.pin_set ? "Change" : "Set"} PIN · card ending ${esc(c.last4)}</h1>
+    ${c.pin_locked ? `<section class="card"><p class="note bad" style="margin:0">PIN changes are locked after too many wrong tries.
+      Call support and ask them to reset your PIN, then set a new one here.</p>
+      <a class="btn block" style="margin-top:12px" href="#/support">Call support</a></section>` : `
+    <form id="pin-form" class="card" novalidate>
+      ${c.pin_set ? pinInput("pin-current", "Current PIN") : ""}
+      ${pinInput("pin-new", "New 4-digit PIN")}
+      ${pinInput("pin-again", "New PIN again")}
+      <p class="note">Avoid easy PINs like 1111 or 1234. Never share your PIN, not even with the bank.</p>
+      <button class="btn block" type="submit" id="pin-btn">${c.pin_set ? "Change PIN" : "Set PIN"}</button>
+    </form>`}`;
+  const form = $("#pin-form");
+  if (!form) return;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = (id) => ($(`#${id}`)?.value || "").replace(/\D/g, "");
+    const pin = val("pin-new");
+    if (c.pin_set && val("pin-current").length !== 4) { toast("Enter your current 4-digit PIN.", "error"); $("#pin-current").focus(); return; }
+    if (pin.length !== 4) { toast("Enter a 4-digit PIN.", "error"); $("#pin-new").focus(); return; }
+    if (pin !== val("pin-again")) { toast("The two new PINs don't match.", "error"); $("#pin-again").value = ""; $("#pin-again").focus(); return; }
+    await once($("#pin-btn"), async () => {
+      try {
+        await api(`/cards/${encodeURIComponent(cardId)}/pin`, { method: "PUT",
+          body: { pin, current_pin: c.pin_set ? val("pin-current") : null } });
+      } catch (err) {
+        form.querySelectorAll("input").forEach((i) => { i.value = ""; });
+        if (err.code === "PIN_LOCKED") { await renderCardPin(cardId); }
+        throw err;
+      }
+      toast(c.pin_set ? "PIN changed." : "PIN set.");
+      location.hash = "#/card";
     });
   });
 }
@@ -1118,6 +1152,7 @@ async function route() {
       case "pay": return await renderPay();
       case "card": return await renderCard();
       case "card-report": return await renderCardReport(param);
+      case "card-pin": return await renderCardPin(param);
       case "dispute": return await renderDispute(param);
       case "requests": return await renderRequests();
       case "emi": return param ? await renderEmiConvert(param) : await renderEmiOffers();
@@ -1135,7 +1170,7 @@ async function route() {
 
 document.addEventListener("click", (e) => {
   const demo = e.target.closest("[data-demo]");
-  if (demo) { $("#mobile").value = demo.dataset.demo; state.demoAutofill = true; $("#login-form").requestSubmit(); return; }
+  if (demo) { $("#mobile").value = demo.dataset.demo; $("#login-form").requestSubmit(); return; }
   const txn = e.target.closest("[data-txn]");
   if (txn) { location.hash = `#/activity/${txn.dataset.txn}`; return; }
   const bill = e.target.closest("[data-bill]");

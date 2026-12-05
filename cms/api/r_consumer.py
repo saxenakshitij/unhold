@@ -2,10 +2,10 @@
 
 The customer-facing surface, deliberately separate from the operator APIs:
 
-* **Sign-in is the registered mobile plus a one-time code** sent to it. The token
-  it issues is signed and short-lived, and every route checks the caller owns
-  the account it touches. In demo mode (local and test only) the code is shown
-  on screen, since there is no SMS gateway, and the seeded customers are listed.
+* **Sign-in is the registered mobile number only** (no password, no OTP): this is
+  a simulation. It is switched by ``CMS_CONSUMER_PHONE_LOGIN``, on by default only
+  in local and test. The token it issues is signed and short-lived, and every
+  route checks the caller owns the account it touches.
 * **Self-service** (payments, cards, disputes, EMI, rewards, profile) lives in
   ``r_consumer_actions``; this module holds sign-in, reads and the support call.
 
@@ -24,12 +24,12 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from cms.api.deps import db
 from cms.core.config import settings
-from cms.core.errors import ApiError, NotFound, ValidationFailed
+from cms.core.errors import ApiError, NotFound
 from cms.core.ids import new
 from cms.domain.chart import MAIN_LEDGER_CODES
 from cms.models import (
@@ -49,19 +49,20 @@ from cms.models import (
 #: (merchant payable, income, expense) is the bank's and would duplicate every
 #: row. Reward points are not money owed or paid, so they get their own card.
 VISIBLE_CODES = MAIN_LEDGER_CODES
+#: Money received (payments, redeemed points) lands here first, then is applied.
+RECEIPT_CODE = "REPAYMENT"
 from cms.services.billing import BillingService
 from cms.services.ledger import LedgerService
 from cms.services.limits import LimitsService
 from cms.services.loans import LoanService
-from cms.services.otp import OtpService
 from cms.services.rewards import RewardService
 
 router = APIRouter(prefix="/app/v1", tags=["Consumer App"])
 logger = logging.getLogger(__name__)
 
 TOKEN_TTL_SECONDS = 12 * 60 * 60
-#: Demo helpers (the seeded-customer list, the code shown on screen). Off outside
-#: local and test unless CMS_CONSUMER_PHONE_LOGIN=1 is set explicitly.
+#: Mobile-only sign-in and the seeded-customer list. Off outside local and test
+#: unless CMS_CONSUMER_PHONE_LOGIN=1 is set explicitly.
 DEMO_MODE = settings.consumer_phone_login
 
 
@@ -72,11 +73,6 @@ class Unauthorised(ApiError):
 
 class LoginRequest(BaseModel):
     mobile: str = Field(min_length=10, max_length=15, pattern=r"^\+?[0-9]{10,15}$")
-
-
-class LoginVerify(BaseModel):
-    challenge_id: str = Field(min_length=1, max_length=40)
-    code: str = Field(min_length=4, max_length=12)
 
 
 class MessageRequest(BaseModel):
@@ -187,34 +183,18 @@ def _customer_payload(customer: Customer) -> dict:
             "cif": customer.customer_cif, "mobile": customer.customer_mobile_number}
 
 
-@router.post("/login", summary="Send a sign-in code to the registered mobile")
+@router.post("/login", summary="Sign in with the registered mobile number")
 def login(payload: LoginRequest, session: Session = Depends(db)):
+    if not DEMO_MODE:
+        raise ApiError("Sign-in is not available in this environment",
+                       code="CONSUMER_LOGIN_DISABLED", status_code=403)
     mobile = payload.mobile.lstrip("+")[-10:]
     customer = session.scalar(
         select(Customer).where(Customer.customer_mobile_number == mobile,
                                Customer.customer_status == "ACTIVE").limit(1))
-    account = session.scalar(select(Account).where(
-        Account.customer_id == customer.customer_id).limit(1)) if customer else None
-    if not customer or not account:
+    if not customer:
         raise NotFound("No account is registered with that mobile number",
                        code="CONSUMER_NOT_FOUND")
-    sent = OtpService(session).issue_login(customer, account.account_id,
-                                           reveal_code=DEMO_MODE)
-    session.commit()
-    return sent
-
-
-@router.post("/login/verify", summary="Confirm the sign-in code and get a session")
-def login_verify(payload: LoginVerify, session: Session = Depends(db)):
-    result = OtpService(session).verify_login(payload.challenge_id, payload.code)
-    if not result["verified"]:
-        session.commit()  # keep the attempt count; the refusal below rolls back
-        raise ValidationFailed(result["message"], code=result["code"],
-                               details={"attempts_left": result["attempts_left"]})
-    customer = session.get(Customer, result["customer_id"])
-    if not customer or customer.customer_status != "ACTIVE":
-        raise Unauthorised("This customer is not active")
-    session.commit()
     accounts = list(session.scalars(
         select(Account).where(Account.customer_id == customer.customer_id)))
     return {"token": issue_token(customer.customer_id),
@@ -239,13 +219,49 @@ def transactions(account_id: str, q: str | None = None,
     account = _account_for(session, customer, account_id)
     # Filtered in the query, before limit/offset: filtering afterwards returned
     # short pages (a 5-row request gave 3) and made paging skip rows.
-    entries = LedgerService(session).entries(
-        account.account_id, q=q, customer_only=True, limit=limit, offset=offset)
+    stmt = _activity_query(account.account_id)
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.where(or_(LedgerEntry.transaction_code.ilike(like),
+                              LedgerEntry.narrative.ilike(like),
+                              LedgerEntry.merchant_name.ilike(like)))
+    entries = list(session.scalars(
+        stmt.order_by(LedgerEntry.posted_at.desc(), LedgerEntry.entry_id.desc())
+        .limit(limit).offset(offset)))
     return {"items": [_txn(e) for e in entries], "count": len(entries)}
 
 
+def _applying_vouchers(account_id: str):
+    """Vouchers that spend money already received (a payment, a redemption)
+    against what is owed: they debit the repayment ledger."""
+    return select(LedgerEntry.voucher_id).where(
+        LedgerEntry.account_id == account_id,
+        LedgerEntry.ledger_code == RECEIPT_CODE, LedgerEntry.entry_direction == "D")
+
+
+def _activity_query(account_id: str):
+    """One row per thing the customer did or was charged.
+
+    Money in shows once, as the receipt, for its full amount. The credits that
+    apply it to each bill and component are bookkeeping: listing them turned one
+    payment into several "repayment applied to bill 2" rows.
+    """
+    return select(LedgerEntry).where(
+        LedgerEntry.account_id == account_id,
+        or_(and_(LedgerEntry.ledger_code.in_(VISIBLE_CODES),
+                 or_(LedgerEntry.entry_direction == "D",
+                     LedgerEntry.voucher_id.not_in(_applying_vouchers(account_id)))),
+            and_(LedgerEntry.ledger_code == RECEIPT_CODE,
+                 LedgerEntry.entry_direction == "C")))
+
+
 def _txn(e: LedgerEntry) -> dict:
+    receipt = e.ledger_code == RECEIPT_CODE
     return {
+        # A plain name for money in; everything else is named by merchant or narrative.
+        "label": (("Reward points redeemed" if e.component == "REWARD" else "Payment received")
+                  if receipt else None),
+        "receipt": receipt,
         "entry_id": e.entry_id, "number": e.transaction_number,
         "date": e.value_date.isoformat(), "code": e.transaction_code,
         "type": e.transaction_type, "direction": e.entry_direction,
@@ -275,8 +291,9 @@ def transaction(account_id: str, entry_id: str,
             LedgerEntry.transaction_number == int(entry_id)))
     else:
         entry = session.get(LedgerEntry, entry_id)
-    if (not entry or entry.account_id != account.account_id
-            or entry.ledger_code not in VISIBLE_CODES):
+    visible = entry is not None and session.scalar(
+        _activity_query(account.account_id).where(LedgerEntry.entry_id == entry.entry_id))
+    if not visible:
         raise NotFound("Transaction not found")
     return {**_txn(entry), "posted_at": entry.posted_at.isoformat(),
             "cycle_number": entry.billing_cycle_number}

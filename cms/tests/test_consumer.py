@@ -1,4 +1,4 @@
-"""Consumer app: sign-in with a one-time code, data isolation, simulated support call."""
+"""Consumer app: phone-only login, data isolation, simulated support call."""
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,12 +15,7 @@ def app_client(client):
 
 
 def sign_in(client, mobile):
-    """Ask for a code, read it back (tests run in demo mode), get a session."""
-    sent = client.post("/api/app/v1/login", json={"mobile": mobile})
-    assert sent.status_code == 200, sent.text
-    response = client.post("/api/app/v1/login/verify",
-                           json={"challenge_id": sent.json()["challenge_id"],
-                                 "code": sent.json()["dev_code"]})
+    response = client.post("/api/app/v1/login", json={"mobile": mobile})
     assert response.status_code == 200, response.text
     return response.json()
 

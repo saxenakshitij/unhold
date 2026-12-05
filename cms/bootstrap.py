@@ -50,6 +50,34 @@ def _ensure_voice_agents(session: Session) -> int:
     return len(after - before)
 
 
+def _ensure_block_codes(session: Session) -> int:
+    """Give every program the standard block codes it is missing.
+
+    Card freeze, lost/stolen and the console's block actions look the code up
+    per program; a database seeded without them refuses all of those. Existing
+    definitions are left as they are.
+    """
+    from cms.models import BlockCode
+    from cms.seed import BLOCK_CODES
+
+    added = 0
+    for program_id in session.scalars(select(Program.program_id)):
+        have = set(session.scalars(select(BlockCode.block_code_alias_name)
+                                   .where(BlockCode.program_id == program_id)))
+        for alias, description, category, level, btype, priority, matrix in BLOCK_CODES:
+            if alias in have:
+                continue
+            session.add(BlockCode(
+                block_code_id=new("block_code"), program_id=program_id,
+                block_code_alias_name=alias, block_code_description=description,
+                block_code_category=category, block_code_level=level,
+                block_code_type=btype, block_code_priority=priority,
+                block_code_function_matrix=matrix, block_code_status="ACTIVE"))
+            added += 1
+    session.flush()
+    return added
+
+
 def _seed_if_empty(session: Session, *, force_workflows: bool = False) -> dict[str, Any]:
     from cms.seed import CLIENT_CODE, seed_catalog
     from cms.services.sim_workflows import run_all_seeded_workflows
@@ -57,6 +85,7 @@ def _seed_if_empty(session: Session, *, force_workflows: bool = False) -> dict[s
     summary: dict[str, Any] = {
         "catalog_seeded": False,
         "voice_agents_seeded": 0,
+        "block_codes_added": 0,
         "workflows_run": 0,
     }
 
@@ -69,6 +98,7 @@ def _seed_if_empty(session: Session, *, force_workflows: bool = False) -> dict[s
         summary["catalog_seeded"] = True
 
     summary["voice_agents_seeded"] = _ensure_voice_agents(session)
+    summary["block_codes_added"] = _ensure_block_codes(session)
 
     has_accounts = (session.scalar(select(func.count(Account.account_id))) or 0) > 0
     if force_workflows or not has_accounts:
@@ -93,20 +123,64 @@ def _seed_if_empty(session: Session, *, force_workflows: bool = False) -> dict[s
 
 
 def ensure_seeded(*, bind=None, force_workflows: bool = False) -> dict[str, Any]:
-    """Initialize schema and idempotently seed programs, policies, agents, and simulations."""
+    """Initialize schema and idempotently seed programs, policies, agents, and simulations.
+
+    Phase 1 (catalog, policies, RBAC, voice agents, block codes) commits first (~1-2s)
+    so the Operations Console is immediately accessible while Phase 2 seeds simulations.
+    """
+    from datetime import date
+    from cms.models import Customer
+    from cms.seed import CLIENT_CODE, seed_catalog
+    from cms.services.sim_workflows import run_all_seeded_workflows
+
     target = bind or engine
     init_db(target)
     is_postgres = str(target.url).startswith("postgresql")
 
+    summary: dict[str, Any] = {
+        "catalog_seeded": False,
+        "voice_agents_seeded": 0,
+        "block_codes_added": 0,
+        "workflows_run": 0,
+    }
+
+    # Phase 1: Catalog + Policies + RBAC + Voice Agents + Block Codes
     with session_scope() as session:
         if is_postgres:
-            # Transaction-scoped advisory lock: auto-releases on commit OR rollback
-            # so a failed statement never triggers InFailedSqlTransaction on unlock.
             session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
-        res = _seed_if_empty(session, force_workflows=force_workflows)
-        if res["catalog_seeded"] or res["voice_agents_seeded"] or res["workflows_run"]:
-            logger.info("Bootstrap complete: %s", res)
-        return res
+        has_client = session.scalar(select(Client).where(Client.client_code == CLIENT_CODE)) is not None
+        has_programs = (session.scalar(select(func.count(Program.program_id))) or 0) > 0
+        if not has_client or not has_programs:
+            logger.info("Empty database detected — seeding catalog (clients, products, programs, policies, RBAC)...")
+            seed_catalog(session)
+            session.flush()
+            summary["catalog_seeded"] = True
+        summary["voice_agents_seeded"] = _ensure_voice_agents(session)
+        summary["block_codes_added"] = _ensure_block_codes(session)
+
+    # Phase 2: Canonical simulation workflows across all configured programs
+    with session_scope() as session:
+        if is_postgres:
+            session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
+        has_accounts = (session.scalar(select(func.count(Account.account_id))) or 0) > 0
+        if force_workflows or not has_accounts:
+            logger.info("Seeding canonical simulation workflows across all configured programs...")
+            wf_res = run_all_seeded_workflows(session, clean_first=force_workflows, actor="bootstrap")
+            summary["workflows_run"] = int(wf_res.get("workflows_run") or 0)
+            summary["programs_covered"] = int(wf_res.get("programs_covered") or 0)
+            for c in session.scalars(select(Customer).where(Customer.customer_dob.is_(None))):
+                seed_val = sum(ord(ch) for ch in (c.customer_full_name or c.customer_id or "cust"))
+                c.customer_dob = date(
+                    1985 + (seed_val % 14),
+                    1 + ((seed_val // 3) % 12),
+                    1 + ((seed_val // 7) % 28),
+                )
+            session.flush()
+
+    if (summary["catalog_seeded"] or summary["voice_agents_seeded"] or summary["block_codes_added"]
+            or summary["workflows_run"]):
+        logger.info("Bootstrap complete: %s", summary)
+    return summary
 
 
 def main() -> None:

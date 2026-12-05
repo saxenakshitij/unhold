@@ -72,14 +72,27 @@ def init_db(bind=None) -> None:
 
 
 def _ensure_postgres_columns(target) -> None:
-    """Idempotently widen PostgreSQL columns that may have been created with older narrow lengths."""
-    statements = (
-        "ALTER TABLE bill ALTER COLUMN bill_status TYPE VARCHAR(32)",
-        "ALTER TABLE service_request ALTER COLUMN resolution TYPE VARCHAR(128)",
+    """Idempotently widen PostgreSQL columns ONLY if they are narrower than expected.
+
+    Checking information_schema first avoids taking an AccessExclusiveLock via
+    unnecessary ALTER TABLE statements during rolling Cloud Run deployments.
+    """
+    desired = (
+        ("bill", "bill_status", 32),
+        ("service_request", "resolution", 128),
     )
     with target.begin() as conn:
-        for stmt in statements:
-            conn.exec_driver_sql(stmt)
+        conn.exec_driver_sql("SET LOCAL lock_timeout = '3s'")
+        for table, col, min_len in desired:
+            cur_len = conn.exec_driver_sql(
+                "SELECT character_maximum_length FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND table_name = %s AND column_name = %s",
+                (table, col),
+            ).scalar()
+            if cur_len is not None and int(cur_len) < min_len:
+                conn.exec_driver_sql(
+                    f"ALTER TABLE {table} ALTER COLUMN {col} TYPE VARCHAR({min_len})"
+                )
 
 
 def _ensure_sqlite_columns(target) -> None:

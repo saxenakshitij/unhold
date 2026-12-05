@@ -47,6 +47,7 @@ gcloud services enable \
 ```bash
 gcloud sql instances create "$SQL_INSTANCE" \
   --database-version=POSTGRES_16 \
+  --edition=ENTERPRISE \
   --tier=db-custom-1-3840 \
   --region="$REGION" \
   --storage-type=SSD \

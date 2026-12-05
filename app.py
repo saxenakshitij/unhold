@@ -63,8 +63,13 @@ TAGS_METADATA = [
     {"name": "Workbench", "description": "Home, collections, audit trail, statement e-mails, rewards, disputes register."},
 ]
 
+_BOOTSTRAP_STATE: dict = {"status": "idle", "result": None, "error": None}
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    import asyncio
+
     if settings.environment not in ("local", "test"):
         if not settings.actor_secret:
             raise RuntimeError(
@@ -75,11 +80,31 @@ async def lifespan(_: FastAPI):
                 "CMS_ENFORCE_RBAC=1 must be enabled in non-local environments"
             )
     init_db()
+    seed_task = None
     if settings.auto_seed:
         from cms.bootstrap import ensure_seeded
 
-        ensure_seeded()
-    yield
+        async def _bg_seed() -> None:
+            _BOOTSTRAP_STATE["status"] = "in_progress"
+            try:
+                res = await asyncio.to_thread(ensure_seeded)
+                _BOOTSTRAP_STATE["status"] = "complete"
+                _BOOTSTRAP_STATE["result"] = res
+            except Exception as exc:  # pragma: no cover - runtime safety
+                logger.exception("Background bootstrap seeding failed")
+                _BOOTSTRAP_STATE["status"] = "error"
+                _BOOTSTRAP_STATE["error"] = f"{type(exc).__name__}: {exc}"
+
+        # Run seeding asynchronously so Cloud Run binds PORT=8080 immediately
+        # and passes startup health checks while Postgres populates.
+        seed_task = asyncio.create_task(_bg_seed())
+    else:
+        _BOOTSTRAP_STATE["status"] = "skipped"
+    try:
+        yield
+    finally:
+        if seed_task and not seed_task.done():
+            seed_task.cancel()
 
 
 PUBLIC_PATHS = ("/health", "/console", "/docs", "/openapi.json", "/redoc")
@@ -234,8 +259,14 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 @app.get("/health", tags=["Operations"], summary="Liveness and build info")
 def health():
-    return {"status": "ok", "app": settings.app_name, "version": "1.0.0",
-            "environment": settings.environment, "currency": settings.default_currency}
+    return {
+        "status": "ok",
+        "app": settings.app_name,
+        "version": "1.0.0",
+        "environment": settings.environment,
+        "currency": settings.default_currency,
+        "bootstrap": _BOOTSTRAP_STATE,
+    }
 
 
 for module in (r_customers, r_accounts, r_care, r_admin, r_ledger, r_billing, r_fees, r_loans,

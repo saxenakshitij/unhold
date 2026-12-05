@@ -71,17 +71,19 @@ def pay(account_id: str, payload: PaymentIn,
         customer: Customer = Depends(consumer_customer),
         session: Session = Depends(db), key: str | None = Depends(idempotency_key)):
     account = _account_for(session, customer, account_id)
-    outstanding = LedgerService(session).balance(account.account_id).total_outstanding_paise
-    if outstanding <= 0:
-        raise Conflict("There's nothing to pay right now.", code="NOTHING_DUE")
-    if payload.amount_paise > outstanding:
-        # An overpayment would sit as a credit balance the customer then has to
-        # ask for back; the app only takes up to what is owed.
-        raise ValidationFailed("That's more than you owe. Pay up to the outstanding amount.",
-                               code="AMOUNT_ABOVE_OUTSTANDING",
-                               details={"outstanding_paise": outstanding})
 
+    # Checks run inside the operation, so a retry with the same key after a
+    # dropped connection replays the receipt instead of saying "nothing due".
     def work(op):
+        outstanding = LedgerService(session).balance(account.account_id).total_outstanding_paise
+        if outstanding <= 0:
+            raise Conflict("There's nothing to pay right now.", code="NOTHING_DUE")
+        if payload.amount_paise > outstanding:
+            # An overpayment would sit as a credit balance the customer then has
+            # to ask for back; the app only takes up to what is owed.
+            raise ValidationFailed(
+                "That's more than you owe. Pay up to the outstanding amount.",
+                code="AMOUNT_ABOVE_OUTSTANDING", details={"outstanding_paise": outstanding})
         # Short enough to read out to support; the operation id stays the record.
         reference = "APP" + op.operation_id.rsplit("_", 1)[-1][-10:].upper()
         service = BillingService(session)
@@ -168,13 +170,14 @@ def cards(account_id: str, customer: Customer = Depends(consumer_customer),
 def freeze(card_id: str, customer: Customer = Depends(consumer_customer),
            session: Session = Depends(db), key: str | None = Depends(idempotency_key)):
     card = _card_for(session, customer, card_id)
-    if card.card_status in ("PERM_BLOCKED", "EXPIRED"):
-        raise Conflict("This card can't be used any more.", code="CARD_NOT_USABLE")
-    if any(alias == FREEZE_ALIAS for _, alias in _active_card_codes(session, card)):
-        return _card_view(session, card)  # already frozen: nothing to do
-    _require_code(session, card, FREEZE_ALIAS)
 
     def work(op):
+        if card.card_status in ("PERM_BLOCKED", "EXPIRED"):
+            raise Conflict("This card can't be used any more.", code="CARD_NOT_USABLE")
+        if any(alias == FREEZE_ALIAS for _, alias in _active_card_codes(session, card)):
+            # Already frozen: nothing to do.
+            return {"account_id": card.account_id, **_card_view(session, card)}
+        _require_code(session, card, FREEZE_ALIAS)
         BlockCodeService(session).apply(
             account_id=card.account_id, alias=FREEZE_ALIAS,
             reason="Frozen by the customer in the app", actor=_actor(customer),
@@ -254,11 +257,11 @@ def report_card(card_id: str, payload: LostIn,
                 customer: Customer = Depends(consumer_customer),
                 session: Session = Depends(db), key: str | None = Depends(idempotency_key)):
     card = _card_for(session, customer, card_id)
-    if card.card_status in ("PERM_BLOCKED", "EXPIRED"):
-        raise Conflict("This card is already blocked for good.", code="CARD_NOT_USABLE")
-    _require_code(session, card, LOST_ALIAS)
 
     def work(op):
+        if card.card_status in ("PERM_BLOCKED", "EXPIRED"):
+            raise Conflict("This card is already blocked for good.", code="CARD_NOT_USABLE")
+        _require_code(session, card, LOST_ALIAS)
         reason = f"Reported {payload.reason.lower()} by the customer in the app"
         new_card = None
         if payload.replace:
@@ -333,19 +336,18 @@ def dispute(account_id: str, entry_id: str, payload: DisputeIn,
             or entry.ledger_code not in ("PRINCIPAL", "CASH_PRINCIPAL")):
         raise Conflict("Only purchases and cash withdrawals can be disputed.",
                        code="ENTRY_NOT_DISPUTABLE")
-    open_one = session.scalar(select(Dispute).where(
-        Dispute.entry_id == entry.entry_id,
-        Dispute.dispute_status == "OPEN"))
-    if open_one:
-        raise Conflict("You've already disputed this transaction. Track it under Requests.",
-                       code="DISPUTE_ALREADY_OPEN",
-                       details={"dispute_id": open_one.dispute_id})
     amount = payload.amount_paise or entry.transaction_amount_paise
     reason = DISPUTE_REASONS[payload.reason]
     if payload.details:
         reason = f"{reason}. {payload.details.strip()}"
 
     def work(op):
+        open_one = session.scalar(select(Dispute).where(
+            Dispute.entry_id == entry.entry_id, Dispute.dispute_status == "OPEN"))
+        if open_one:
+            raise Conflict("You've already disputed this transaction. Track it under Requests.",
+                           code="DISPUTE_ALREADY_OPEN",
+                           details={"dispute_id": open_one.dispute_id})
         row = DisputeService(session).open(
             account.account_id, amount_paise=amount, entry_id=entry.entry_id,
             stage="CHARGEBACK", reason=reason[:240], operation_id=op.operation_id)
@@ -440,7 +442,7 @@ def _loan_offer(session: Session, account: Account) -> dict:
     if ladder:
         tenures = [{"months": int(r["months"]), "apr_bp": int(r["apr_bp"])} for r in ladder]
     else:
-        lo, hi = int(rules["min_tenure_months"]), int(rules["max_tenure_months"])
+        lo, hi = int(rules.get("min_tenure_months", 3)), int(rules.get("max_tenure_months", 36))
         tenures = [{"months": m, "apr_bp": None} for m in (3, 6, 9, 12, 18, 24, 36)
                    if lo <= m <= hi]
     return {"eligible": True, "min_amount_paise": int(rules["min_amount_paise"]),

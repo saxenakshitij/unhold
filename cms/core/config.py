@@ -23,7 +23,19 @@ class Settings:
     app_name: str = "Unhold Credit Management System"
     api_prefix: str = "/api/cms/v1"
     environment: str = os.getenv("CMS_ENV", "local")
-    database_url: str = os.getenv("CMS_DATABASE_URL", f"sqlite:///{VAR_DIR / 'cms.db'}")
+    database_url: str = (
+        os.getenv("CMS_DATABASE_URL")
+        or os.getenv("DATABASE_URL")
+        or f"sqlite:///{VAR_DIR / 'cms.db'}"
+    )
+
+    #: Automatically seed programs, policies, voice agents, and canonical
+    #: simulations on startup if the database is empty. Enabled by default
+    #: outside of automated tests so fresh cloud deployments boot ready to use.
+    auto_seed: bool = os.getenv(
+        "CMS_AUTO_SEED",
+        "0" if os.getenv("CMS_ENV", "local") == "test" else "1",
+    ) == "1"
 
     #: Institution timezone. All internal timestamps are UTC; schedules and
     #: statements are computed in this zone.

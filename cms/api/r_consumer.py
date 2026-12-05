@@ -158,6 +158,10 @@ def _account_brief(session: Session, account: Account) -> dict:
         # CREDIT_CARD, CREDIT_LINE or PERSONAL_LOAN: decides which home the app shows.
         "product_type": product.product_type if product else None,
         "reward_points": points,
+        # Whether the program lends against purchases, so the app only offers
+        # "Convert to EMI" where it can work.
+        "emi_offered": bool(product and product.product_type != "PERSONAL_LOAN"
+                            and LoanService(session).policies.loan_policy(account.program_id)),
         "status": account.account_status, "lifecycle": account.account_lifecycle,
         "currency": account.currency,
         "total_paise": limits["total_paise"], "used_paise": limits["used_paise"],
@@ -382,28 +386,29 @@ def loan(account_id: str, loan_id: str,
 # ---------------------------------------------------------------------------
 # Support: a simulated call, answered by a voice agent
 # ---------------------------------------------------------------------------
-ELIGIBLE_AGENTS = ("ARIA", "KAI", "NOVA")
+ELIGIBLE_AGENTS = (
+    "adk.inbound",
+    "adk.query_specialist",
+    "adk.support_specialist",
+    "adk.complaint_specialist",
+    "adk.predue",
+    "adk.collections",
+)
 
 
 def _agent_for(session: Session) -> VoiceAgent:
-    """Aria answers first; any active agent is the fallback.
+    """Return the active inbound coordinator (creating the canonical ADK roster if empty)."""
+    from cms.api.r_unhold import _ensure_unhold_roster
 
-    A fresh database has no agents until the demo is seeded, so the first call
-    creates the default one rather than leaving the customer with a dead line.
-    """
     agent = session.scalar(select(VoiceAgent).where(
-        VoiceAgent.agent_code == "ARIA", VoiceAgent.agent_status == "ACTIVE"))
+        VoiceAgent.agent_code == "adk.inbound", VoiceAgent.agent_status == "ACTIVE"))
+    if not agent:
+        _ensure_unhold_roster(session)
+        agent = session.scalar(select(VoiceAgent).where(
+            VoiceAgent.agent_code == "adk.inbound", VoiceAgent.agent_status == "ACTIVE"))
     if not agent:
         agent = session.scalar(select(VoiceAgent).where(
             VoiceAgent.agent_status == "ACTIVE"))
-    if not agent:
-        agent = VoiceAgent(voice_agent_id=new("voice_agent"), agent_code="ARIA",
-                           agent_name="Aria",
-                           persona="Billing and statements, calm and concise",
-                           languages=["en-IN"], handled_intents=["outstanding"],
-                           agent_status="ACTIVE")
-        session.add(agent)
-        session.flush()
     return agent
 
 

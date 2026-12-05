@@ -79,6 +79,20 @@ def test_paying_reduces_what_is_owed_and_replays_on_retry(client):
     assert after == before - 150_000
 
 
+def test_a_retried_full_payment_replays_instead_of_saying_nothing_is_due(client):
+    ids, acc, h = _signed_in(client)
+    _authorise_and_settle(client, ids["account"], 100_000)
+    owed = client.get(f"{APP}/me", headers=h).json()["accounts"][0]["outstanding_paise"]
+    headers = {**h, "Idempotency-Key": "pay-all-1"}
+    first = client.post(f"{APP}/accounts/{acc}/payments", headers=headers,
+                        json={"amount_paise": owed})
+    assert first.status_code == 201, first.text
+    again = client.post(f"{APP}/accounts/{acc}/payments", headers=headers,
+                        json={"amount_paise": owed})
+    assert again.status_code == 201 and again.json()["replayed"] is True
+    assert again.json()["reference"] == first.json()["reference"]
+
+
 def test_paying_more_than_owed_or_nothing_owed_is_refused(client):
     ids, acc, h = _signed_in(client)
     nothing = client.post(f"{APP}/accounts/{acc}/payments", headers=h,
@@ -169,6 +183,14 @@ def test_reporting_a_card_lost_blocks_it_and_issues_a_new_one(client):
     again = client.post(f"{APP}/cards/{card['card_id']}/report", headers=h,
                         json={"reason": "LOST"})
     assert again.status_code == 409
+    # The same request retried with its key gets the original answer back.
+    key = {**h, "Idempotency-Key": "report-1"}
+    other = _first_card(client, acc, h)
+    first = client.post(f"{APP}/cards/{other['card_id']}/report", headers=key,
+                        json={"reason": "STOLEN", "replace": False})
+    replay = client.post(f"{APP}/cards/{other['card_id']}/report", headers=key,
+                         json={"reason": "STOLEN", "replace": False})
+    assert first.status_code == 201 and replay.json()["replayed"] is True
     assert client.post(f"{APP}/cards/{card['card_id']}/freeze", headers=h).status_code == 409
 
 
@@ -252,6 +274,7 @@ def test_convert_a_purchase_to_emi(client):
     ids, acc, h = _signed_in(client)
     settled = _authorise_and_settle(client, ids["account"], 2_500_000)[1]
     entry = next(e for e in settled["entries"] if e["ledger_code"] == "PRINCIPAL")
+    assert client.get(f"{APP}/me", headers=h).json()["accounts"][0]["emi_offered"] is True
     offers = client.get(f"{APP}/accounts/{acc}/emi-offers", headers=h).json()
     assert offers["eligible"] is True, offers
     assert entry["entry_id"] in {i["entry_id"] for i in offers["items"]}

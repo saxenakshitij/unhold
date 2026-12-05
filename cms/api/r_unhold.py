@@ -114,6 +114,16 @@ def _ensure_unhold_roster(session: Session) -> list[VoiceAgent]:
             row.persona = persona
             row.model = model
             changed = True
+    inbound = existing.get("adk.inbound")
+    for legacy_code in _LEGACY_DUMMY_CODES:
+        legacy = existing.get(legacy_code)
+        if legacy is not None:
+            if inbound is not None:
+                for vs in session.scalars(select(VoiceSession).where(VoiceSession.agent_id == legacy.voice_agent_id)):
+                    vs.agent_id = inbound.voice_agent_id
+                session.flush()
+            session.delete(legacy)
+            changed = True
     if changed:
         session.flush()
     return list(session.scalars(select(VoiceAgent).order_by(VoiceAgent.agent_code)))

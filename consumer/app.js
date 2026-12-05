@@ -113,6 +113,7 @@ async function refreshAccounts() {
 }
 
 function toast(message, tone = "info") {
+  document.querySelectorAll(".toast").forEach((t) => t.remove());  // one at a time, newest wins
   const el = document.createElement("div");
   el.className = `toast ${tone === "error" ? "error" : ""}`;
   el.setAttribute("role", tone === "error" ? "alert" : "status");
@@ -282,8 +283,8 @@ async function renderHome() {
 
     <nav class="quick" aria-label="Quick actions">
       <a href="#/pay"><span class="qi" aria-hidden="true">₹</span>Pay</a>
-      ${loanOnly ? "" : `<a href="#/card"><span class="qi" aria-hidden="true">▭</span>Card</a>
-      <a href="#/emi"><span class="qi" aria-hidden="true">÷</span>EMI</a>`}
+      ${loanOnly ? "" : `<a href="#/card"><span class="qi" aria-hidden="true">▭</span>Card</a>`}
+      ${a.emi_offered ? `<a href="#/emi"><span class="qi" aria-hidden="true">÷</span>EMI</a>` : ""}
       <a href="#/requests"><span class="qi" aria-hidden="true">✓</span>Requests</a>
     </nav>
 
@@ -356,7 +357,7 @@ async function renderTxn(entryId) {
       <div class="row"><span class="k">Description</span><span class="v">${esc(t.narrative || "—")}</span></div>
       <div class="row"><span class="k">Posted</span><span class="v">${shortDate(t.posted_at)} ${shortTime(t.posted_at)}</span></div>
     </div>
-    ${t.convertible && state.account.product_type !== "PERSONAL_LOAN" ? `<a class="btn secondary block" href="#/emi/${esc(t.entry_id)}">Convert to EMI</a>` : ""}
+    ${t.convertible && state.account.emi_offered ? `<a class="btn secondary block" href="#/emi/${esc(t.entry_id)}">Convert to EMI</a>` : ""}
     ${t.disputable ? `<a class="btn secondary block" href="#/dispute/${esc(t.entry_id)}">Dispute this transaction</a>` : ""}`;
 }
 
@@ -417,7 +418,7 @@ async function renderLoans() {
   const data = await api(`/accounts/${state.account.account_id}/loans`);
   $("#screen").innerHTML = `
     <h1 class="title">Loans</h1>
-    ${state.account.product_type === "PERSONAL_LOAN" ? "" : `<a class="card link-card" href="#/emi">
+    ${!state.account.emi_offered ? "" : `<a class="card link-card" href="#/emi">
       <div><div class="name" style="font-weight:700">Convert a purchase to EMI</div>
         <div class="muted">Pay a big spend back monthly</div></div><span class="chev" aria-hidden="true">›</span></a>`}
     <section class="card"><div class="list">
@@ -672,7 +673,8 @@ function cardBlock(c) {
     ${CONTROL_GROUPS.map(([group, rows]) => `<h2 class="section" style="margin-top:14px;font-size:13px">${group}</h2>
       ${rows.map(([field, label]) => `<label class="switch-row">
         <span class="name">${label}</span>
-        <input type="checkbox" role="switch" data-control="${field}" data-card-id="${esc(c.card_id)}" ${c.controls[field] ? "checked" : ""} />
+        <input type="checkbox" role="switch" data-control="${field}" data-card-id="${esc(c.card_id)}"
+          data-label="${esc(group === "Other" ? label : `${label} (${group.toLowerCase().replace("in india", "India")})`)}" ${c.controls[field] ? "checked" : ""} />
       </label>`).join("")}`).join("")}
     <a class="btn secondary block danger-text" style="margin-top:14px" href="#/card-report/${esc(c.card_id)}">Report lost or stolen</a>
   </section>`;
@@ -699,7 +701,7 @@ async function toggleControl(input) {
   try {
     await api(`/cards/${encodeURIComponent(input.dataset.cardId)}/controls`, { method: "PATCH",
       body: { [input.dataset.control]: want } });
-    toast(`${input.closest(".switch-row").querySelector(".name").textContent} turned ${want ? "on" : "off"}.`);
+    toast(`${input.dataset.label} turned ${want ? "on" : "off"}.`);
   } catch (err) {
     input.checked = !want;
     if (err.code === "CONSUMER_UNAUTHORISED") return signOut("Your session ended. Sign in again.");

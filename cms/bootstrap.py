@@ -1,0 +1,128 @@
+"""Idempotent database bootstrap for fresh local or cloud (Cloud SQL / Postgres) deployments.
+
+Ensures that on an empty database, all canonical Programs, Policies (including
+waiver agent instructions), Voice Agents, RBAC/Teams, Request Catalogue, and
+the 14 seeded Simulation Workflows across all 3 programs are automatically
+populated before serving traffic.
+
+Safe under concurrent Cloud Run cold starts via a PostgreSQL advisory lock.
+
+CLI usage:
+    python -m cms.bootstrap
+    python -m cms.bootstrap --force-workflows
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+from typing import Any
+
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+
+from cms.core.db import engine, init_db, session_scope
+from cms.core.ids import new
+from cms.models import Account, Client, Program, VoiceAgent
+
+logger = logging.getLogger(__name__)
+
+_PG_BOOTSTRAP_LOCK_KEY = 73918245
+
+
+def _ensure_voice_agents(session: Session) -> int:
+    """Seed the canonical ADK VoiceAgent roster (inbound coordinator, specialists, outbound)
+    and remove any legacy dummy agents (ARIA/KAI/NOVA)."""
+    from cms.api.r_unhold import _LEGACY_DUMMY_CODES, _ensure_unhold_roster
+    from cms.models import VoiceSession
+
+    before = {a.agent_code for a in session.scalars(select(VoiceAgent))}
+    _ensure_unhold_roster(session)
+    inbound = session.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == "adk.inbound"))
+    # Reassign any legacy dummy sessions and delete ARIA / KAI / NOVA rows
+    for legacy in list(session.scalars(select(VoiceAgent).where(VoiceAgent.agent_code.in_(_LEGACY_DUMMY_CODES)))):
+        if inbound:
+            for vs in session.scalars(select(VoiceSession).where(VoiceSession.agent_id == legacy.voice_agent_id)):
+                vs.agent_id = inbound.voice_agent_id
+            session.flush()
+        session.delete(legacy)
+    session.flush()
+    after = {a.agent_code for a in session.scalars(select(VoiceAgent))}
+    return len(after - before)
+
+
+def _seed_if_empty(session: Session, *, force_workflows: bool = False) -> dict[str, Any]:
+    from cms.seed import CLIENT_CODE, seed_catalog
+    from cms.services.sim_workflows import run_all_seeded_workflows
+
+    summary: dict[str, Any] = {
+        "catalog_seeded": False,
+        "voice_agents_seeded": 0,
+        "workflows_run": 0,
+    }
+
+    has_client = session.scalar(select(Client).where(Client.client_code == CLIENT_CODE)) is not None
+    has_programs = (session.scalar(select(func.count(Program.program_id))) or 0) > 0
+    if not has_client or not has_programs:
+        logger.info("Empty database detected — seeding catalog (clients, products, programs, policies, RBAC)...")
+        seed_catalog(session)
+        session.flush()
+        summary["catalog_seeded"] = True
+
+    summary["voice_agents_seeded"] = _ensure_voice_agents(session)
+
+    has_accounts = (session.scalar(select(func.count(Account.account_id))) or 0) > 0
+    if force_workflows or not has_accounts:
+        logger.info("Seeding canonical simulation workflows across all configured programs...")
+        wf_res = run_all_seeded_workflows(session, clean_first=force_workflows, actor="bootstrap")
+        summary["workflows_run"] = int(wf_res.get("workflows_run") or 0)
+        summary["programs_covered"] = int(wf_res.get("programs_covered") or 0)
+        # Ensure every seeded customer (including secondary PL accounts) has a DOB for KBA.
+        from datetime import date
+        from cms.models import Customer
+
+        for c in session.scalars(select(Customer).where(Customer.customer_dob.is_(None))):
+            seed_val = sum(ord(ch) for ch in (c.customer_full_name or c.customer_id or "cust"))
+            c.customer_dob = date(
+                1985 + (seed_val % 14),
+                1 + ((seed_val // 3) % 12),
+                1 + ((seed_val // 7) % 28),
+            )
+        session.flush()
+
+    return summary
+
+
+def ensure_seeded(*, bind=None, force_workflows: bool = False) -> dict[str, Any]:
+    """Initialize schema and idempotently seed programs, policies, agents, and simulations."""
+    target = bind or engine
+    init_db(target)
+    is_postgres = str(target.url).startswith("postgresql")
+
+    with session_scope() as session:
+        if is_postgres:
+            session.execute(text("SELECT pg_advisory_lock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
+        try:
+            res = _seed_if_empty(session, force_workflows=force_workflows)
+            if res["catalog_seeded"] or res["voice_agents_seeded"] or res["workflows_run"]:
+                logger.info("Bootstrap complete: %s", res)
+            return res
+        finally:
+            if is_postgres:
+                session.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    parser = argparse.ArgumentParser(description="Idempotently bootstrap Unhold CMS database")
+    parser.add_argument(
+        "--force-workflows",
+        action="store_true",
+        help="Clean transactional rows and re-run all canonical simulation workflows",
+    )
+    args = parser.parse_args()
+    result = ensure_seeded(force_workflows=args.force_workflows)
+    print("Bootstrap result:", result)
+
+
+if __name__ == "__main__":
+    main()

@@ -75,6 +75,10 @@ async def lifespan(_: FastAPI):
                 "CMS_ENFORCE_RBAC=1 must be enabled in non-local environments"
             )
     init_db()
+    if settings.auto_seed:
+        from cms.bootstrap import ensure_seeded
+
+        ensure_seeded()
     yield
 
 

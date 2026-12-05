@@ -14,12 +14,29 @@ class Base(DeclarativeBase):
     pass
 
 
+def _normalize_database_url(url: str) -> str:
+    """Normalize standard PostgreSQL URLs to SQLAlchemy's psycopg v3 driver."""
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
 def _make_engine(url: str):
+    url = _normalize_database_url(url)
     kwargs: dict = {"future": True}
     if url.startswith("sqlite"):
         if ":memory:" not in url:
             VAR_DIR.mkdir(parents=True, exist_ok=True)
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 15}
+    elif url.startswith("postgresql"):
+        kwargs.update({
+            "pool_pre_ping": True,
+            "pool_recycle": 1800,
+            "pool_size": 10,
+            "max_overflow": 20,
+        })
     engine = create_engine(url, **kwargs)
 
     if url.startswith("sqlite"):

@@ -128,7 +128,8 @@ renderSupport = function renderSupportWB() {
 };
 
 /* tabs: rename bills, add rewards; make tabs proper tablists */
-ACCOUNT_TABS.forEach((t) => { if (t[0] === "bills") t[1] = "Statements"; });
+if (!ACCOUNT_TABS.some((t) => t[0] === "bills")) ACCOUNT_TABS.splice(6, 0, ["bills", "Bills"]);
+ACCOUNT_TABS.forEach((t) => { if (t[0] === "bills") t[1] = "Bills"; });
 if (!ACCOUNT_TABS.some((t) => t[0] === "rewards")) ACCOUNT_TABS.splice(ACCOUNT_TABS.length - 1, 0, ["rewards", "Rewards"]);
 
 accountTabBar = function accountTabBarWB() {
@@ -170,7 +171,7 @@ limitsCard = function limitsCardWB(c) {
   </div>`;
 };
 
-/* statements tab: e-mail delivery & download per statement */
+/* bills tab: bill list with e-mail delivery, preview & download per bill */
 renderBillsTab = async function renderBillsTabWB(panel, c) {
   const [data, comms] = await Promise.all([
     api(`${CMS}/accounts/${c.account.account_id}/bills`),
@@ -182,20 +183,21 @@ renderBillsTab = async function renderBillsTabWB(panel, c) {
   const pdfFor = Object.fromEntries((c.bills || []).map((b) => [b.bill_id, b.statement_pdf_url]));
   const canMail = canFeature("support", "statement_email");
   const tone = (s) => s === "BOUNCED" ? "bad" : s === "OPENED" || s === "DELIVERED" ? "ok" : "warn";
-  panel.innerHTML = `<div class="card"><div class="card-head"><h2>Statements</h2><span class="muted">E-mail delivery shown per statement</span></div>
-    <div class="table-wrap"><table class="data">
-      <thead><tr><th>#</th><th>Statement</th><th>Due date</th><th class="num">Total due</th><th class="num">Minimum</th><th class="num">Paid</th><th>Status</th><th>Last e-mail</th><th></th></tr></thead>
+  panel.innerHTML = `<div class="card"><div class="card-head"><h2>Bills</h2><span class="muted">${bills.length} bill${bills.length === 1 ? "" : "s"} · click any row for Bill Details</span></div>
+    <div class="table-wrap table-scroll"><table class="data">
+      <thead><tr><th>Bill ID</th><th>Statement Date</th><th>Due Date</th><th class="num">Total Due</th><th class="num">Minimum Due</th><th class="num">Paid</th><th>Status</th><th>Last E-mail</th><th>Actions</th></tr></thead>
       <tbody>${bills.map((b) => {
         const last = (byBill[b.bill_id] || [])[0];
         const pdf = pdfFor[b.bill_id] || b.statement_pdf_url;
         return `<tr class="row-link ${b.bill_status && b.bill_status.startsWith("OVERDUE") && !b.bill_status.endsWith("TOTAL_PAID") ? "row-overdue" : ""}" data-drill-kind="bill" data-drill-id="${esc(b.bill_id)}">
-          <td class="mono">#${esc(String(b.number ?? b.bill_number))}</td><td>${shortDate(b.statement_date)}</td><td>${shortDate(b.payment_due_date)}</td>
-          <td class="num">${money(b.total_amount_due_paise)}</td><td class="num">${money(b.minimum_amount_due_paise)}</td><td class="num">${money(b.amount_paid_paise)}</td>
+          <td class="mono strong">#${esc(String(b.number ?? b.bill_number))}</td><td>${shortDate(b.statement_date)}</td><td>${shortDate(b.payment_due_date)}</td>
+          <td class="num strong">${money(b.total_amount_due_paise)}</td><td class="num">${money(b.minimum_amount_due_paise)}</td><td class="num">${money(b.amount_paid_paise)}</td>
           <td>${badge(b.bill_status)}</td>
           <td>${last ? `${badge(last.delivery_status, tone(last.delivery_status))}<div class="muted" style="font-size:11px">${esc(last.recipient || "")} · ${esc(ageWords(last.sent_at || last.created_at))}</div>` : `<span class="muted">Not sent</span>`}</td>
           <td><div class="row-actions">${pdf ? `<a class="btn btn-secondary btn-sm" href="${esc(pdf)}" target="_blank" rel="noreferrer" data-stop="1">PDF</a>` : ""}
+            <a class="btn btn-secondary btn-sm" href="${CMS}/bills/${esc(b.bill_id)}/statement-email.html" target="_blank" rel="noreferrer" data-stop="1">HTML</a>
             ${canMail ? `<button class="btn btn-secondary btn-sm" data-resend-bill="${esc(b.bill_id)}" data-stop="1">E-mail</button>` : ""}</div></td></tr>`;
-      }).join("") || `<tr><td colspan="9">${emptyCta({ icon: "mail", title: "No statements yet", text: "The first statement is generated on the next cycle date." })}</td></tr>`}</tbody>
+      }).join("") || `<tr><td colspan="9">${emptyCta({ icon: "mail", title: "No bills yet", text: "The first bill is generated on the next billing cycle date." })}</td></tr>`}</tbody>
     </table></div></div>`;
 };
 /* Controls inside a clickable row must not also open the row: hide the row's
@@ -521,52 +523,227 @@ document.addEventListener("click", async (e) => {
 /* ---------------- Transactions ---------------- */
 
 const TX_COLUMNS = [
-  ["code", "Code"], ["type", "Type"], ["drcr", "Dr / Cr"], ["amount", "Amount"], ["billing", "Billing amount"],
-  ["due", "Due"], ["book", "Book date"], ["value", "Value date"], ["billed", "Bill status"], ["merchant", "Merchant / narrative"], ["actions", "Actions"],
+  ["txid", "Transaction ID"], ["code", "Code"], ["type", "Type"], ["subtype", "Sub-Type"], ["drcr", "Dr / Cr"],
+  ["txcurr", "Txn Currency"], ["amount", "Txn Amount"],
+  ["billcurr", "Billing Currency"], ["billing", "Billing Amount"],
+  ["due", "Amount Due"], ["book", "Book Date"], ["value", "Value Date"],
+  ["billed", "Bill Status"], ["billid", "Bill ID"],
+  ["merchant", "Merchant / Narrative"], ["actions", "Actions"],
 ];
+const TX_DEFAULT_COLS = [
+  "txid", "code", "type", "subtype", "drcr", "txcurr", "amount", "billcurr", "billing",
+  "due", "book", "value", "billed", "billid", "merchant", "actions",
+];
+const TX_PAGE_SIZE = 25;
 function txCols() {
-  try { return JSON.parse(localStorage.getItem("unhold.txcols")) || ["code", "type", "drcr", "amount", "due", "value", "billed", "merchant", "actions"]; }
-  catch { return ["code", "type", "drcr", "amount", "due", "value", "billed", "merchant", "actions"]; }
+  try { return JSON.parse(localStorage.getItem("unhold.txcols.v3")) || TX_DEFAULT_COLS; }
+  catch { return TX_DEFAULT_COLS; }
+}
+/* Dispute / EMI / Refund on a posting. One rule set, shared by the
+   Transactions table and the transaction detail page. */
+function txActionButtons(e, stl, { long = false } = {}) {
+  const can = (feat, mod = "support") => canFeature(mod, feat);
+  const purchase = e.direction === "D" && e.ledger_code === "PRINCIPAL";
+  if (!purchase) return "";
+  const acts = [];
+  if (stl?.authorisation_id && can("raise_chargeback")) acts.push(`<button class="btn btn-secondary" data-tx-act="dispute" data-entry="${esc(e.entry_id)}">Dispute</button>`);
+  if (!e.is_billed && e.due_amount_paise > 0 && can("emi_conversion")) acts.push(`<button class="btn btn-secondary" data-tx-act="emi" data-entry="${esc(e.entry_id)}">${long ? "Convert to EMI" : "EMI"}</button>`);
+  if (stl && stl.settlement_type !== "REFUND" && can("create_settlement", "operations")) acts.push(`<button class="btn btn-secondary" data-tx-act="refund" data-stl="${esc(stl.settlement_id)}" data-max="${stl.amount_paise}">Refund</button>`);
+  return acts.join("");
+}
+
+function txSubType(e, stl) {
+  if (!e) return "—";
+  const lc = (e.ledger_code || "").toUpperCase();
+  const tc = (e.transaction_code || "").toUpperCase();
+  const nar = String(e.narrative || "");
+  if (lc === "EMI_DUE_PRINCIPAL" || lc === "EMI_PRINCIPAL") return "EMI Principal";
+  if (lc === "EMI_INTEREST_RECEIVABLE") return "EMI Interest";
+  if (lc === "GST_RECEIVABLE") {
+    if (/\bCGST\b/i.test(nar)) return "CGST";
+    if (/\bSGST\b/i.test(nar)) return "SGST";
+    if (/\bIGST\b/i.test(nar)) return "IGST";
+    return "GST";
+  }
+  if (lc === "FEE_RECEIVABLE" || lc === "CHARGE_RECEIVABLE") {
+    if (e.direction === "C" && tc.includes("WAIV")) return "Fee / Charge Waiver";
+    if (e.direction === "C" && tc.includes("REPAYMENT")) return "Repayment Allocation";
+    if (nar && !nar.toLowerCase().startsWith("repayment")) return nar.split(" - ")[0].slice(0, 32);
+    return humanize(tc || lc);
+  }
+  if (lc === "CASH_PRINCIPAL") return e.direction === "C" ? "Cash Repayment" : "ATM Cash";
+  if (lc === "SURPLUS") return e.direction === "C" ? "Overpayment Surplus" : "Surplus Payout";
+  if (tc.includes("REPAYMENT")) return "Repayment";
+  if (tc.includes("REFUND")) return "Merchant Refund";
+  if (tc.includes("WAIV")) return "Waiver";
+  if (stl?.channel) return stl.channel;
+  if (e.channel) return e.channel;
+  if (lc === "PRINCIPAL") return e.direction === "C" ? "Principal Credit" : "Retail Purchase";
+  return humanize(tc || lc || "—");
 }
 
 const _renderTransactionsTab = renderTransactionsTab;
 renderTransactionsTab = async function renderTransactionsTabWB(panel, c) {
-  if ((state.txSubTab || "postings") !== "postings") return _renderTransactionsTab(panel, c);
+  const sub = state.txSubTab || "postings";
   const f = state.txFilters || (state.txFilters = {});
-  const query = new URLSearchParams({ limit: "300" });
+  const page = Math.max(1, Number(state.txPage || 1));
+  const offset = (page - 1) * TX_PAGE_SIZE;
+
+  const query = new URLSearchParams({ limit: String(TX_PAGE_SIZE), offset: String(offset) });
+  if (!state.showSystemBooks) query.set("customer_only", "true");
   if (f.q) query.set("q", f.q);
   if (f.billed) query.set("billed", f.billed === "billed" ? "true" : "false");
+  if (f.drcr) query.set("direction", f.drcr);
   if (f.from) query.set("from_date", f.from);
   if (f.to) query.set("to_date", f.to);
+
   const [ledgerData, authData, stlData] = await Promise.all([
-    api(`${CMS}/accounts/${c.account.account_id}/ledger?${query}`).catch(() => ({ items: [] })),
-    api(`${CMS}/accounts/${c.account.account_id}/authorisations?limit=100`).catch(() => ({ items: [] })),
-    api(`${CMS}/accounts/${c.account.account_id}/settlements?limit=100`).catch(() => ({ items: [] })),
+    api(`${CMS}/accounts/${c.account.account_id}/ledger?${query}`).catch(() => ({ items: [], total: 0 })),
+    api(`${CMS}/accounts/${c.account.account_id}/authorisations?limit=200`).catch(() => ({ items: [] })),
+    api(`${CMS}/accounts/${c.account.account_id}/settlements?limit=200`).catch(() => ({ items: [] })),
   ]);
-  state.authorisations = authData.items || [];
-  state.settlements = stlData.items || [];
-  let rows = ledgerData.items || [];
-  if (f.drcr) rows = rows.filter((e) => e.direction === f.drcr);
-  if (!state.showSystemBooks) rows = rows.filter((e) => e.due_amount_paise > 0 || ["PRINCIPAL", "CASH_PRINCIPAL", "REPAYMENT", "EMI_PRINCIPAL", "EMI_INTEREST", "FEE", "CHARGE", "SURPLUS"].some((p) => (e.ledger_code || "").startsWith(p)) || e.transaction_type === "REPAYMENT");
-  state.acctLedger = rows;
-  const stlByVoucher = new Map(state.settlements.map((s) => [s.voucher_id, s]));
+  const allAuths = authData.items || [];
+  const allStls = stlData.items || [];
+  state.authorisations = allAuths;
+  state.settlements = allStls;
+
+  const qLower = (f.q || "").toLowerCase();
+  const filterMeta = (items, dateKey) => items.filter((x) => {
+    if (qLower && !`${x.merchant_name || ""} ${x.channel || ""} ${x.authorisation_status || x.settlement_type || ""} ${x.number || ""}`.toLowerCase().includes(qLower)) return false;
+    const d = (x[dateKey] || "").slice(0, 10);
+    if (f.from && d && d < f.from) return false;
+    if (f.to && d && d > f.to) return false;
+    return true;
+  });
+  const filteredAuths = filterMeta(allAuths, "authorised_at");
+  const filteredStls = filterMeta(allStls, "settled_at");
+
+  const postingsRows = ledgerData.items || [];
+  const postingsTotal = Number(ledgerData.total ?? postingsRows.length);
+  state.acctLedger = postingsRows;
+  const stlByVoucher = new Map(allStls.map((s) => [s.voucher_id, s]));
   const cols = txCols();
   const on = (k) => cols.includes(k);
   const chips = [["q", "Search"], ["billed", "Bill status"], ["drcr", "Dr/Cr"], ["from", "From"], ["to", "To"]]
     .filter(([k]) => f[k]).map(([k, l]) => `<span class="chip">${l}: ${esc(k === "drcr" ? (f[k] === "D" ? "Debit" : "Credit") : f[k])}<button aria-label="Remove ${l} filter" data-tx-clear="${k}">×</button></span>`).join("");
-  const can = (feat, mod = "support") => canFeature(mod, feat);
-  const counts = { a: state.authorisations.length, s: state.settlements.length };
+
+  const pagerHtml = (totalCount) => {
+    const totalPages = Math.max(1, Math.ceil(totalCount / TX_PAGE_SIZE));
+    const safePage = Math.min(page, totalPages);
+    const startIdx = totalCount ? (safePage - 1) * TX_PAGE_SIZE + 1 : 0;
+    const endIdx = Math.min(safePage * TX_PAGE_SIZE, totalCount);
+    return `<div class="pager-bar">
+      <span class="muted">Showing <strong>${startIdx}–${endIdx}</strong> of <strong>${totalCount}</strong> · Page ${safePage} of ${totalPages}</span>
+      <div class="btn-row">
+        <button class="btn btn-secondary btn-sm" type="button" data-tx-page="${safePage - 1}" ${safePage <= 1 ? "disabled" : ""}>← Prev</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-tx-page="${safePage + 1}" ${safePage >= totalPages ? "disabled" : ""}>Next →</button>
+      </div>
+    </div>`;
+  };
+
+  let tableBodyHtml = "";
+  let activeTotal = postingsTotal;
+  if (sub === "postings") {
+    tableBodyHtml = `
+      <div class="table-wrap table-scroll"><table class="data">
+        <thead><tr>
+          ${on("txid") ? "<th>Transaction ID</th>" : ""}
+          ${on("code") ? "<th>Code</th>" : ""}
+          ${on("type") ? "<th>Type</th>" : ""}
+          ${on("subtype") ? "<th>Sub-Type</th>" : ""}
+          ${on("drcr") ? "<th>Dr / Cr</th>" : ""}
+          ${on("txcurr") ? "<th>Txn Currency</th>" : ""}
+          ${on("amount") ? `<th class="num">Txn Amount</th>` : ""}
+          ${on("billcurr") ? "<th>Billing Currency</th>" : ""}
+          ${on("billing") ? `<th class="num">Billing Amount</th>` : ""}
+          ${on("due") ? `<th class="num">Amount Due</th>` : ""}
+          ${on("book") ? "<th>Book Date</th>" : ""}
+          ${on("value") ? "<th>Value Date</th>" : ""}
+          ${on("billed") ? "<th>Bill Status</th>" : ""}
+          ${on("billid") ? "<th>Bill ID</th>" : ""}
+          ${on("merchant") ? "<th>Merchant / Narrative</th>" : ""}
+          ${on("actions") ? `<th class="num">Actions</th>` : ""}
+        </tr></thead>
+        <tbody>${postingsRows.map((e) => {
+          const stl = stlByVoucher.get(e.voucher_id);
+          const displayDue = e.direction === "C" ? 0 : Math.max(0, e.due_amount_paise || 0);
+          const narr = e.merchant_name || e.narrative || "—";
+          const acts = [txActionButtons(e, stl)];
+          return `<tr class="row-link" tabindex="0" data-drill-kind="transaction" data-drill-id="${esc(e.entry_id)}">
+            ${on("txid") ? `<td class="mono strong">${e.number ? `#${esc(String(e.number))}` : "—"}</td>` : ""}
+            ${on("code") ? `<td class="mono strong">${esc(e.numeric_code || "—")}</td>` : ""}
+            ${on("type") ? `<td class="strong">${esc(e.numeric_code_label || humanize(e.transaction_type))}</td>` : ""}
+            ${on("subtype") ? `<td>${esc(txSubType(e, stl))}</td>` : ""}
+            ${on("drcr") ? `<td><span class="drcr ${esc(e.direction)}">${e.direction === "D" ? "Dr" : "Cr"}</span></td>` : ""}
+            ${on("txcurr") ? `<td class="mono">${esc(e.transaction_currency || "INR")}</td>` : ""}
+            ${on("amount") ? `<td class="num">${money(e.transaction_amount_paise)}</td>` : ""}
+            ${on("billcurr") ? `<td class="mono">${esc(e.billing_currency || "INR")}</td>` : ""}
+            ${on("billing") ? `<td class="num">${money(e.billing_amount_paise)}</td>` : ""}
+            ${on("due") ? `<td class="num strong">${money(displayDue)}</td>` : ""}
+            ${on("book") ? `<td class="muted">${shortDate(e.posted_at)}</td>` : ""}
+            ${on("value") ? `<td>${shortDate(e.value_date)}</td>` : ""}
+            ${on("billed") ? `<td>${e.is_billed ? badge("BILLED", "ok") : badge("UNBILLED", "warn")}</td>` : ""}
+            ${on("billid") ? `<td class="mono">${e.is_billed && e.bill_id ? `<a href="#" class="entity-link" data-stop="1" data-drill-kind="bill" data-drill-id="${esc(e.bill_id)}">#${esc(String(e.bill_number || "—"))}</a>` : "—"}</td>` : ""}
+            ${on("merchant") ? `<td class="col-narrative" title="${esc(narr)}">${esc(narr)}</td>` : ""}
+            ${on("actions") ? `<td><div class="row-actions" data-stop="1">${acts.join("")}</div></td>` : ""}</tr>`;
+        }).join("") || `<tr><td colspan="${cols.length}">${emptyCta({ icon: "list", title: "No postings match", text: "Clear filters or include system books to see every leg.", cta: chips ? `<button class="btn btn-secondary btn-sm" data-tx-clear="*">Clear filters</button>` : "" })}</td></tr>`}</tbody>
+      </table></div>`;
+  } else if (sub === "authorisations") {
+    activeTotal = filteredAuths.length;
+    const pageItems = filteredAuths.slice(offset, offset + TX_PAGE_SIZE);
+    tableBodyHtml = `
+      <div class="table-wrap table-scroll"><table class="data">
+        <thead><tr>
+          <th>Auth ID</th><th>Code</th><th>Channel</th><th>Merchant</th>
+          <th>Currency</th><th class="num">Amount</th><th>Authorised At</th><th>Status</th>
+        </tr></thead>
+        <tbody>${pageItems.map((a) => `
+          <tr class="row-link" data-drill-kind="authorisation" data-drill-id="${esc(a.authorisation_id)}">
+            <td class="mono strong">${a.number ? `#${esc(String(a.number))}` : "—"}</td>
+            <td class="mono">${esc(a.numeric_code || "—")}</td>
+            <td>${esc(a.channel || "—")}</td>
+            <td class="col-narrative" title="${esc(a.merchant_name || "—")}">${esc(a.merchant_name || "—")}</td>
+            <td class="mono">${esc(a.currency || "INR")}</td>
+            <td class="num strong">${money(a.amount_paise)}</td>
+            <td class="muted">${shortDateTime(a.authorised_at)}</td>
+            <td>${badge(a.authorisation_status)}</td>
+          </tr>`).join("") || `<tr><td colspan="8" class="muted">No authorisations match.</td></tr>`}</tbody>
+      </table></div>`;
+  } else {
+    activeTotal = filteredStls.length;
+    const pageItems = filteredStls.slice(offset, offset + TX_PAGE_SIZE);
+    tableBodyHtml = `
+      <div class="table-wrap table-scroll"><table class="data">
+        <thead><tr>
+          <th>Settlement ID</th><th>Code</th><th>Type</th><th>Channel</th><th>Merchant</th>
+          <th>Currency</th><th class="num">Settled Amount</th><th>Settled At</th><th>Status</th>
+        </tr></thead>
+        <tbody>${pageItems.map((s) => `
+          <tr class="row-link" data-drill-kind="settlement" data-drill-id="${esc(s.settlement_id)}">
+            <td class="mono strong">${s.number ? `#${esc(String(s.number))}` : "—"}</td>
+            <td class="mono">${esc(s.numeric_code || "—")}</td>
+            <td>${esc(humanize(s.settlement_type || "SETTLEMENT"))}</td>
+            <td>${esc(s.channel || "—")}</td>
+            <td class="col-narrative" title="${esc(s.merchant_name || "—")}">${esc(s.merchant_name || "—")}</td>
+            <td class="mono">${esc(s.currency || "INR")}</td>
+            <td class="num strong">${money(s.amount_paise)}</td>
+            <td class="muted">${shortDateTime(s.settled_at)}</td>
+            <td>${badge(s.settlement_status || "SETTLED", "ok")}</td>
+          </tr>`).join("") || `<tr><td colspan="9" class="muted">No settlements match.</td></tr>`}</tbody>
+      </table></div>`;
+  }
+
   panel.innerHTML = `
     <div class="ops-bar" style="margin-bottom:12px">
       <div class="tabs" role="tablist" style="margin:0;border:0;padding:0">
-        <button class="tab is-active" role="tab" aria-selected="true" data-tx-subtab="postings">Postings (${rows.length})</button>
-        <button class="tab" role="tab" aria-selected="false" data-tx-subtab="authorisations">Authorisations (${counts.a})</button>
-        <button class="tab" role="tab" aria-selected="false" data-tx-subtab="settlements">Settlements (${counts.s})</button>
+        <button class="tab ${sub === "postings" ? "is-active" : ""}" role="tab" aria-selected="${sub === "postings"}" data-tx-subtab="postings">Postings (${postingsTotal})</button>
+        <button class="tab ${sub === "authorisations" ? "is-active" : ""}" role="tab" aria-selected="${sub === "authorisations"}" data-tx-subtab="authorisations">Authorisations (${filteredAuths.length})</button>
+        <button class="tab ${sub === "settlements" ? "is-active" : ""}" role="tab" aria-selected="${sub === "settlements"}" data-tx-subtab="settlements">Settlements (${filteredStls.length})</button>
       </div>
     </div>
     <div class="card">
       <form data-form="x-txn-filter" class="toolbar">
-        <input class="grow" name="q" value="${esc(f.q || "")}" placeholder="Search merchant, narrative, code…" aria-label="Search postings" />
+        <input class="grow" name="q" value="${esc(f.q || "")}" placeholder="Search merchant, narrative, code…" aria-label="Search transactions" />
         <select name="billed" aria-label="Bill status"><option value="">Billed &amp; unbilled</option><option value="billed" ${f.billed === "billed" ? "selected" : ""}>Billed</option><option value="unbilled" ${f.billed === "unbilled" ? "selected" : ""}>Unbilled</option></select>
         <select name="drcr" aria-label="Debit or credit"><option value="">Dr &amp; Cr</option><option value="D" ${f.drcr === "D" ? "selected" : ""}>Debits</option><option value="C" ${f.drcr === "C" ? "selected" : ""}>Credits</option></select>
         <input type="date" name="from" value="${esc(f.from || "")}" aria-label="From value date" />
@@ -578,37 +755,18 @@ renderTransactionsTab = async function renderTransactionsTabWB(panel, c) {
         <button class="btn btn-secondary btn-sm" type="button" data-tx-export="1">Export CSV</button>
       </form>
       ${chips ? `<div class="chips" style="margin-bottom:8px">${chips}<button class="btn btn-quiet btn-sm" data-tx-clear="*">Clear all</button></div>` : ""}
-      <div class="table-wrap"><table class="data">
-        <thead><tr>${on("code") ? "<th>Code</th>" : ""}${on("type") ? "<th>Type</th>" : ""}${on("drcr") ? "<th>Dr/Cr</th>" : ""}${on("amount") ? `<th class="num">Amount</th>` : ""}
-          ${on("billing") ? `<th class="num">Billing amount</th>` : ""}${on("due") ? `<th class="num">Due</th>` : ""}${on("book") ? "<th>Book date</th>" : ""}${on("value") ? "<th>Value date</th>" : ""}
-          ${on("billed") ? "<th>Bill status</th>" : ""}${on("merchant") ? "<th>Merchant / narrative</th>" : ""}${on("actions") ? `<th class="num">Actions</th>` : ""}</tr></thead>
-        <tbody>${rows.map((e) => {
-          const purchase = e.direction === "D" && e.ledger_code === "PRINCIPAL";
-          const stl = stlByVoucher.get(e.voucher_id);
-          const acts = [];
-          if (purchase && stl?.authorisation_id && can("raise_chargeback")) acts.push(`<button class="btn btn-secondary" data-tx-act="dispute" data-entry="${esc(e.entry_id)}">Dispute</button>`);
-          if (purchase && !e.is_billed && e.due_amount_paise > 0 && can("emi_conversion")) acts.push(`<button class="btn btn-secondary" data-tx-act="emi" data-entry="${esc(e.entry_id)}">EMI</button>`);
-          if (purchase && stl && stl.settlement_type !== "REFUND" && can("create_settlement", "operations")) acts.push(`<button class="btn btn-secondary" data-tx-act="refund" data-stl="${esc(stl.settlement_id)}" data-max="${stl.amount_paise}">Refund</button>`);
-          return `<tr class="row-link" tabindex="0" data-drill-kind="transaction" data-drill-id="${esc(e.entry_id)}">
-            ${on("code") ? `<td class="mono strong">${esc(e.numeric_code || "—")}</td>` : ""}
-            ${on("type") ? `<td><div class="strong">${esc(e.numeric_code_label || humanize(e.transaction_type))}</div><div class="muted mono" style="font-size:11px">#${esc(String(e.number || "—"))}</div></td>` : ""}
-            ${on("drcr") ? `<td><span class="drcr ${esc(e.direction)}">${e.direction === "D" ? "Dr" : "Cr"}</span></td>` : ""}
-            ${on("amount") ? `<td class="num">${money(e.transaction_amount_paise)} <span class="muted" style="font-size:10.5px">${esc(e.transaction_currency || "INR")}</span></td>` : ""}
-            ${on("billing") ? `<td class="num">${money(e.billing_amount_paise)}</td>` : ""}
-            ${on("due") ? `<td class="num strong">${money(e.due_amount_paise)}</td>` : ""}
-            ${on("book") ? `<td class="muted">${shortDate(e.posted_at)}</td>` : ""}
-            ${on("value") ? `<td>${shortDate(e.value_date)}</td>` : ""}
-            ${on("billed") ? `<td>${e.is_billed ? badge("BILLED", "ok") : badge("UNBILLED", "warn")}</td>` : ""}
-            ${on("merchant") ? `<td>${esc(e.merchant_name || e.narrative || "—")}</td>` : ""}
-            ${on("actions") ? `<td><div class="row-actions" data-stop="1">${acts.join("")}</div></td>` : ""}</tr>`;
-        }).join("") || `<tr><td colspan="${cols.length}">${emptyCta({ icon: "list", title: "No postings match", text: "Clear filters or include system books to see every leg.", cta: chips ? `<button class="btn btn-secondary btn-sm" data-tx-clear="*">Clear filters</button>` : "" })}</td></tr>`}</tbody>
-      </table></div>
+      ${tableBodyHtml}
+      ${pagerHtml(activeTotal)}
     </div>`;
 };
 
 document.addEventListener("click", async (e) => {
   const clr = e.target.closest("[data-tx-clear]");
-  if (clr) { if (clr.dataset.txClear === "*") state.txFilters = {}; else delete state.txFilters[clr.dataset.txClear]; renderAccountPanel(); return; }
+  if (clr) { if (clr.dataset.txClear === "*") state.txFilters = {}; else delete state.txFilters[clr.dataset.txClear]; state.txPage = 1; renderAccountPanel(); return; }
+  const pg = e.target.closest("[data-tx-page]");
+  if (pg && !pg.disabled) { state.txPage = Math.max(1, Number(pg.dataset.txPage || 1)); renderAccountPanel(); return; }
+  const sub = e.target.closest("[data-tx-subtab]");
+  if (sub) { state.txPage = 1; }
   const cp = e.target.closest("[data-colpick-toggle]");
   if (cp) { const m = $("#tx-colpick"); m.hidden = !m.hidden; cp.setAttribute("aria-expanded", String(!m.hidden)); return; }
   if (!e.target.closest("#tx-colpick")) { const m = $("#tx-colpick"); if (m && !m.hidden && !e.target.closest("[data-colpick-toggle]")) m.hidden = true; }
@@ -640,10 +798,10 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.matches("[data-txcol]")) {
     const cols = Array.from(document.querySelectorAll("[data-txcol]")).filter((x) => x.checked).map((x) => x.dataset.txcol);
-    try { localStorage.setItem("unhold.txcols", JSON.stringify(cols)); } catch { /* ignore */ }
+    try { localStorage.setItem("unhold.txcols.v3", JSON.stringify(cols)); } catch { /* ignore */ }
     renderAccountPanel().then(() => { const m = $("#tx-colpick"); if (m) m.hidden = false; });
   }
-  if (e.target.id === "tx-system") { state.showSystemBooks = e.target.checked; renderAccountPanel(); }
+  if (e.target.id === "tx-system") { state.showSystemBooks = e.target.checked; state.txPage = 1; renderAccountPanel(); }
 });
 
 /* ---------------- Account 360 landing: one click to open ---------------- */
@@ -1581,6 +1739,21 @@ showCallDetail = async function showCallDetailWB(sessionId) {
       </table></div>
     </div>
 
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-head" style="margin-bottom:8px">
+        <div>
+          <h3 style="margin:0">Call Audio Recording</h3>
+          <p class="hint">Replay the recorded customer &amp; agent call audio alongside the transcript for QA rating and assessment.</p>
+        </div>
+        ${s.has_audio && s.audio_url
+          ? `<a class="btn btn-secondary btn-sm" href="${esc(s.audio_url)}" download="${esc(s.session_id)}.wav">Download WAV</a>`
+          : badge("TEXT / NO AUDIO", "plain")}
+      </div>
+      ${s.has_audio && s.audio_url
+        ? `<audio controls preload="metadata" src="${esc(s.audio_url)}" style="width:100%;margin-top:4px"></audio>`
+        : `<p class="hint" style="margin:0">No voice audio file was captured for this session (e.g. text-only chat turn or pre-recording session).</p>`}
+    </div>
+
     <div class="two-col" style="margin-bottom:16px">
       <div class="card">
         <div class="card-head"><h3>Conversation Transcript</h3><span class="mono muted">${transcript.length} turns</span></div>
@@ -1681,6 +1854,128 @@ window.renderAgentPolicies = async function renderAgentPoliciesWB() {
   state.agentPolicyDet = detPolicies;
 
   const progById = Object.fromEntries(programs.map((p) => [p.program_id, p]));
+
+  if (state.selectedAgentPolicyId) {
+    const p = policies.find((x) => x.policy_id === state.selectedAgentPolicyId);
+    if (!p) { state.selectedAgentPolicyId = null; return renderAgentPolicies(); }
+    const pr = progById[p.program_id];
+    const r = p.rules || {};
+    const scope = String(r.applies_to_category || p.policy_category || "SUPPORT").toUpperCase();
+    const code = r.catalogue_code || "*";
+    const instr = r.agent_instructions || p.description || "—";
+    const slabs = Array.isArray(r.slabs) ? r.slabs : [];
+    const gating = r.gating_criteria && typeof r.gating_criteria === "object" ? r.gating_criteria : null;
+    const programName = p.program_name || pr?.program_name || "—";
+    const statusTone = p.status === "ACTIVE" ? "ok" : p.status === "DRAFT" ? "brand" : "muted";
+    const tagged = r.tagged_deterministic_policy_code || r.attached_fee_policy_code || null;
+    const followUp = Boolean(r.nstp_resolution_outbound_followup);
+
+    body.innerHTML = `
+      <article class="policy-detail">
+        <div class="policy-back">
+          <button class="btn btn-secondary btn-sm" type="button" data-ap-back="1">&#8592; All agent policies</button>
+          <span class="muted mono">Policy #${esc(String(p.number || "—"))}</span>
+        </div>
+
+        <header class="policy-hero">
+          <div>
+            <div class="policy-eyebrow">${esc(humanize(p.policy_category || "SUPPORT"))} policy</div>
+            <h1 class="policy-title">${esc(p.policy_name || humanize(p.policy_code))}</h1>
+            ${p.description ? `<p class="policy-sub">${esc(p.description)}</p>` : ""}
+            <div class="policy-meta-line">
+              <span>Program <strong>${esc(programName)}</strong></span>
+              <span>Code <code>${esc(p.policy_code)}</code></span>
+              <span>Version <strong>v${esc(String(p.version))}</strong></span>
+            </div>
+            <div class="policy-badges">
+              ${badge(p.status, statusTone)}
+              ${badge("NON-DETERMINISTIC", "muted")}
+              ${followUp ? badge("NSTP FOLLOW-UP", "ok") : ""}
+            </div>
+          </div>
+          <div class="policy-hero-actions">
+            ${p.status === "DRAFT" ? `<button class="btn btn-sm" type="button" data-ap-activate="${esc(p.policy_id)}">Activate</button>` : ""}
+            <button class="btn btn-secondary btn-sm" type="button" data-ap-attach="${esc(p.policy_id)}">Attach to program</button>
+          </div>
+        </header>
+
+        <section class="policy-kpis" aria-label="Policy summary">
+          <div class="policy-kpi"><div class="k">Version</div><div class="v">v${esc(String(p.version))}</div>
+            <div class="n">${p.status === "ACTIVE" ? "Live for the program" : "Not live until activated"}</div></div>
+          <div class="policy-kpi"><div class="k">Scope</div><div class="v small">${esc(humanize(scope))}</div>
+            <div class="n">What the instructions cover</div></div>
+          <div class="policy-kpi"><div class="k">Issue type</div><div class="v small">${esc(code === "*" ? "All in scope" : code)}</div>
+            <div class="n">Catalogue entry this answers</div></div>
+          <div class="policy-kpi"><div class="k">Decision slabs</div><div class="v">${slabs.length}</div>
+            <div class="n">${slabs.length ? "Authority bands by amount" : "No amount bands"}</div></div>
+        </section>
+
+        <div class="policy-grid">
+          <section class="card policy-params">
+            <div class="card-head">
+              <div>
+                <h2>Agent instructions</h2>
+                <p class="hint">What the agent follows when this request or complaint is handled.</p>
+              </div>
+              <span class="muted mono">${esc(humanize(scope))}</span>
+            </div>
+            <div class="policy-param-body" style="padding:2px 0 14px;white-space:pre-wrap;line-height:1.65;font-size:13.5px;color:var(--ink)">${esc(instr)}</div>
+
+            ${gating ? `<div class="policy-param-note" style="border-top:1px solid var(--border);padding-top:12px">
+              <strong style="color:var(--ink)">Gating criteria</strong></div>
+              <div class="policy-param-list" style="margin-top:4px">
+                ${Object.entries(gating).map(([k, v]) => `
+                  <div class="policy-param">
+                    <div>
+                      <div class="policy-param-name">${esc(humanize(k))}</div>
+                      <div class="policy-param-key">${esc(k)}</div>
+                    </div>
+                    <div class="policy-param-value">${esc(Array.isArray(v) ? v.join(", ") : String(v))}</div>
+                  </div>`).join("")}
+              </div>` : ""}
+
+            ${slabs.length ? `<div class="policy-param-note" style="border-top:1px solid var(--border);padding-top:12px">
+              <strong style="color:var(--ink)">Decision slabs</strong> — the amount bands that decide authority.</div>
+              <div class="table-wrap" style="margin-top:8px"><table class="data">
+                <thead><tr><th>Label</th><th class="num">Min</th><th class="num">Max</th><th>Action</th><th>Approval team</th></tr></thead>
+                <tbody>${slabs.map((sl) => `<tr>
+                  <td class="strong">${esc(sl.label || "—")}</td>
+                  <td class="num">${sl.min_amount_paise != null ? money(sl.min_amount_paise) : "—"}</td>
+                  <td class="num">${sl.max_amount_paise != null ? money(sl.max_amount_paise) : "No cap"}</td>
+                  <td>${badge(sl.action || "—", sl.action === "AUTO_RESOLVE" ? "ok" : "warn")}</td>
+                  <td class="mono">${esc(sl.approval_team || "STP (auto)")}</td>
+                </tr>`).join("")}</tbody>
+              </table></div>` : ""}
+
+            ${r.nstp_followup_message_hint ? `<div class="policy-param-note" style="border-top:1px solid var(--border);padding-top:12px">
+              <strong style="color:var(--ink)">Follow-up call script</strong>
+              <div style="margin-top:4px">${esc(r.nstp_followup_message_hint)}</div></div>` : ""}
+          </section>
+
+          <aside class="card policy-identity">
+            <div class="card-head"><div><h2>Identity</h2>
+              <p class="hint">Where this version sits in the program's agent policy set.</p></div></div>
+            <div class="policy-identity-row"><span class="k">Program</span><span class="v">${esc(programName)}</span></div>
+            <div class="policy-identity-row"><span class="k">Category</span><span class="v">${esc(humanize(p.policy_category || "SUPPORT"))}</span></div>
+            <div class="policy-identity-row"><span class="k">Scope</span><span class="v">${esc(humanize(scope))}</span></div>
+            <div class="policy-identity-row"><span class="k">Issue type</span><span class="v">${esc(code)}</span></div>
+            <div class="policy-identity-row"><span class="k">Version</span><span class="v">v${esc(String(p.version))}</span></div>
+            <div class="policy-identity-row"><span class="k">Tagged deterministic policy</span><span class="v">${esc(tagged || "None")}</span></div>
+            <div class="policy-identity-row"><span class="k">NSTP follow-up</span><span class="v">${followUp ? "Enabled" : "Disabled"}</span></div>
+            <div class="policy-identity-row"><span class="k">Updated</span><span class="v">${p.updated_at ? shortDateTime(p.updated_at) : (p.created_at ? shortDateTime(p.created_at) : "—")}</span></div>
+            <div class="policy-identity-note">Agent policies hold instructions and authority bands. The deterministic
+              values they reference live in their own versioned policies.</div>
+          </aside>
+        </div>
+
+        <details class="policy-raw">
+          <summary>Raw JSON rule definition</summary>
+          <pre>${esc(JSON.stringify(r, null, 2))}</pre>
+        </details>
+      </article>`;
+    return;
+  }
+
   const progFilter = state.apProgFilter || "";
   const statusFilter = state.apStatusFilter || "";
   const searchQ = (state.apSearch || "").trim().toLowerCase();
@@ -1805,14 +2100,15 @@ window.renderAgentPolicies = async function renderAgentPoliciesWB() {
           const scope = p.rules?.applies_to_category || p.policy_category || "SUPPORT";
           const code = p.rules?.catalogue_code || "*";
           const instr = p.rules?.agent_instructions || p.description || "—";
-          return `<tr>
+          return `<tr class="row-link" data-ap-view="${esc(p.policy_id)}">
             <td><div class="strong">${esc(p.policy_name || humanize(p.policy_code))}</div><div class="muted mono" style="font-size:11px">${esc(p.policy_code)} · v${p.version}</div></td>
-            <td style="white-space:nowrap"><a href="#/programs" class="entity-link" data-open-program="1">${esc(p.program_name || pr?.program_name || "—")}</a></td>
+            <td style="white-space:nowrap"><a href="#/programs" class="entity-link" data-open-program="1" data-stop="1">${esc(p.program_name || pr?.program_name || "—")}</a></td>
             <td style="white-space:nowrap">${badge(humanize(scope), "info")}${p.rules?.nstp_resolution_outbound_followup ? ` ${badge("NSTP Follow-Up Call", "ok")}` : ""}<div class="muted mono" style="font-size:11px;margin-top:3px">${esc(code)}</div></td>
             <td style="min-width:220px;font-size:12.5px">${esc(String(instr).slice(0, 140))}${String(instr).length > 140 ? "…" : ""}</td>
             <td style="white-space:nowrap">${badge(p.status, p.status === "ACTIVE" ? "ok" : "warn")}</td>
             <td style="white-space:nowrap">
-              <div class="btn-row">
+              <div class="btn-row" data-stop="1">
+                <button class="btn btn-secondary btn-sm" type="button" data-ap-view="${esc(p.policy_id)}">View</button>
                 ${p.status === "DRAFT" ? `<button class="btn btn-sm" type="button" data-ap-activate="${esc(p.policy_id)}">Activate</button>` : ""}
                 <button class="btn btn-secondary btn-sm" type="button" data-ap-attach="${esc(p.policy_id)}">Attach to Program</button>
               </div>
@@ -1825,6 +2121,18 @@ window.renderAgentPolicies = async function renderAgentPoliciesWB() {
 };
 
 document.addEventListener("click", async (e) => {
+  const apBack = e.target.closest("[data-ap-back]");
+  if (apBack) {
+    state.selectedAgentPolicyId = null;
+    renderAgentPolicies();
+    return;
+  }
+  const apView = e.target.closest("[data-ap-view]");
+  if (apView && !e.target.closest("[data-ap-activate],[data-ap-attach],[data-open-program]")) {
+    state.selectedAgentPolicyId = apView.dataset.apView;
+    renderAgentPolicies();
+    return;
+  }
   const tog = e.target.closest("[data-ap-toggle-create]");
   if (tog) {
     state.apShowCreate = tog.dataset.apToggleCreate === "1";
@@ -2006,6 +2314,7 @@ window.handleEnhanceForm = async function handleEnhanceForm(kind, data, form) {
   switch (kind) {
     case "x-txn-filter":
       state.txFilters = Object.fromEntries(Object.entries(data).filter(([, v]) => v));
+      state.txPage = 1;
       return renderAccountPanel();
     case "x-block-filter":
       state.blockFilters = { status: data.status, level: data.level, q: data.q };

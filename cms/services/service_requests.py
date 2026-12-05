@@ -447,6 +447,39 @@ class ServiceRequestService:
         self.session.flush()
         return request
 
+    def _resolve_card_id(self, account_id: str | None, raw_card_id: str | None) -> str:
+        """Resolve a canonical `card_...` ID from a canonical ID, last-4 digits
+        (e.g. '5461' or 'XXXX 5461'), or fall back to the account's primary active card."""
+        from cms.models import Card
+
+        raw = str(raw_card_id or "").strip()
+        if raw:
+            direct = self.session.get(Card, raw)
+            if direct and (not account_id or direct.account_id == account_id):
+                return direct.card_id
+        if account_id:
+            cards = list(self.session.scalars(
+                select(Card).where(Card.account_id == account_id)
+                .order_by(Card.created_at.desc())
+            ))
+            digits = "".join(ch for ch in raw if ch.isdigit())
+            last4 = digits[-4:] if len(digits) >= 4 else ""
+            if last4:
+                # Prefer non-closed / non-perm-blocked match first
+                for c in cards:
+                    if c.card_last_four_digits == last4 and c.card_status not in ("PERM_BLOCKED", "CLOSED", "REPLACED"):
+                        return c.card_id
+                for c in cards:
+                    if c.card_last_four_digits == last4:
+                        return c.card_id
+            # Fallback to primary active card on the account
+            for c in cards:
+                if c.card_status in ("ACTIVATED", "TEMP_BLOCKED", "ISSUED"):
+                    return c.card_id
+            if cards:
+                return cards[0].card_id
+        raise NotFound("card not found", details={"card_id": raw_card_id, "account_id": account_id})
+
     def _execute_action(self, request: ServiceRequest, actor_user_id: str,
                         reason: str) -> dict | None:
         """Execute the underlying CMS mutation for STP or approved NSTP requests."""
@@ -485,26 +518,28 @@ class ServiceRequestService:
             acc = AccountService(self.session).close(
                 request.account_id, reason=reason, actor=actor_user_id)
             return {"executed": "ACCOUNT_CLOSURE", "account_status": acc.account_status}
-        if code == "CARD_REPLACEMENT" and params.get("card_id"):
+        if code == "CARD_REPLACEMENT":
             from cms.services.cards import CardService
+            resolved_card_id = self._resolve_card_id(request.account_id, params.get("card_id"))
             card = CardService(self.session).replace(
-                params["card_id"], reason=reason,
+                resolved_card_id, reason=reason or params.get("reason") or "Card replacement approved",
                 charge_fee=bool(params.get("charge_fee", False)))
-            return {"executed": "CARD_REPLACEMENT", "new_card_id": card.card_id,
-                    "last_four": card.card_last_four_digits}
-        if code == "CARD_BLOCK" and params.get("card_id"):
+            return {"executed": "CARD_REPLACEMENT", "replaced_card_id": resolved_card_id,
+                    "new_card_id": card.card_id, "last_four": card.card_last_four_digits}
+        if code == "CARD_BLOCK":
             from cms.services.blockcodes import BlockCodeService
+            resolved_card_id = self._resolve_card_id(request.account_id, params.get("card_id"))
             mode = str(params.get("mode") or "TEMPORARY").upper()
             alias = {"PERMANENT": "CARD_PERMANENT_BLOCK",
                      "FRAUD": "CARD_FRAUD_BLOCK"}.get(mode, "CARD_TEMP_BLOCK")
             applied = BlockCodeService(self.session).apply(
                 account_id=request.account_id, alias=alias,
                 reason=params.get("reason") or reason or "Card block requested",
-                actor=actor_user_id, card_id=params["card_id"],
+                actor=actor_user_id, card_id=resolved_card_id,
                 event="CRM_STP", allow_permanent=(mode in ("PERMANENT", "FRAUD")))
             return {"executed": "CARD_BLOCK", "mode": mode, "alias": alias,
                     "applied_block_code_id": applied.applied_block_code_id,
-                    "card_id": params["card_id"]}
+                    "card_id": resolved_card_id}
         if code in ("SUPPLEMENTARY_CARD", "ADDON_CARD"):
             from cms.models import Customer
             from cms.services.cards import CardService

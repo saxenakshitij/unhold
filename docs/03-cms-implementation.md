@@ -1044,3 +1044,118 @@ to prevent.
 **Account actions** now include Temporary Block Card, Permanent Block Card and
 Temporary Block Account, each opening a reason form and calling the block endpoints
 directly. They are the same block codes as the simulator actions.
+
+
+## 27. Bill detail
+
+The statement drill-down is a document, not a field dump:
+
+* **Header** — bill number, statement and due dates, cycle, status and whether it is
+  the current statement.
+* **Amounts** — total due at display size, with minimum due, paid and outstanding
+  beside it, and a progress bar showing how much of the bill is settled.
+* **How this bill was built** — purchases, EMI principal, fees, interest and GST on
+  the right, with previous balance and payments below the rule.
+* **Line items** — component chip, description and amount, with two footer rows:
+  total billed this cycle and total amount due.
+* **Actions** — statement PDF, email preview, re-send (permission-gated), back.
+
+The screen uses its own `.bill-hero` layout rather than the generic two-column
+label/value rows the other detail screens use, because an amount plus its
+constituents reads as a document summary, not as a key-value list.
+
+### Viewport
+
+Two viewport fixes came out of this screen:
+
+* `html` now paints the canvas colour and `overscroll-behavior-y: none` is set on
+  `html, body`. Scrolling past the end of a trackpad page used to bounce and expose
+  the browser's white canvas above or below the page; the canvas colour is what shows
+  now, and the bounce is off.
+* The shell and rail use `100dvh` rather than `100vh`, so a short page fills the
+  viewport exactly instead of leaving a scrollbar-sized gap, and the bottom padding
+  dropped from 64px to 32px.
+
+
+## 28. Policy detail — DLS audit and rebuild
+
+Both policy detail screens (deterministic policies and agent policies) were built
+ad hoc. Audited against `docs/04-unhold-brand-design-guideline.md` and rebuilt from
+one shared set of components.
+
+### What the audit found
+
+| DLS rule | Before | Now |
+|---|---|---|
+| §3 Typography — page title 22/700, section 15.5/700, eyebrow 11/700/+0.08em | No policy title; the name was a section heading; labels at 10.5px/+0.06em | `.policy-title` 22/700, `.policy-eyebrow` 11/700/+0.08em, section headings 15.5/700 |
+| §3 Numeric discipline — tabular figures, right aligned | Parameter values left-aligned in prose boxes | Every value cell is mono, right-aligned and `tabular-nums` |
+| §5.3 Status tones — ok / warn / danger / brand / muted | `info` and `plain` tones that do not exist in the guideline | `info` mapped to brand; DRAFT → brand, SUPERSEDED/RETIRED → muted, ACTIVE → ok |
+| §2 Tokens | Inline `var(--paper)`, `var(--line-strong)` inside markup | DLS aliases `--surface`, `--border`, `--border-strong`, `--emerald`, `--crimson`; zero inline token styles |
+| §4 Elevation & radius | Mixed ad-hoc boxes | 8px cards, `--border` hairlines, `--shadow-sm` |
+| §5.1 Evidence | Activation toasted without an operation id | Activation surfaces the `operation_id` and updates the op chip |
+| §5.4 Guardrails | Copy/activate as plain buttons | Activate is primary and confirmed; copy is secondary; the immutability rule is stated on the page |
+
+### The layout now
+
+A hero (eyebrow, title, description, program/code/version meta, status and setup
+badges, actions), a four-tile KPI strip, then a two-column body: rule parameters or
+agent instructions on the left, an **Identity** sidebar on the right (program,
+category, setup type, code, version, effective window, supersedes, created/approved),
+and a raw JSON disclosure underneath. Agent policies reuse the same components for
+instructions, gating criteria, decision slabs and follow-up script.
+
+### A bug the audit surfaced
+
+`humanize()` treated any string starting with `fee_`, `bill_`, `loan_` and similar as
+an internal id and returned it verbatim, so ordinary parameter names rendered as
+`fee_type` instead of "Fee Type". The guard now requires an id-shaped suffix
+(`_` plus 10+ alphanumeric characters), which keeps `bill_73bf…` intact while
+humanising `fee_type`, `bill_type` and friends.
+
+
+## 29. Consumer app and simulated calls
+
+A customer-facing app is served from the same process at **`/app/`**, backed by
+`/api/app/v1`. It exists to demonstrate the customer journey — and the inbound call
+that the voice agents answer — without telephony.
+
+### Sign-in
+
+Mobile number only, no password and no OTP, exactly as asked. The trade is
+explicit: this is a simulation, so the switch `CMS_CONSUMER_PHONE_LOGIN` (default on)
+turns it off per environment, and the login issues a signed, 12-hour token bound to
+one customer. Every read then goes through that token plus an ownership check, so
+one customer can never read another's account even though they know the id.
+
+```
+POST /api/app/v1/login        { mobile }        -> token + accounts
+GET  /api/app/v1/me
+GET  /api/app/v1/accounts/{id}/transactions[/{entry}]
+GET  /api/app/v1/accounts/{id}/bills[/{bill}]
+GET  /api/app/v1/accounts/{id}/loans[/{loan}]
+POST /api/app/v1/support/calls[/{id}/messages|/{id}/end]
+```
+
+The activity feed shows **one row per event**. A purchase posts a receivable debit
+and a merchant-payable credit; the customer only sees the receivable side (plus
+reward credits), so nothing appears twice.
+
+### Screens
+
+Login → Home (outstanding, limit usage bar, available credit, next payment or
+"statement settled", recent activity) → Activity list with search → transaction
+detail → Bills list → statement detail with line items → Loans → loan detail with
+the EMI schedule → EMI detail → Support. All mobile-first, 460px column, DLS tokens
+and status tones.
+
+### The call
+
+"Call support" creates a `VoiceSession` (`channel=APP_CHAT`, direction inbound) and
+the voice agent greets the customer by name. Each message runs through
+`agents.runtime.run_agent_turn` with `caller_verified=True`, so the reply is grounded
+in the real account: asking "what is my outstanding?" returns the CMS figure, not a
+script. Guardrails and tool traces apply exactly as they do on a telephony call.
+
+The bank sees the same session in **Voice Sessions** on the console with the
+transcript, actions and confidence — one call record, two views. Ending the call
+writes duration and status back to that record.

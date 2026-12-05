@@ -127,6 +127,15 @@ CUSTOMER_CODES: tuple[str, ...] = tuple(
 
 GST_CODES = ("GST_CGST", "GST_SGST", "GST_IGST")
 
+#: The main ledger: every book where the customer's own position moves (what
+#: they owe, and surplus they hold). Unmatured EMI principal stays out until an
+#: instalment falls due.
+MAIN_LEDGER_CODES: tuple[str, ...] = (
+    "PRINCIPAL", "CASH_PRINCIPAL", "EMI_DUE_PRINCIPAL",
+    "FEE_RECEIVABLE", "CHARGE_RECEIVABLE", "EMI_INTEREST_RECEIVABLE",
+    "GST_RECEIVABLE", "SURPLUS",
+)
+
 
 def normal_side(code: str) -> str:
     return BY_CODE[code].normal_side

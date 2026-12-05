@@ -377,7 +377,6 @@ async function refreshCounts() {
     set("requests", h.requests.sla_breached || h.requests.assigned_to_me, Boolean(h.requests.sla_breached));
     set("collections", h.collections.actions_due || h.collections.ptp_broken, Boolean(h.collections.ptp_broken));
     set("disputes", h.disputes.open);
-    set("comms", h.communications.bounced_7d, Boolean(h.communications.bounced_7d));
   } catch { /* counts are a convenience */ }
 }
 
@@ -761,7 +760,6 @@ async function renderHome() {
         ${kpi(h.requests.sla_breached ? "bad" : "ok", "SLA breached", h.requests.sla_breached, `${h.requests.sla_at_risk} more at risk`, "requests", { srQuick: "breached" })}
         ${canModule("collections") ? kpi(h.collections.ptp_broken ? "bad" : "", "Collections follow-ups", h.collections.actions_due + h.collections.ptp_broken, `${h.collections.ptp_broken} broken promises · ${money(h.collections.overdue_paise)} overdue`, "collections", { colScope: "due" }) : ""}
         ${canModule("disputes") ? kpi("", "Open disputes", h.disputes.open, `${money(h.disputes.amount_paise)} in dispute`, "disputes") : ""}
-        ${canModule("comms") ? kpi(h.communications.bounced_7d ? "warn" : "", "Statement e-mails · 7 days", h.communications.statements_emailed_7d, `${h.communications.bounced_7d} bounced`, "comms", { commStatus: h.communications.bounced_7d ? "BOUNCED" : "" }) : ""}
       </div>
       <div class="two-col">
         <div class="grid" style="gap:16px">
@@ -800,7 +798,7 @@ async function renderHome() {
             ${h.batch ? `<div class="list-row"><span class="k">Business date</span><span class="v">${shortDate(h.batch.business_date)} · ${esc(humanize(h.batch.day_type))}</span></div>
               <div class="list-row"><span class="k">EOD completed</span><span class="v">${shortDateTime(h.batch.eod_completed_at)}</span></div>
               <div class="list-row"><span class="k">SOD completed</span><span class="v">${shortDateTime(h.batch.sod_completed_at)}</span></div>`
-              : emptyCta({ icon: "clock", title: "No live batch run yet", text: `Business date is ${shortDate(h.business_date)}. Run EOD from Batch & Events.`, cta: canModule("batch") ? `<button class="btn btn-secondary btn-sm" data-go="batch">Open Batch &amp; Events</button>` : "" })}
+              : emptyCta({ icon: "clock", title: "No live batch run yet", text: `Business date is ${shortDate(h.business_date)}.` })}
           </div>
           <div class="card">
             <div class="card-head"><h2>Recently opened accounts</h2></div>

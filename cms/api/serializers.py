@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from cms.domain.chart import BY_CODE
+from cms.domain.chart import BY_CODE, MAIN_LEDGER_CODES
 from cms.domain.txn_codes import resolve_numeric_code
 from cms.models import (Account, AccountLimits, AppliedBlockCode, Authorisation,
                         BalanceSnapshot, Bill, BlockCode, BucketBalance, Card,
@@ -219,6 +219,9 @@ def entry(e: LedgerEntry) -> dict[str, Any]:
             "ledger_code": e.ledger_code,
             "ledger_name": definition.name if definition else None,
             "account_class": definition.account_class.value if definition else None,
+            # Main-ledger books carry the customer's own position (owed or held
+            # as surplus); the rest are the bank's side of the voucher.
+            "customer_side": e.ledger_code in MAIN_LEDGER_CODES,
             "transaction_type": e.transaction_type,
             "transaction_code": e.transaction_code,
             "direction": e.entry_direction,

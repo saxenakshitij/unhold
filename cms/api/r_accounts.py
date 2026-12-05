@@ -64,7 +64,7 @@ def list_transactions(account_id: str, limit: int = 100, session: Session = Depe
     AccountService(session).get(account_id)
     posted = [
         {**s.entry(e), "state": "POSTED"}
-        for e in LedgerService(session).entries(account_id, limit=limit)
+        for e in LedgerService(session).entries(account_id, customer_only=True, limit=limit)
     ]
     holds = [
         {**s.authorisation(a), "state": "AUTHORISED_HOLD"}

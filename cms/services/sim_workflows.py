@@ -113,7 +113,7 @@ SEEDED_WORKFLOWS: tuple[SeededWorkflowSpec, ...] = (
         permanent_pincode="110003",
         delivery_pincode="122002",
         program_code="SAPP_CC",
-        coverage=("OUTSTANDING_BALANCE", "LAST_BILLED_AMOUNT", "UNBILLED_TRANSACTIONS", "PENDING_AUTHORISATIONS", "REWARDS_BALANCE", "REWARDS_ADJUSTMENT", "UPI_HANDLE_STATUS", "LIMIT_UTILISATION_BREAKDOWN", "PAYMENT_LINK", "BILLING_CYCLE_CHANGE"),
+        coverage=("OUTSTANDING_BALANCE", "BILLED_OUTSTANDING", "UNBILLED_OUTSTANDING", "LAST_BILLED_AMOUNT", "UNBILLED_TRANSACTIONS", "RECENT_TRANSACTIONS", "TRANSACTION_DETAILS", "STATEMENT_DETAILS", "BILLING_CYCLE_INFO", "PENDING_AUTHORISATIONS", "REWARDS_BALANCE", "REWARDS_HISTORY", "REWARDS_REDEMPTION", "REWARDS_ADJUSTMENT", "UPI_HANDLE_STATUS", "UPI_HANDLE_TOGGLE", "LIMIT_UTILISATION_BREAKDOWN", "PAYMENT_LINK", "BILLING_CYCLE_CHANGE", "DUPLICATE_STATEMENT", "STATEMENT_RETRIGGER", "COMMUNICATION_HISTORY", "UNRECOGNISED_AUTHORISATION"),
     ),
     SeededWorkflowSpec(
         code="WF_FEES_REVOLVING_AND_WAIVERS",
@@ -126,7 +126,7 @@ SEEDED_WORKFLOWS: tuple[SeededWorkflowSpec, ...] = (
         permanent_pincode="560038",
         delivery_pincode="560001",
         program_code="SAPP_CC",
-        coverage=("FEE_EXPLANATION", "FEE_SCHEDULE", "INTEREST_AND_APR_DETAILS", "FEE_WAIVER_ELIGIBILITY", "FEE_WAIVER", "WAIVER_HISTORY", "BILL_HISTORY", "REPAYMENT_APPORTIONMENT"),
+        coverage=("FEE_EXPLANATION", "FEE_SCHEDULE", "INTEREST_AND_APR_DETAILS", "FEE_WAIVER_ELIGIBILITY", "FEE_WAIVER", "WAIVER_HISTORY", "BILL_HISTORY", "REPAYMENT_APPORTIONMENT", "PAYMENT_NOT_REFLECTED", "EXCESS_INTEREST_CHARGED"),
     ),
     SeededWorkflowSpec(
         code="WF_LOAN_EMI_ACTIVE_AND_FORECLOSURE",
@@ -165,7 +165,7 @@ SEEDED_WORKFLOWS: tuple[SeededWorkflowSpec, ...] = (
         permanent_pincode="110016",
         delivery_pincode="122001",
         program_code="SAPP_CC",
-        coverage=("DISPUTE_STATUS", "CHARGEBACK", "FRAUD", "INCORRECT_CHARGE", "TEMP_CARD_BLOCK_UNBLOCK", "PERM_CARD_BLOCK_UNBLOCK", "CARD_REPLACEMENT"),
+        coverage=("DISPUTE_STATUS", "DISPUTE_LOGGING", "CHARGEBACK", "FRAUD", "INCORRECT_CHARGE", "SERVICE_QUALITY", "TEMP_CARD_BLOCK_UNBLOCK", "PERM_CARD_BLOCK_UNBLOCK", "CARD_BLOCK", "CARD_UNBLOCK", "CARD_REPLACEMENT"),
     ),
     SeededWorkflowSpec(
         code="WF_DELINQUENCY_EARLY_SMA0_SMA1",
@@ -235,7 +235,7 @@ SEEDED_WORKFLOWS: tuple[SeededWorkflowSpec, ...] = (
     SeededWorkflowSpec(
         code="WF_MULTI_CARD_AND_PERSONAL_LOAN",
         name="Multi-Card Form Factors (Physical, Virtual, Add-On, Issued) + Personal Loan",
-        description="Customer holding multiple card form factors (including an ISSUED card ready for CARD_ACTIVATION) plus a Personal Loan account, covering card upgrade, add-on, supplementary, and KYC queries.",
+        description="Customer holding multiple card form factors (including an ISSUED card ready for CARD_ACTIVATION) plus an active Personal Loan account (eligible for foreclosure & cancellation), covering card upgrade, add-on, supplementary, and KYC queries.",
         customer_name="Meera Deshmukh",
         mobile="9811122334",
         father_name="Ashok Deshmukh",
@@ -244,6 +244,45 @@ SEEDED_WORKFLOWS: tuple[SeededWorkflowSpec, ...] = (
         delivery_pincode="400013",
         program_code="SAPP_CC",
         coverage=("CARD_LIST_AND_DETAILS", "CARD_STATUS", "CARD_ACTIVATION", "CARD_UPGRADE", "ADDON_CARD", "SUPPLEMENTARY_CARD", "PROFILE_AND_KYC_DETAILS", "CONSENTS_ON_FILE"),
+    ),
+    SeededWorkflowSpec(
+        code="WF_CARD_SERVICING_AND_WAIVER_READY",
+        name="Card Servicing, Channel Controls, Account Block & Waiver Ready (0 DPD)",
+        description="Healthy 0-DPD account meeting all SR gating rules with an ACTIVATED card (replacement/block/channel controls), a TEMP_BLOCKED card (unblock), an ISSUED card (activation), an unbilled spend (EMI conversion), and posted fees ready for STP/NSTP waiver, add-on/supplementary card, limit increase, and account block.",
+        customer_name="Arjun Kapoor",
+        mobile="9813344556",
+        father_name="Rajiv Kapoor",
+        mother_name="Nandini Kapoor",
+        permanent_pincode="110048",
+        delivery_pincode="110048",
+        program_code="SAPP_CC",
+        coverage=("CARD_REPLACEMENT", "ADDON_CARD", "SUPPLEMENTARY_CARD", "TEMP_CARD_BLOCK_UNBLOCK", "PERM_CARD_BLOCK_UNBLOCK", "CARD_BLOCK", "CARD_UNBLOCK", "CARD_PIN_RESET", "ACCOUNT_BLOCK_UNBLOCK", "ACCOUNT_TEMP_BLOCK", "ACCOUNT_UNBLOCK", "CHANNEL_LIMIT_UPDATE", "CHANNEL_LIMIT_SET", "CHANNEL_LIMIT_TOGGLE", "DOMESTIC_INTL_USAGE", "LIMIT_INCREASE", "LIMIT_DECREASE", "CASH_LIMIT_ADJUSTMENT", "ADDRESS_CHANGE", "TEMPORARY_ADDRESS_CHANGE", "PERMANENT_ADDRESS_CHANGE", "EMAIL_ADDRESS_CHANGE", "CONTACT_UPDATE", "FEE_WAIVER", "LOAN_CONVERSION", "CARD_ACTIVATION"),
+    ),
+    SeededWorkflowSpec(
+        code="WF_OFFERS_TICKETS_AND_LIMIT_HISTORY",
+        name="Pre-Approved Offers + Open Ticket + Limit History + Call Verification",
+        description="Healthy prime account with a completed credit limit increase (limit change history), an active pre-approved offer, an open service request ticket, and a verified bank call record.",
+        customer_name="Karan Malhotra",
+        mobile="9814455667",
+        father_name="Deepak Malhotra",
+        mother_name="Shalini Malhotra",
+        permanent_pincode="110024",
+        delivery_pincode="110024",
+        program_code="SAPP_CC",
+        coverage=("PRE_APPROVED_OFFERS", "TICKET_STATUS", "LIMIT_CHANGE_HISTORY", "CALL_VERIFICATION"),
+    ),
+    SeededWorkflowSpec(
+        code="WF_CLOSED_ACCOUNT_NOC_READY",
+        name="Closed Account (Zero Balance) — NOC & Closure Certificate Ready",
+        description="Account that completed a billing cycle, paid all dues in full, and was cleanly closed — ready to test NOC / Closure Certificate requests and closed-account queries.",
+        customer_name="Shreya Banerjee",
+        mobile="9815566778",
+        father_name="Subrata Banerjee",
+        mother_name="Ritu Banerjee",
+        permanent_pincode="700029",
+        delivery_pincode="700029",
+        program_code="SAPP_CC",
+        coverage=("NOC_CLOSURE_CERTIFICATE", "ACCOUNT_CLOSURE_READINESS", "ACCOUNT_CLOSURE"),
     ),
 )
 
@@ -281,6 +320,8 @@ def _enrich_kba_profile(session: Session, account: Account, spec: SeededWorkflow
         return
     cust.customer_father_name = spec.father_name
     cust.customer_mother_name = spec.mother_name
+    seed_num = sum(ord(ch) for ch in spec.code)
+    cust.customer_dob = date(1985 + (seed_num % 14), 1 + (seed_num % 12), 1 + ((seed_num * 3) % 27))
     cust.customer_email_id = f"{spec.customer_name.lower().replace(' ', '.')}@example.in"
     for atype, pin, line1, city, state_name in (
         ("PERMANENT", spec.permanent_pincode, "42 MG Road, Sector 14", "Bengaluru", "Karnataka"),
@@ -338,15 +379,28 @@ def run_seeded_workflow(
     cust_mobile = mobile_override or spec.mobile
 
     sim = SimulatorService(session)
-    # Default start dates far enough back so advancing days lands near today
+    # Align each workflow's start_date so advancing finishes on today (date.today()),
+    # ensuring newly created loans stay within the 7-day cancellation window and unbilled
+    # spends are immediately eligible for EMI conversion.
     today = clock.today()
+    workflow_days = {
+        "WF_HEALTHY_REWARDS_AND_HOLD": 37,
+        "WF_FEES_REVOLVING_AND_WAIVERS": 62,
+        "WF_LOAN_EMI_ACTIVE_AND_FORECLOSURE": 62,
+        "WF_LOAN_FORECLOSED_AND_CANCELLED": 32,
+        "WF_DISPUTE_CHARGEBACK_AND_FRAUD": 32,
+        "WF_DELINQUENCY_EARLY_SMA0_SMA1": 88,
+        "WF_DELINQUENCY_SEVERE_NPA_OTS": 145,
+        "WF_SURPLUS_AND_CLOSURE_READY": 32,
+        "WF_CREDIT_LINE_TAD_ONLY": 32,
+        "WF_PARTIAL_MAD_REPAID_POST_GRACE": 71,
+        "WF_MULTI_CARD_AND_PERSONAL_LOAN": 32,
+        "WF_CARD_SERVICING_AND_WAIVER_READY": 32,
+        "WF_OFFERS_TICKETS_AND_LIMIT_HISTORY": 32,
+        "WF_CLOSED_ACCOUNT_NOC_READY": 32,
+    }
     if start_date is None:
-        if spec.code == "WF_DELINQUENCY_SEVERE_NPA_OTS":
-            start = today - timedelta(days=150)
-        elif spec.code in ("WF_DELINQUENCY_EARLY_SMA0_SMA1", "WF_LOAN_EMI_ACTIVE_AND_FORECLOSURE"):
-            start = today - timedelta(days=95)
-        else:
-            start = today - timedelta(days=65)
+        start = today - timedelta(days=workflow_days.get(spec.code, 65))
     else:
         start = start_date
 
@@ -369,6 +423,9 @@ def run_seeded_workflow(
         "WF_SURPLUS_AND_CLOSURE_READY": (10_000_000, 2_000_000),
         "WF_CREDIT_LINE_TAD_ONLY": (8_000_000, 2_000_000),
         "WF_MULTI_CARD_AND_PERSONAL_LOAN": (20_000_000, 4_000_000),
+        "WF_CARD_SERVICING_AND_WAIVER_READY": (25_000_000, 5_000_000),
+        "WF_OFFERS_TICKETS_AND_LIMIT_HISTORY": (20_000_000, 4_000_000),
+        "WF_CLOSED_ACCOUNT_NOC_READY": (10_000_000, 2_000_000),
     }
     alloc, cash_lim = limit_map.get(spec.code, (10_000_000, 2_000_000))
     if prod_type == "PERSONAL_LOAN":
@@ -438,6 +495,7 @@ def run_seeded_workflow(
                 _log_act("REPAYMENT_POST", {"amount_paise": bills[0].total_amount_due_paise, "external_ref": "SIM-FULLPAY-1"})
         sim.advance(sim_id, days=5)
         sim.transact(sim_id, account_id=acc_id, amount_paise=420_000, merchant="Swiggy Instamart", channel="ECOM")
+        sim.transact(sim_id, account_id=acc_id, amount_paise=1_850_000, merchant="MakeMyTrip Flights", channel="ECOM")
         # Leave 1 live unsettled Authorisation Hold (blocks limit without settling!)
         with clock.at(simulation.current_date):
             auth_hold = AuthorisationService(session).authorise(
@@ -475,9 +533,23 @@ def run_seeded_workflow(
         entry1 = _first_debit_entry_id(session, tx1["voucher_id"])
         if entry1:
             sim.create_loan(sim_id, account_id=acc_id, entry_id=entry1, tenure_months=9)
-        sim.transact(sim_id, account_id=acc_id, amount_paise=2_800_000, merchant="MakeMyTrip Holidays", channel="ECOM")
-        sim.advance(sim_id, days=62)  # 2 billing cycles -> 2 EMI installments (principal + interest) billed
-        highlights.append("Active 9m EMI loan with 2 billed installments + ₹28,000 retail spend (EMI principal excluded from FC)")
+        sim.advance(sim_id, days=32)  # Bill #1 with 1st EMI installment + EMI interest
+        bills = sim.billing.list_bills(acc_id, limit=2)
+        if bills and bills[0].total_amount_due_paise > 0:
+            with clock.at(simulation.current_date):
+                BillingService(session).receive_repayment(
+                    acc_id, amount_paise=bills[0].total_amount_due_paise, external_ref="SIM-EMI-PAY-1"
+                )
+                _log_act("REPAYMENT_POST", {"amount_paise": bills[0].total_amount_due_paise, "external_ref": "SIM-EMI-PAY-1"})
+        sim.advance(sim_id, days=30)  # Bill #2 with 2nd EMI installment -> seasoned ACTIVE loan eligible for foreclosure
+        # Fresh loan created on final day (0 days old -> eligible for cooling-off cancellation!)
+        tx_cancel = sim.transact(sim_id, account_id=acc_id, amount_paise=1_500_000, merchant="Croma Gadgets", channel="POS")
+        e_cancel = _first_debit_entry_id(session, tx_cancel["voucher_id"])
+        if e_cancel:
+            sim.create_loan(sim_id, account_id=acc_id, entry_id=e_cancel, tenure_months=6)
+        # Fresh unbilled retail spend (NOT converted -> immediately eligible for EMI conversion!)
+        sim.transact(sim_id, account_id=acc_id, amount_paise=2_200_000, merchant="MakeMyTrip Holidays", channel="ECOM")
+        highlights.append("Active 9m EMI loan (foreclosure-ready), fresh 6m EMI loan (cancellation-ready), and ₹22,000 unbilled spend (EMI conversion-ready)")
 
     elif spec.code == "WF_LOAN_FORECLOSED_AND_CANCELLED":
         tx1 = sim.transact(sim_id, account_id=acc_id, amount_paise=4_000_000, merchant="Reliance Digital", channel="POS")
@@ -600,6 +672,103 @@ def run_seeded_workflow(
                 )
                 _log_act("LOAN_DISBURSE", {"principal_paise": 20_000_000, "tenure_months": 12}, target_account_id=pl_acc.account_id)
         highlights.append("Physical + Virtual + Add-On + Issued (unactivated) cards + Personal Loan account")
+
+    elif spec.code == "WF_CARD_SERVICING_AND_WAIVER_READY":
+        sim.transact(sim_id, account_id=acc_id, amount_paise=1_200_000, merchant="Reliance Trends", channel="POS")
+        sim.transact(sim_id, account_id=acc_id, amount_paise=1_100_000, merchant="Zara India", channel="ECOM")
+        sim.transact(sim_id, account_id=acc_id, amount_paise=900_000, merchant="BookMyShow", channel="ECOM")
+        with clock.at(simulation.current_date):
+            fs = FeeService(session)
+            for ftype, base in (("ANNUAL_MEMBERSHIP_FEE", 0), ("CONVENIENCE_FEE", 900_000)):
+                try:
+                    fc = fs.charge(acc_id, fee_code=ftype, base_amount_paise=base)
+                    _log_act("FEE_CHARGE", {"fee_code": ftype, "amount_paise": fc.amount_paise, "gst_paise": fc.gst_paise})
+                except Exception:
+                    pass
+        sim.advance(sim_id, days=18)  # Bill #1 generated — pay BEFORE payment_due_date so 0 DPD forever!
+        bills = sim.billing.list_bills(acc_id, limit=2)
+        if not bills:
+            sim.advance(sim_id, days=6)
+            bills = sim.billing.list_bills(acc_id, limit=2)
+            rem_days = 8
+        else:
+            rem_days = 14
+        if bills and bills[0].total_amount_due_paise > 0:
+            with clock.at(simulation.current_date):
+                BillingService(session).receive_repayment(
+                    acc_id, amount_paise=bills[0].total_amount_due_paise, external_ref="SIM-PRIME-PAY-1"
+                )
+                _log_act("REPAYMENT_POST", {"amount_paise": bills[0].total_amount_due_paise, "external_ref": "SIM-PRIME-PAY-1"})
+        sim.advance(sim_id, days=rem_days)  # Finish cleanly on today with 0 current & 0 historic DPD
+        # Fresh unbilled spends in current cycle (3 txns >= ₹15,000 -> passes ALL waiver gating rules + EMI conversion!)
+        sim.transact(sim_id, account_id=acc_id, amount_paise=1_200_000, merchant="IKEA India", channel="POS")
+        sim.transact(sim_id, account_id=acc_id, amount_paise=250_000, merchant="Blinkit Groceries", channel="ECOM")
+        sim.transact(sim_id, account_id=acc_id, amount_paise=180_000, merchant="Starbucks Reserve", channel="POS")
+        with clock.at(simulation.current_date):
+            cs = CardService(session)
+            c_blk = cs.issue(acc_id, customer_name=cust_name.upper(), category="VIRTUAL")
+            c_blk.card_status = "TEMP_BLOCKED"
+            cs.issue(acc_id, customer_name=cust_name.upper(), category="PHYSICAL_PERSONALISED")  # ISSUED (awaiting activation)
+            ChannelLimitService(session).apply(acc_id, "ONLINE", enabled=True, per_transaction_paise=4_000_000)
+            _log_act("CARDS_AND_CHANNELS_SETUP", {"temp_blocked_card": c_blk.card_id, "online_limit_paise": 4_000_000})
+        highlights.append("0-DPD account ready for EMI conversion, card replacement/block/unblock/activation, add-on/supp card, channel controls, account block & fee waiver")
+
+    elif spec.code == "WF_OFFERS_TICKETS_AND_LIMIT_HISTORY":
+        from cms.models import Offer, OutboundCampaignTask, ServiceRequest
+        from cms.services.limits import LimitsService
+
+        sim.transact(sim_id, account_id=acc_id, amount_paise=1_400_000, merchant="Amazon Prime", channel="ECOM")
+        sim.advance(sim_id, days=32)
+        bills = sim.billing.list_bills(acc_id, limit=2)
+        if bills and bills[0].total_amount_due_paise > 0:
+            with clock.at(simulation.current_date):
+                BillingService(session).receive_repayment(
+                    acc_id, amount_paise=bills[0].total_amount_due_paise, external_ref="SIM-OFFER-PAY-1"
+                )
+        with clock.at(simulation.current_date):
+            LimitsService(session).adjust(acc_id, new_allocated=25_000_000, reason="Annual prime credit limit upgrade", actor=actor)
+            _log_act("LIMIT_ADJUST", {"new_allocated_limit_paise": 25_000_000})
+            session.add(Offer(
+                offer_id=new("offer"), account_id=acc_id, customer_id=acc.customer_id,
+                program_id=acc.program_id, offer_type="LIMIT_INCREASE",
+                policy_code="OFFER_LIMIT_INCREASE", status="OPEN",
+                amount_paise=35_000_000, current_limit_paise=25_000_000,
+                terms={"headline": "Pre-approved Credit Limit Upgrade to ₹3,50,000",
+                       "current_limit_paise": 25_000_000, "offered_limit_paise": 35_000_000},
+                valid_until=simulation.current_date + timedelta(days=30),
+                generated_by=actor,
+            ))
+            session.add(ServiceRequest(
+                service_request_id=new("service_request"),
+                account_id=acc_id, customer_id=acc.customer_id,
+                service_request_category="REQUEST", service_request_type="BILLING_CYCLE_CHANGE",
+                catalogue_code="BILLING_CYCLE_CHANGE", workflow_type="NSTP",
+                subject="Request to move billing cycle to 15th of month",
+                service_request_status="OPEN", priority="NORMAL", channel="VOICE",
+                created_by=actor,
+            ))
+            session.add(OutboundCampaignTask(
+                task_id=new("task"), program_id=acc.program_id,
+                account_id=acc_id, customer_id=acc.customer_id,
+                campaign_type="OFFER_INTIMATION", policy_code="OFFER_POLICY",
+                trigger_reason="Pre-approved credit limit upgrade intimation",
+                amount_due_paise=0, status="COMPLETED",
+                outcome_summary="Connected with customer regarding pre-approved credit limit offer",
+            ))
+        highlights.append("Limit change history, active pre-approved offer, open ticket & verified bank call record")
+
+    elif spec.code == "WF_CLOSED_ACCOUNT_NOC_READY":
+        sim.transact(sim_id, account_id=acc_id, amount_paise=600_000, merchant="BigBasket", channel="ECOM")
+        sim.advance(sim_id, days=32)
+        bills = sim.billing.list_bills(acc_id, limit=2)
+        if bills and bills[0].total_amount_due_paise > 0:
+            with clock.at(simulation.current_date):
+                BillingService(session).receive_repayment(
+                    acc_id, amount_paise=bills[0].total_amount_due_paise, external_ref="SIM-CLOSE-PAY-1"
+                )
+        acc.account_lifecycle = "CLOSED"
+        _log_act("ACCOUNT_CLOSE", {"status": "CLOSED"})
+        highlights.append("Zero-balance CLOSED account ready for NOC / Closure Certificate")
 
     session.flush()
     return {

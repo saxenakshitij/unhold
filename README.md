@@ -1,7 +1,7 @@
-# Unstop — Credit Management System & Operations Console
+# Unhold — Credit Management System & Operations Console
 
-API-first credit management system (**Unstop Core**) for credit-card, loan, and
-credit-line-on-UPI programmes, paired with the **Unstop Console** for support,
+API-first credit management system (**Unhold Core**) for credit-card, loan, and
+credit-line-on-UPI programmes, paired with the **Unhold Console** for support,
 approvals, maker-checker governance, and operations.
 
 Synthetic data only. No live customer accounts, no PAN/CVV/PIN storage.
@@ -17,7 +17,7 @@ make run       # http://127.0.0.1:8010/console/
 * API docs — <http://127.0.0.1:8010/docs>
 * Tests — `make test`
 * Ledger & limit integrity — `make verify`
-* Brand & Dashboard Design Guideline — [docs/04-unstop-brand-design-guideline.md](docs/04-unstop-brand-design-guideline.md)
+* Brand & Dashboard Design Guideline — [docs/04-unhold-brand-design-guideline.md](docs/04-unhold-brand-design-guideline.md)
 
 ## What is inside
 
@@ -54,6 +54,8 @@ travel, policies) and Unhold (voice agents, sessions, footprint).
 
 **Account 360** — tabs for overview, ledgers, transactions, statements, rewards,
 loans, form factors, channels and requests, with a detail screen behind every list.
+
+**Consumer app** — `/app/` sign-in by registered mobile, account views and a simulated support call answered by a voice agent.
 
 **Numeric ids** — every record gets a globally unique number, usable in URLs as an
 alias for its key (`/bills/189`) and searchable via `GET /search?q=`.
@@ -246,7 +248,7 @@ cms/api/             HTTP surface + serialisers
 cms/seed.py          reproducible synthetic client, programs and scenarios
 crm/api.py           service requests + support context
 crm/web/             console (index.html, app.js, workbench.js, enhance.js, styles.css, workbench.css)
-cms/tests/           275 tests: ledger, cycles, statements, limits, loans, batch, policies
+cms/tests/           397 tests: ledger, limits, billing, loans, security, policies
 docs/                specification review, architecture, implementation notes
 ```
 

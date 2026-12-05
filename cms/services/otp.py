@@ -1,6 +1,7 @@
 """One-time codes that confirm a sensitive change before it is made.
 
-Only the e-mail address change is in scope. The code goes to the registered
+Two purposes: confirming an e-mail address change, and signing in to the
+consumer app. The code goes to the registered
 mobile (never to the new address, which is unproven), only its keyed hash is
 stored, and a challenge is bound to the exact value it confirms. Deliveries are
 synthetic and deliberately not written to the communication log, which records
@@ -12,7 +13,7 @@ import hashlib
 import hmac
 import os
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -23,6 +24,7 @@ from cms.core.ids import new
 from cms.models import Account, Customer, OtpChallenge
 
 PURPOSE_EMAIL_CHANGE = "EMAIL_CHANGE"
+PURPOSE_LOGIN = "APP_LOGIN"
 CODE_LENGTH = 6
 TTL_MINUTES = 10
 MAX_ATTEMPTS = 5
@@ -34,7 +36,7 @@ _KEY = (os.getenv("CMS_OTP_SECRET") or settings.actor_secret
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _digest(*parts: str) -> str:
@@ -51,7 +53,7 @@ def mask_mobile(mobile: str | None) -> str:
 
 
 def _aware(value: datetime) -> datetime:
-    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 class OtpService:
@@ -176,3 +178,85 @@ class OtpService:
         challenge.consumed_by = consumer
         self.session.flush()
         return challenge
+
+    # -- consumer app sign-in ---------------------------------------------------
+    def issue_login(self, customer: Customer, account_id: str, *,
+                    reveal_code: bool = False) -> dict:
+        """Send a sign-in code to the customer's registered mobile.
+
+        The challenge is bound to the customer, so a code issued for one person
+        can never sign in another. ``account_id`` is only the row the challenge
+        hangs off; the rate limit is per customer.
+        """
+        since = _now() - timedelta(minutes=ISSUE_WINDOW_MINUTES)
+        recent = self.session.scalar(select(func.count()).select_from(OtpChallenge).where(
+            OtpChallenge.customer_id == customer.customer_id,
+            OtpChallenge.purpose == PURPOSE_LOGIN,
+            OtpChallenge.created_at >= since)) or 0
+        if recent >= MAX_ISSUES_PER_WINDOW:
+            raise ApiError("Too many codes sent. Try again in a few minutes.",
+                           code="OTP_RATE_LIMITED", status_code=429,
+                           details={"retry_after_minutes": ISSUE_WINDOW_MINUTES})
+        for old in self.session.scalars(select(OtpChallenge).where(
+                OtpChallenge.customer_id == customer.customer_id,
+                OtpChallenge.purpose == PURPOSE_LOGIN,
+                OtpChallenge.status == "PENDING")):
+            old.status = "EXPIRED"
+        code = f"{secrets.randbelow(10 ** CODE_LENGTH):0{CODE_LENGTH}d}"
+        challenge_id = new("otp")
+        challenge = OtpChallenge(
+            challenge_id=challenge_id, account_id=account_id,
+            customer_id=customer.customer_id, purpose=PURPOSE_LOGIN,
+            destination_masked=mask_mobile(customer.customer_mobile_number),
+            code_hash=_digest(challenge_id, code),
+            target_hash=_digest(challenge_id, "login", customer.customer_id),
+            expires_at=_now() + timedelta(minutes=TTL_MINUTES),
+            max_attempts=MAX_ATTEMPTS, requested_by="consumer-app")
+        self.session.add(challenge)
+        self.session.flush()
+        out = {"challenge_id": challenge_id, "sent_to": challenge.destination_masked,
+               "channel": "SMS", "expires_in_seconds": TTL_MINUTES * 60}
+        if reveal_code and settings.environment in ("local", "test"):
+            out["dev_code"] = code  # demo only: there is no SMS gateway here
+        return out
+
+    def verify_login(self, challenge_id: str | None, code: str | None) -> dict:
+        """Check a sign-in code and use it up.
+
+        Returns ``{"verified": False, ...}`` for a wrong code instead of raising,
+        so the caller can commit the attempt count before refusing.
+        """
+        challenge = self.session.get(OtpChallenge, str(challenge_id or ""))
+        if not challenge or challenge.purpose != PURPOSE_LOGIN:
+            raise ValidationFailed("That code is not valid. Send a new one.",
+                                   code="OTP_INVALID")
+        if not hmac.compare_digest(challenge.target_hash, _digest(
+                challenge.challenge_id, "login", challenge.customer_id)):
+            raise ValidationFailed("That code is not valid. Send a new one.",
+                                   code="OTP_INVALID")
+        if challenge.status == "USED":
+            raise Conflict("That code has already been used. Send a new one.",
+                           code="OTP_USED")
+        if challenge.status == "LOCKED":
+            raise Conflict("Too many wrong codes. Send a new one.", code="OTP_LOCKED")
+        if challenge.status == "EXPIRED" or _aware(challenge.expires_at) < _now():
+            raise Conflict("That code has expired. Send a new one.", code="OTP_EXPIRED")
+        supplied = "".join(ch for ch in str(code or "") if ch.isdigit())
+        if not hmac.compare_digest(challenge.code_hash,
+                                   _digest(challenge.challenge_id, supplied)):
+            challenge.attempts += 1
+            left = max(challenge.max_attempts - challenge.attempts, 0)
+            if left == 0:
+                challenge.status = "LOCKED"
+            self.session.flush()
+            return {"verified": False,
+                    "code": "OTP_LOCKED" if left == 0 else "OTP_WRONG_CODE",
+                    "message": ("That code is wrong. " + (f"{left} tries left." if left
+                                                         else "Send a new one.")),
+                    "attempts_left": left}
+        # A sign-in code is single use: verifying it is consuming it.
+        challenge.status = "USED"
+        challenge.verified_at = _now()
+        challenge.consumed_by = "APP_LOGIN"
+        self.session.flush()
+        return {"verified": True, "customer_id": challenge.customer_id}

@@ -57,6 +57,9 @@ ELIGIBILITY_CHECKS: list[dict[str, Any]] = [
     {"key": "max_historic_dpd", "type": "int", "unit": "days",
      "label": "Worst days past due ever, at most",
      "agent": "the account has never been more than {v} days past due"},
+    {"key": "require_all_previous_bills_total_paid", "type": "bool",
+     "label": "All previous bills paid in full (TOTAL_PAID)",
+     "agent": "every previous statement on the account has been paid in full (TOTAL_PAID)"},
     {"key": "min_cycle_txn_count", "type": "int", "unit": "transactions",
      "label": "Transactions this billing cycle, at least",
      "agent": "the customer has made at least {v} purchases this billing cycle"},
@@ -196,7 +199,16 @@ class ServiceRequestPolicyService:
                 if any(not bool(v) for v in matrix.values()):
                     restrictive_aliases.append(alias)
 
-        from cms.models import AccountLimits
+        from cms.models import AccountLimits, Bill
+
+        all_bills = list(self.session.scalars(
+            select(Bill).where(Bill.account_id == account.account_id)
+        ))
+        unpaid_bills = [
+            b for b in all_bills
+            if b.bill_status not in ("TOTAL_PAID",)
+            and int(b.amount_paid_paise or 0) < int(b.total_amount_due_paise or 0)
+        ]
 
         limits = self.session.scalar(
             select(AccountLimits).where(AccountLimits.account_id == account.account_id))
@@ -216,6 +228,9 @@ class ServiceRequestPolicyService:
             "delinquency_status": delinq_status,
             "is_currently_delinquent": is_currently_delinquent,
             "max_historic_dpd": max_historic_dpd,
+            "all_previous_bills_total_paid": len(unpaid_bills) == 0,
+            "unpaid_bill_count": len(unpaid_bills),
+            "total_bill_count": len(all_bills),
             "cycle_window_start": cycle_start.isoformat(),
             "cycle_txn_count": cycle_txn_count,
             "cycle_txn_value_paise": cycle_txn_value_paise,
@@ -417,6 +432,26 @@ class ServiceRequestPolicyService:
                 "label": "Maximum Historic DPD",
                 "required": f"<= {req_dpd} DPD",
                 "actual": f"{act_dpd} DPD",
+                "passed": passed,
+                "reason": reason,
+            })
+            if not passed:
+                failures.append(reason)
+
+        # 4b. All previous bills paid in full (TOTAL_PAID)
+        if gating.get("require_all_previous_bills_total_paid"):
+            unpaid_cnt = int(facts.get("unpaid_bill_count", 0))
+            passed = bool(facts.get("all_previous_bills_total_paid", True))
+            reason = (
+                "All previous bills are paid in full (TOTAL_PAID)"
+                if passed
+                else f"{unpaid_cnt} previous bill(s) are not paid in full (TOTAL_PAID required)"
+            )
+            checks.append({
+                "criterion": "require_all_previous_bills_total_paid",
+                "label": "All Previous Bills Total Paid",
+                "required": "All previous bills TOTAL_PAID",
+                "actual": "All TOTAL_PAID" if passed else f"{unpaid_cnt} unpaid/partial bill(s)",
                 "passed": passed,
                 "reason": reason,
             })

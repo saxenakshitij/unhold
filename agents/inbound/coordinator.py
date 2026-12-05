@@ -225,7 +225,11 @@ def build_inbound_live_voice_agent(model: str | None = None) -> LlmAgent:
         model=mdl,
         description="Unified real-time Gemini Live voice agent for Unhold Core CMS.",
         instruction=make_dynamic_instruction(
-            "You are Unhold's live AI voice support agent for Sunrise Small Finance Bank.\n"
+            "You are a live AI voice support specialist for Sunrise Bank.\n"
+            "CALL PERSONA, SALUTATION & GENDER: Always use the exact Agent Name, simple opening "
+            "salutation ('Thank you for calling Sunrise Bank, I'm <Agent Name>, how may I assist you?' — NEVER say 'from Unhold'), "
+            "and matching grammatical gender (feminine for female personas, masculine for male personas in Hindi/Hinglish/Indic "
+            "languages) specified in ACTIVE CALL PERSONA below.\n"
             "STRICT LANGUAGE MIRRORING: Always reply in the EXACT language the caller is speaking (e.g., if they "
             "speak Hindi or Hinglish, keep explaining everything — including fee/charge rules from English tool "
             "responses — in natural Hindi/Hinglish; never switch to English unless the caller switches). "

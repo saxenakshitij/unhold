@@ -102,6 +102,10 @@ def test_settlement_posts_and_reads_back(client):
 
     voucher = client.get(f"/api/cms/v1/vouchers/{settlement['voucher_id']}").json()
     assert voucher["total_debit_paise"] == voucher["total_credit_paise"] == 1_500_000
+    # The transaction page tells customer-side lines from the bank's own books.
+    legs = {e["ledger_code"]: e for e in voucher["entries"]}
+    assert legs["PRINCIPAL"]["customer_side"] is True
+    assert legs["MERCHANT_PAYABLE"]["customer_side"] is False
 
     books = {b["ledger_code"]: b for b in
              client.get(f"/api/cms/v1/accounts/{ids['account']}/ledgers").json()["books"]}

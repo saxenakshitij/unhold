@@ -257,12 +257,29 @@
     ws.onopen = async () => {
       studio.connected = true;
       updateButtons();
+      if (studio.pingTimer) clearInterval(studio.pingTimer);
+      studio.pingTimer = setInterval(() => {
+        if (studio.ws && studio.ws.readyState === WebSocket.OPEN) {
+          try { studio.ws.send(JSON.stringify({ type: "ping" })); } catch (_) {}
+        }
+      }, 15000);
       await startMic();
     };
 
     ws.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch (_) { return; }
+      if (msg.type === "pong") {
+        return;
+      }
+      if (msg.type === "reconnecting") {
+        setStatus(`LIVE · Reconnecting (${msg.attempt || 1}/${msg.max_attempts || 6})…`, "warn");
+        return;
+      }
+      if (msg.type === "reconnected") {
+        setStatus(studio.muted ? "LIVE · Mic Muted" : "LIVE · Mic Streaming (16kHz PCM)", studio.muted ? "warn" : "ok");
+        return;
+      }
       if (msg.type === "error") {
         studio.failed = true;
         setStatus(`Call Rejected · ${msg.code || "Error"}`, "danger");
@@ -316,16 +333,18 @@
       setStatus("Connection error · check that the server is running and try again", "danger");
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       studio.connected = false;
+      if (studio.pingTimer) { clearInterval(studio.pingTimer); studio.pingTimer = null; }
       stopMic();
       updateButtons();
-      // Keep a rejection or connection error on screen instead of a bare "Disconnected".
-      if (!studio.failed || studio.sessionId) {
+      // Keep a rejection or stream error visible instead of overwriting with "Call Ended".
+      if (!studio.failed) {
         setStatus(studio.sessionId ? `Call Ended · Saved (${studio.sessionId})` : "Disconnected", "plain");
       }
       if (studio.sessionId) {
-        appendTranscript("SYSTEM", `Call ended and saved to VoiceSession ${studio.sessionId}. Click "Inspect Saved Call" to view full stored issues.`);
+        const closeHint = (ev && ev.code && ev.code !== 1000 && ev.code !== 1005) ? ` (WS close ${ev.code}${ev.reason ? `: ${ev.reason}` : ""})` : "";
+        appendTranscript("SYSTEM", `Call ended and saved to VoiceSession ${studio.sessionId}${closeHint}. Click "Inspect Saved Call" to view full stored issues.`);
       }
     };
   }

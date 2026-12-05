@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Unhold — My Account</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/app/styles.css?v=3" />
+</head>
+<body>
+  <div class="phone" id="phone">
+    <header class="appbar" id="appbar" hidden>
+      <div class="appbar-id">
+        <div class="avatar" id="avatar">A</div>
+        <div style="min-width:0">
+          <div class="appbar-name" id="who">—</div>
+          <div class="appbar-sub" id="sub">—</div>
+          <label class="sr-only" for="account-pick">Account</label>
+          <select id="account-pick" class="account-pick" hidden></select>
+        </div>
+      </div>
+      <a class="icon-btn" id="profile-link" href="#/profile">Profile</a>
+    </header>
+
+    <main id="screen" class="screen"></main>
+
+    <nav class="tabbar" id="tabbar" aria-label="Main" hidden>
+      <a href="#/home" data-tab="home"><span>Home</span></a>
+      <a href="#/activity" data-tab="activity"><span>Activity</span></a>
+      <a href="#/bills" data-tab="bills"><span>Bills</span></a>
+      <a href="#/loans" data-tab="loans"><span>Loans</span></a>
+      <a href="#/support" data-tab="support"><span>Support</span></a>
+    </nav>
+  </div>
+  <script src="/app/app.js?v=4"></script>
+</body>
+</html>

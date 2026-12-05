@@ -1,14 +1,14 @@
-# Unstop — Brand & Dashboard Design Guideline
+# Unhold — Brand & Dashboard Design Guideline
 
-> **Unstop** is the credit management & relationship operations platform built to eliminate operational friction: deterministic ledger facts on one side, auditable customer resolution on the other.
+> **Unhold** is the credit management & relationship operations platform built to eliminate operational friction: deterministic ledger facts on one side, auditable customer resolution on the other.
 
 ---
 
 ## 1. Brand Identity
 
-* **Name:** `Unstop` (product suite: **Unstop Core** for the CMS financial engine; **Unstop Console** for the operations & relationship workspace).
+* **Name:** `Unhold` (product suite: **Unhold Core** for the CMS financial engine; **Unhold Console** for the operations & relationship workspace).
 * **Voice & Tone:** Precise, authoritative, calm under load. Never decorative or conversational in operational controls — every button names the exact ledger or workflow transition it triggers.
-* **Brand Mark:** A geometric forward-open **U** monogram rendered in `#1B4DFF` (Unstop Cobalt) with a `#10B981` (Signal Emerald) release dot — symbolising an unblocked flow from hold to settlement.
+* **Brand Mark:** A geometric forward-open **U** monogram rendered in `#1B4DFF` (Unhold Cobalt) with a `#10B981` (Signal Emerald) release dot — symbolising an unblocked flow from hold to settlement.
 * **Tagline:** *Deterministic Credit Core & Operations Console.*
 
 ---
@@ -75,7 +75,7 @@ A **dual-polarity institutional layout**: a deep **Obsidian Slate** navigation r
 ## 5. Component & Interaction Guidelines
 
 1. **Idempotency & Evidence Banner:** Every mutating action automatically attaches a unique `Idempotency-Key` header and surfaces a clickable `operation_id` pill that reads back `GET /api/cms/v1/operations/{id}` (showing posted voucher IDs and exact state).
-2. **Maker-Checker Operator Switcher:** Because Unstop enforces maker-checker separation (`actor != created_by`), the topbar includes an operator selector (`crm.agent`, `ops.lead`, `risk.approver`, `collections.mgr`) so reviewers can switch roles transparently.
+2. **Maker-Checker Operator Switcher:** Because Unhold enforces maker-checker separation (`actor != created_by`), the topbar includes an operator selector (`crm.agent`, `ops.lead`, `risk.approver`, `collections.mgr`) so reviewers can switch roles transparently.
 3. **Status Pill Semantics:**
    * `ok` (Emerald): `ACTIVE`, `PAID`, `RESOLVED`, `COMPLETED`, `APPROVED`, `CURRENT`, `STP`
    * `warn` (Amber): `PENDING_APPROVAL`, `PARTIALLY_PAID`, `TEMPORARY`, `OPEN`, `IN_PROGRESS`, `CONDITIONAL`

@@ -178,11 +178,21 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
              "attached_fee_policy_code": "LATE_PAYMENT_CHARGE",
              "is_numeric": True,
              "numeric_metric": "requested_amount_paise",
+             "agent_instructions": (
+                 "Before granting or logging a Late Payment Charge waiver, run check_permissible_policy: "
+                 "(1) Account must have NO current delinquency (0 DPD today), "
+                 "(2) Maximum historic delinquency must NOT exceed 60 DPD, "
+                 "(3) At least 2 purchase transactions totalling >= INR 2,000 in the current billing cycle, "
+                 "(4) No restrictive block codes active. "
+                 f"If eligible: auto-approve (STP) up to INR {auto_waiver_cap // 100}, route to Card Ops up to INR {ops_waiver_cap // 100}, "
+                 f"or escalate to Collections above INR {ops_waiver_cap // 100}. "
+                 "If any gating check fails (e.g. currently overdue or historic delinquency > 60 DPD), politely decline the waiver and state the exact reason."
+             ),
              "gating_criteria": {
                  "disallow_current_delinquency": True,
                  "min_cycle_txn_count": 2,
                  "min_cycle_txn_value_paise": 200000,
-                 "max_historic_dpd": 30,
+                 "max_historic_dpd": 60,
                  "disallow_restrictive_block_code": True,
                  "allowed_block_codes": ["ACCOUNT_VIP"],
              },
@@ -204,8 +214,17 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
              "attached_fee_policy_code": "ANNUAL_MEMBERSHIP_FEE",
              "is_numeric": True,
              "numeric_metric": "requested_amount_paise",
+             "agent_instructions": (
+                 "Before granting or logging an Annual Membership Fee waiver, verify via check_permissible_policy: "
+                 "(1) ZERO past or current delinquency (0 DPD today and max historic DPD = 0), "
+                 "(2) ALL previous bills must be paid in full (TOTAL_PAID — partial or MAD-only payments disqualify), "
+                 f"(3) Minimum {3 if is_premium else 2} transactions totalling >= INR {(5000 if is_premium else 2500):,} in the billing cycle. "
+                 "If eligible: auto-waive (STP) up to INR 999; route to Card Ops above INR 999. "
+                 "If any check fails, politely decline and explain which eligibility requirement was not met."
+             ),
              "gating_criteria": {
                  "disallow_current_delinquency": True,
+                 "require_all_previous_bills_total_paid": True,
                  "min_cycle_txn_count": 3 if is_premium else 2,
                  "min_cycle_txn_value_paise": 500000 if is_premium else 250000,
                  "max_historic_dpd": 0,
@@ -227,8 +246,16 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
              "attached_fee_policy_code": "JOINING_FEE",
              "is_numeric": True,
              "numeric_metric": "requested_amount_paise",
+             "agent_instructions": (
+                 "Before waiving a Joining Fee, verify via check_permissible_policy: "
+                 "(1) No past or current delinquency (0 historic DPD), "
+                 "(2) All previous bills paid in full (TOTAL_PAID), "
+                 "(3) At least 1 transaction >= INR 1,000 in the cycle. "
+                 "Auto-waive (STP) up to INR 500; route to Card Ops above INR 500. Decline politely if gating fails."
+             ),
              "gating_criteria": {
                  "disallow_current_delinquency": True,
+                 "require_all_previous_bills_total_paid": True,
                  "min_cycle_txn_count": 1,
                  "min_cycle_txn_value_paise": 100000,
                  "max_historic_dpd": 0,
@@ -250,6 +277,12 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
              "attached_fee_policy_code": "CONVENIENCE_FEE",
              "is_numeric": True,
              "numeric_metric": "requested_amount_paise",
+             "agent_instructions": (
+                 "Before waiving a Convenience Fee, verify via check_permissible_policy: "
+                 "(1) No current delinquency (0 DPD today), (2) Max historic delinquency <= 30 DPD, "
+                 "(3) At least 1 transaction >= INR 1,000 in the cycle. "
+                 f"Auto-waive (STP) up to INR {auto_waiver_cap // 100}; route to Card Ops above. Decline with exact reason if gating fails."
+             ),
              "gating_criteria": {
                  "disallow_current_delinquency": True,
                  "min_cycle_txn_count": 1,
@@ -273,8 +306,16 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
              "attached_fee_policy_code": "FOREIGN_CURRENCY_MARKUP",
              "is_numeric": True,
              "numeric_metric": "requested_amount_paise",
+             "agent_instructions": (
+                 "Before waiving Foreign Currency Markup, verify via check_permissible_policy: "
+                 "(1) Zero past or current delinquency (max historic DPD = 0), "
+                 "(2) All previous bills paid in full (TOTAL_PAID), "
+                 "(3) At least 2 transactions totalling >= INR 3,000 in the cycle. "
+                 f"Auto-waive (STP) up to INR {auto_waiver_cap // 100}; route to Card Ops above. Decline if any criterion fails."
+             ),
              "gating_criteria": {
                  "disallow_current_delinquency": True,
+                 "require_all_previous_bills_total_paid": True,
                  "min_cycle_txn_count": 2,
                  "min_cycle_txn_value_paise": 300000,
                  "max_historic_dpd": 0,
@@ -296,11 +337,19 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
              "attached_fee_policy_code": "FINANCIAL_CHARGE",
              "is_numeric": True,
              "numeric_metric": "requested_amount_paise",
+             "agent_instructions": (
+                 "Before waiving a Financial Charge, verify via check_permissible_policy: "
+                 "(1) No current delinquency (0 DPD today), "
+                 "(2) Maximum historic delinquency must NOT exceed 60 DPD, "
+                 "(3) At least 2 transactions totalling >= INR 2,500 in the billing cycle. "
+                 f"Auto-waive (STP) up to INR {auto_waiver_cap // 100}; Card Ops up to INR {ops_waiver_cap // 100}; "
+                 f"Collections approval above INR {ops_waiver_cap // 100}. Decline politely if currently overdue or historic DPD > 60."
+             ),
              "gating_criteria": {
                  "disallow_current_delinquency": True,
                  "min_cycle_txn_count": 2,
                  "min_cycle_txn_value_paise": 250000,
-                 "max_historic_dpd": 30,
+                 "max_historic_dpd": 60,
                  "disallow_restrictive_block_code": True,
                  "allowed_block_codes": ["ACCOUNT_VIP"],
              },

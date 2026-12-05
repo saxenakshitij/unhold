@@ -29,7 +29,7 @@ from cms.core import clock
 from cms.core.errors import Conflict, IllegalState, NotFound
 from cms.core.ids import new
 from cms.domain.chart import (BY_CODE, CHART, CUSTOMER_CODES, GST_CODES,
-                              RECEIVABLE_CODES, signed_balance)
+                              MAIN_LEDGER_CODES, RECEIVABLE_CODES, signed_balance)
 from cms.domain.enums import LedgerCode, LedgerEvent
 from cms.models import (Account, LedgerAccount, LedgerEntry, LedgerVoucher,
                         Operation)
@@ -369,13 +369,18 @@ class LedgerService:
             select(LedgerVoucher).where(LedgerVoucher.account_id == account_id)
             .order_by(LedgerVoucher.posted_at.desc()).limit(limit)))
 
-    def entries(self, account_id: str, *, q: str | None = None,
-                billed: bool | None = None, from_date=None, to_date=None,
-                merchant: str | None = None,
-                ledger_code: str | None = None,
-                component: str | None = None, limit: int = 200,
-                offset: int = 0) -> list[LedgerEntry]:
+    def _entries_query(self, account_id: str, *, q: str | None = None,
+                       billed: bool | None = None, from_date=None, to_date=None,
+                       merchant: str | None = None,
+                       ledger_code: str | None = None,
+                       component: str | None = None,
+                       direction: str | None = None,
+                       customer_only: bool = False):
         stmt = select(LedgerEntry).where(LedgerEntry.account_id == account_id)
+        if customer_only:
+            stmt = stmt.where(LedgerEntry.ledger_code.in_(self.MAIN_LEDGER_CODES))
+        if direction in ("D", "C"):
+            stmt = stmt.where(LedgerEntry.entry_direction == direction)
         if ledger_code:
             if ledger_code == "GST":
                 stmt = stmt.where(LedgerEntry.ledger_code.in_(GST_CODES))
@@ -397,8 +402,28 @@ class LedgerService:
                                   LedgerEntry.transaction_type.ilike(like),
                                   LedgerEntry.narrative.ilike(like),
                                   LedgerEntry.merchant_name.ilike(like)))
+        return stmt
+
+    def count_entries(self, account_id: str, **kwargs) -> int:
+        stmt = self._entries_query(account_id, **kwargs)
+        return int(self.session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+
+    def entries(self, account_id: str, *, q: str | None = None,
+                billed: bool | None = None, from_date=None, to_date=None,
+                merchant: str | None = None,
+                ledger_code: str | None = None,
+                component: str | None = None,
+                direction: str | None = None,
+                customer_only: bool = False,
+                limit: int = 200,
+                offset: int = 0) -> list[LedgerEntry]:
+        stmt = self._entries_query(
+            account_id, q=q, billed=billed, from_date=from_date, to_date=to_date,
+            merchant=merchant, ledger_code=ledger_code, component=component,
+            direction=direction, customer_only=customer_only,
+        )
         return list(self.session.scalars(
-            stmt.order_by(LedgerEntry.posted_at.desc())
+            stmt.order_by(LedgerEntry.posted_at.desc(), LedgerEntry.entry_id.desc())
             .limit(limit).offset(offset)))
 
     def books(self, account_id: str, *, include_system: bool = True) -> list[dict[str, Any]]:
@@ -572,12 +597,12 @@ class LedgerService:
         return sum(e.due_amount_paise for e in self.unbilled_receivable_entries(account_id))
 
     # -- consolidated 8-ledger view ----------------------------------------
+    MAIN_LEDGER_CODES: tuple[str, ...] = MAIN_LEDGER_CODES  # defined once, in the chart
+
     CONSOLIDATED_GROUPS: tuple[tuple[str, str, str, str, tuple[str, ...], str], ...] = (
         ("MAIN", "Main Ledger", "ASSET", "D",
-         ("PRINCIPAL", "CASH_PRINCIPAL", "EMI_PRINCIPAL", "EMI_DUE_PRINCIPAL",
-          "FEE_RECEIVABLE", "CHARGE_RECEIVABLE", "EMI_INTEREST_RECEIVABLE",
-          "GST_RECEIVABLE", "REPAYMENT", "SURPLUS"),
-         "All customer asset, payment, and surplus postings combined. Sum (Debit - Credit) gives Total Outstanding."),
+         MAIN_LEDGER_CODES,
+         "All posted customer receivable and surplus entries (excludes unmatured EMI principal until posted; repayments appear strictly as Credits)."),
         ("RETAIL", "Retail Ledger", "ASSET", "D", ("PRINCIPAL",),
          "Settled retail purchases owed by the customer."),
         ("CASH", "Cash Ledger", "ASSET", "D", ("CASH_PRINCIPAL",),

@@ -19,7 +19,7 @@ def test_seeded_simulator_workflows_clean_and_generate_balanced_data(client, ses
     wf_list = client.get("/api/cms/v1/simulations/workflows")
     assert wf_list.status_code == 200
     items = wf_list.json()["items"]
-    assert len(items) == 11
+    assert len(items) == 14
 
     # 2. Clean transactional data & run a healthy + auth-hold workflow via API
     run_resp = client.post(

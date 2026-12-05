@@ -44,6 +44,14 @@ class Settings:
     #: When set, callers must sign X-Actor with HMAC-SHA256 under this secret.
     actor_secret: str | None = os.getenv("CMS_ACTOR_SECRET") or None
 
+    #: Consumer app demo mode: lists the seeded customers on the sign-in screen
+    #: and shows the one-time code on screen (there is no SMS gateway). Sign-in
+    #: always needs the code; this only decides whether the demo helpers exist.
+    #: On by default only for local and test, so a deployment never exposes them.
+    consumer_phone_login: bool = os.getenv(
+        "CMS_CONSUMER_PHONE_LOGIN",
+        "1" if os.getenv("CMS_ENV", "local") in ("local", "test") else "0") == "1"
+
     #: When true, modules and features are enforced server-side from the caller's
     #: role. Off locally so the demo console works without a login.
     enforce_rbac: bool = os.getenv("CMS_ENFORCE_RBAC", "0") == "1"

@@ -1,4 +1,4 @@
-"""Complete database wipe & combinatorial repopulation for Unstop Core CMS.
+"""Complete database wipe & combinatorial repopulation for Unhold Core CMS.
 
 Removes all existing data from var/cms.db and repopulates a deterministic,
 double-entry-balanced combinatorial dataset covering:
@@ -316,7 +316,7 @@ def _create_customer_and_account(
         upi = UpiHandle(
             upi_handle_id=new("upi"),
             account_id=acc.account_id,
-            vpa=f"{handle_slug}@unstop",
+            vpa=f"{handle_slug}@unhold",
             handle_status="ACTIVE",
         )
         session.add(upi)
@@ -437,15 +437,15 @@ def main() -> None:
         # x 4 BillTypes x 7 cycle days (with zero leftover accounts).
         print("2/5 Creating all 9 combinatorial programs (all 7 ProductTypes, 3 ProgramTypes, 4 BillTypes, 7 cycle days)...")
         program_specs = [
-            ("CC_PRIME_D5", "Unstop Prime Credit Card", "CREDIT_CARD", "UNSECURED", "STANDARD_MAD_TAD", 20, 3, 5, "prog_sapphiro_cc"),
-            ("CC_SEC_D10", "Unstop FD-Backed Secured Card", "CREDIT_CARD", "SECURED", "TAD_ONLY", 18, 3, 10, None),
-            ("CC_CORP_D15", "Unstop Corporate Expense Card", "CREDIT_CARD", "CORPORATE", "TAD_WITH_LOAN_OPTION", 20, 3, 15, None),
-            ("CL_UPI_D20", "Unstop Flexi UPI Credit Line", "CREDIT_LINE", "UNSECURED", "STATEMENT_TO_LOAN", 15, 5, 20, "prog_paytm_cl"),
-            ("PP_FOREX_D1", "Unstop Forex & Transit Prepaid", "PREPAID_CARD", "SECURED", "TAD_ONLY", 0, 0, 1, None),
-            ("PL_INST_D5", "Unstop Instant Personal Loan", "PERSONAL_LOAN", "UNSECURED", "STANDARD_MAD_TAD", 0, 5, 5, "prog_personal_loan"),
-            ("AL_DRIVE_D10", "Unstop Drive Auto Loan", "AUTO_LOAN", "SECURED", "STANDARD_MAD_TAD", 0, 5, 10, None),
-            ("HL_NEST_D25", "Unstop Nest Home Loan", "HOME_LOAN", "SECURED", "STANDARD_MAD_TAD", 0, 5, 25, None),
-            ("LN_BIZ_D28", "Unstop Business Term Loan", "LOAN", "CORPORATE", "STANDARD_MAD_TAD", 0, 5, 28, None),
+            ("CC_PRIME_D5", "Unhold Prime Credit Card", "CREDIT_CARD", "UNSECURED", "STANDARD_MAD_TAD", 20, 3, 5, "prog_sapphiro_cc"),
+            ("CC_SEC_D10", "Unhold FD-Backed Secured Card", "CREDIT_CARD", "SECURED", "TAD_ONLY", 18, 3, 10, None),
+            ("CC_CORP_D15", "Unhold Corporate Expense Card", "CREDIT_CARD", "CORPORATE", "TAD_WITH_LOAN_OPTION", 20, 3, 15, None),
+            ("CL_UPI_D20", "Unhold Flexi UPI Credit Line", "CREDIT_LINE", "UNSECURED", "STATEMENT_TO_LOAN", 15, 5, 20, "prog_paytm_cl"),
+            ("PP_FOREX_D1", "Unhold Forex & Transit Prepaid", "PREPAID_CARD", "SECURED", "TAD_ONLY", 0, 0, 1, None),
+            ("PL_INST_D5", "Unhold Instant Personal Loan", "PERSONAL_LOAN", "UNSECURED", "STANDARD_MAD_TAD", 0, 5, 5, "prog_personal_loan"),
+            ("AL_DRIVE_D10", "Unhold Drive Auto Loan", "AUTO_LOAN", "SECURED", "STANDARD_MAD_TAD", 0, 5, 10, None),
+            ("HL_NEST_D25", "Unhold Nest Home Loan", "HOME_LOAN", "SECURED", "STANDARD_MAD_TAD", 0, 5, 25, None),
+            ("LN_BIZ_D28", "Unhold Business Term Loan", "LOAN", "CORPORATE", "STANDARD_MAD_TAD", 0, 5, 28, None),
         ]
         progs: dict[str, Program] = {}
         for code, name, prod_type, prog_type, bill_type, if_days, grace, cday, existing_id in program_specs:

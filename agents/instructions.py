@@ -200,6 +200,9 @@ def make_dynamic_instruction(role_header: str):
         is_live_voice = bool(state.get("is_live_voice"))
         parts = [role_header]
         if is_live_voice:
+            persona_brief = state.get("voice_persona_brief", "")
+            if persona_brief:
+                parts.append(persona_brief)
             parts.append(
                 "\n--- VOICE, ACCENT & STRICT LANGUAGE MIRRORING ---\n"
                 "1. STRICT LANGUAGE MIRRORING (CRITICAL): ALWAYS speak in the EXACT language the caller is speaking "

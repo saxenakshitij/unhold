@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import random
+from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -18,8 +20,77 @@ ADK_LIVE_LANGUAGE_CODE = os.getenv("ADK_LIVE_LANGUAGE_CODE", "en-IN")
 ADK_LIVE_VOICE_NAME = os.getenv("ADK_LIVE_VOICE_NAME", "Kore")
 
 
-def build_live_speech_config(language_code: str | None = None):
-    """Gemini Live SpeechConfig for the call's language (Indian English by default).
+@dataclass(frozen=True)
+class VoicePersona:
+    name: str
+    voice_name: str
+    gender: str  # "FEMALE" | "MALE"
+
+
+# 4 Female voices + 4 Female names, and 4 Male voices + 4 Male names for natural call variation.
+VOICE_PERSONAS: tuple[VoicePersona, ...] = (
+    # Female personas
+    VoicePersona(name="Priya", voice_name="Kore", gender="FEMALE"),
+    VoicePersona(name="Ananya", voice_name="Aoede", gender="FEMALE"),
+    VoicePersona(name="Meera", voice_name="Leda", gender="FEMALE"),
+    VoicePersona(name="Kavya", voice_name="Zephyr", gender="FEMALE"),
+    # Male personas
+    VoicePersona(name="Aarav", voice_name="Puck", gender="MALE"),
+    VoicePersona(name="Rohan", voice_name="Charon", gender="MALE"),
+    VoicePersona(name="Vikram", voice_name="Fenrir", gender="MALE"),
+    VoicePersona(name="Kabir", voice_name="Orus", gender="MALE"),
+)
+
+
+def choose_voice_persona() -> VoicePersona:
+    """Randomly pick one of the 8 (4 female, 4 male) voice personas for a call."""
+    return random.choice(VOICE_PERSONAS)
+
+
+def persona_instruction_block(persona: VoicePersona) -> str:
+    """Build the dynamic persona, salutation, and gendered grammar instructions for this call."""
+    if persona.gender == "FEMALE":
+        grammar_rule = (
+            f"Your voice is FEMALE and your name is {persona.name}. Whenever speaking Hindi, Hinglish, "
+            "Marathi, Punjabi, or any gendered Indian language, you MUST ALWAYS refer to yourself using "
+            f"strictly FEMININE first-person grammar (e.g., 'मैं {persona.name} बोल रही हूँ', "
+            "'मैं आपकी मदद कर सकती हूँ', 'मैं आपका अकाउंट देख रही हूँ', 'मैं आपको बताती हूँ', 'करूँगी') — "
+            "NEVER use masculine verbs ('बोल रहा हूँ', 'कर सकता हूँ', 'देख रहा हूँ', 'बताता हूँ', 'करूँगा')."
+        )
+        hi_greeting = (
+            f"सनराइज़ बैंक में कॉल करने के लिए धन्यवाद, मैं {persona.name} बोल रही हूँ, "
+            "मैं आपकी किस प्रकार सहायता कर सकती हूँ?"
+        )
+    else:
+        grammar_rule = (
+            f"Your voice is MALE and your name is {persona.name}. Whenever speaking Hindi, Hinglish, "
+            "Marathi, Punjabi, or any gendered Indian language, you MUST ALWAYS refer to yourself using "
+            f"strictly MASCULINE first-person grammar (e.g., 'मैं {persona.name} बोल रहा हूँ', "
+            "'मैं आपकी मदद कर सकता हूँ', 'मैं आपका अकाउंट देख रहा हूँ', 'मैं आपको बताता हूँ', 'करूँगा') — "
+            "NEVER use feminine verbs ('बोल रही हूँ', 'कर सकती हूँ', 'देख रही हूँ', 'बताती हूँ', 'करूँगी')."
+        )
+        hi_greeting = (
+            f"सनराइज़ बैंक में कॉल करने के लिए धन्यवाद, मैं {persona.name} बोल रहा हूँ, "
+            "मैं आपकी किस प्रकार सहायता कर सकता हूँ?"
+        )
+    en_greeting = (
+        f"Thank you for calling Sunrise Bank, I'm {persona.name}, how may I assist you?"
+    )
+    return (
+        "\n--- ACTIVE CALL PERSONA, SALUTATION & GRAMMATICAL GENDER ---\n"
+        f"Agent Name: {persona.name} | Gender: {persona.gender} | Voice: {persona.voice_name}\n"
+        f"1. MANDATORY OPENING SALUTATION: Begin the call simply with your name ({persona.name}) and "
+        f"NEVER say 'from Unhold': in English say '{en_greeting}' or in Hindi say '{hi_greeting}', "
+        "followed immediately by the security verification question if verification is required.\n"
+        f"2. GRAMMATICAL GENDER (STRICT): {grammar_rule}"
+    )
+
+
+def build_live_speech_config(
+    language_code: str | None = None,
+    voice_name: str | None = None,
+):
+    """Gemini Live SpeechConfig for the call's language and chosen voice persona.
 
     ``language_code`` is a speech locale such as "ta-IN"; see cms.domain.languages.
     """
@@ -29,7 +100,7 @@ def build_live_speech_config(language_code: str | None = None):
         language_code=language_code or ADK_LIVE_LANGUAGE_CODE,
         voice_config=types.VoiceConfig(
             prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                voice_name=ADK_LIVE_VOICE_NAME
+                voice_name=voice_name or ADK_LIVE_VOICE_NAME
             )
         ),
     )

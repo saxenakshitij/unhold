@@ -307,6 +307,9 @@ def sessions(agent_id: str | None = None, customer_id: str | None = None,
 
 
 def _session(s: VoiceSession) -> dict:
+    from agents.audio_recorder import recording_path
+
+    has_audio = recording_path(s.voice_session_id).exists()
     return {"session_id": s.voice_session_id, "agent_id": s.agent_id,
             "customer_id": s.customer_id, "account_id": s.account_id,
             "channel": s.channel, "direction": getattr(s, "direction", "INBOUND"),
@@ -327,7 +330,9 @@ def _session(s: VoiceSession) -> dict:
             ),
             "summary": s.summary, "escalated": s.escalated,
             "confidence_pct": s.confidence_pct, "care_flag": s.care_flag,
-            "language": s.language}
+            "language": s.language,
+            "has_audio": has_audio,
+            "audio_url": f"/api/cms/v1/unhold/sessions/{s.voice_session_id}/audio" if has_audio else None}
 
 
 def _session_issues(db_session: Session, actions: list[VoiceAction]) -> list[dict]:
@@ -370,6 +375,23 @@ def _session_issues(db_session: Session, actions: list[VoiceAction]) -> list[dic
             "created_at": sr.created_at.isoformat() if sr.created_at else None,
         })
     return out
+
+
+@router.get("/sessions/{session_id}/audio",
+            summary="Stream stored WAV audio recording for a voice session")
+def session_audio(session_id: str, db_session: Session = Depends(db)):
+    from fastapi.responses import FileResponse
+    from agents.audio_recorder import recording_path
+    from cms.core.errors import NotFound
+
+    s = db_session.get(VoiceSession, session_id)
+    if not s:
+        raise NotFound("session not found", details={"session_id": session_id})
+    path = recording_path(session_id)
+    if not path.exists():
+        raise NotFound("no audio recording stored for this session",
+                       details={"session_id": session_id})
+    return FileResponse(str(path), media_type="audio/wav", filename=f"{session_id}.wav")
 
 
 @router.get("/sessions/{session_id}", summary="A call and everything the agent did")

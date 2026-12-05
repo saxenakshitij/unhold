@@ -190,9 +190,14 @@ def update_team(access_team_id: str, payload: TeamUpdateAdmin,
                 session: Session = Depends(db), actor_name: str = Depends(require_module("admin")),
                 key: str | None = Depends(idempotency_key)):
     def work(op):
+        # An omitted role_id must leave the team's role alone; only an explicit
+        # null clears it. Routing every request through `payload.role_id` made a
+        # name-only edit silently drop the role.
         t = RbacService(session).update_team(
             access_team_id, team_name=payload.team_name,
-            description=payload.description, role_id=payload.role_id,
+            description=payload.description,
+            role_id=(payload.role_id if "role_id" in payload.model_fields_set
+                     else ...),
             member_user_ids=payload.member_user_ids)
         return {"access_team_id": t.access_team_id, "team_code": t.team_code,
                 "team_name": t.team_name, "role_id": t.role_id}
@@ -232,10 +237,15 @@ def update_user(access_user_id: str, payload: UserUpdateAdmin,
                 key: str | None = Depends(idempotency_key)):
     def work(op):
         svc = RbacService(session)
+        # Omitted membership fields must not clear membership: a name-only edit
+        # used to wipe the user's team and direct role.
+        provided = payload.model_fields_set
         u = svc.update_user(
             access_user_id, full_name=payload.full_name, email=payload.email,
-            status=payload.status, team_id=payload.team_id,
-            direct_role_id=payload.direct_role_id)
+            status=payload.status,
+            team_id=(payload.team_id if "team_id" in provided else ...),
+            direct_role_id=(payload.direct_role_id
+                            if "direct_role_id" in provided else ...))
         return {"user": svc.serialize_user(u)}
 
     return run_operation(session, operation_type="ACCESS_USER_UPDATE", key=key,

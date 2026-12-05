@@ -299,6 +299,8 @@ async def run_twilio_media_stream(websocket: WebSocket) -> None:
     tok_agent = CURRENT_AGENT_CODE.set(agent_code)
     tok_ver = CURRENT_CALLER_VERIFIED.set(True)  # ANI-matched caller on registered mobile
     tok_acc = CURRENT_ACCOUNT_ID.set(account_id)
+    from agents.audio_recorder import CallAudioRecorder
+    recorder: CallAudioRecorder | None = CallAudioRecorder(vs_id)
 
     try:
         if not has_gemini_api_key():
@@ -334,6 +336,12 @@ async def run_twilio_media_stream(websocket: WebSocket) -> None:
         from agents.gateway import DEFAULT_GATEWAY
         from cms.domain import languages as _languages
 
+        from agents.config import (
+            build_live_speech_config,
+            choose_voice_persona,
+            persona_instruction_block,
+        )
+        persona = choose_voice_persona()
         lang = await asyncio.to_thread(DEFAULT_GATEWAY.session_language, account_id, vs_id)
         await _SESSION_SERVICE.create_session(
             app_name=ADK_APP_NAME,
@@ -345,27 +353,60 @@ async def run_twilio_media_stream(websocket: WebSocket) -> None:
                 "outbound_task_brief": task_brief,
                 "is_live_voice": True,
                 "language": lang,
+                "voice_persona_brief": persona_instruction_block(persona),
             },
         )
-        queue = LiveRequestQueue()
-        from agents.config import build_live_speech_config
+        active_queue: list[LiveRequestQueue] = [LiveRequestQueue()]
 
-        run_config = RunConfig(
-            streaming_mode=StreamingMode.BIDI,
-            response_modalities=["AUDIO"],
-            speech_config=build_live_speech_config(_languages.get(lang).speech_code),
-            input_audio_transcription=types.AudioTranscriptionConfig(),
-            output_audio_transcription=types.AudioTranscriptionConfig(),
-        )
+        def _make_twilio_run_config(handle: str | None = None) -> RunConfig:
+            return RunConfig(
+                streaming_mode=StreamingMode.BIDI,
+                response_modalities=["AUDIO"],
+                speech_config=build_live_speech_config(
+                    _languages.get(lang).speech_code, voice_name=persona.voice_name
+                ),
+                session_resumption=types.SessionResumptionConfig(handle=handle),
+                context_window_compression=types.ContextWindowCompressionConfig(
+                    sliding_window=types.SlidingWindow()
+                ),
+                input_audio_transcription=types.AudioTranscriptionConfig(),
+                output_audio_transcription=types.AudioTranscriptionConfig(),
+            )
+
+        import logging
+        import time
+
+        log = logging.getLogger(__name__)
+        client_closed = False
+        turn_queue: asyncio.Queue[tuple[str, str] | None] = asyncio.Queue()
+
+        async def _turn_writer() -> None:
+            while True:
+                item = await turn_queue.get()
+                if item is None:
+                    break
+                speaker, txt = item
+                try:
+                    await asyncio.to_thread(_append_voice_turn_sync, vs_id, speaker, txt)
+                except Exception as db_exc:
+                    log.warning("twilio turn write skipped on %s: %s", vs_id, db_exc)
+
+        writer_task = asyncio.create_task(_turn_writer())
+
+        def _safe_turn(speaker: str, txt: str) -> None:
+            if txt and txt.strip():
+                turn_queue.put_nowait((speaker, txt))
 
         async def _twilio_to_gemini():
+            nonlocal client_closed
             try:
-                while True:
+                while not client_closed:
                     raw_text = await websocket.receive_text()
                     evt = json.loads(raw_text)
                     etype = evt.get("event")
                     if etype == "stop":
-                        queue.close()
+                        client_closed = True
+                        active_queue[0].close()
                         break
                     if etype == "media":
                         payload_b64 = (evt.get("media") or {}).get("payload")
@@ -373,86 +414,146 @@ async def run_twilio_media_stream(websocket: WebSocket) -> None:
                             ulaw = base64.b64decode(payload_b64)
                             pcm16k = ulaw_8k_to_pcm16_16k(ulaw)
                             if pcm16k:
-                                queue.send_realtime(
+                                if recorder is not None:
+                                    recorder.append_pcm16(pcm16k, sample_rate=16000)
+                                active_queue[0].send_realtime(
                                     types.Blob(data=pcm16k, mime_type="audio/pcm;rate=16000")
                                 )
             except (WebSocketDisconnect, json.JSONDecodeError):
-                queue.close()
+                client_closed = True
+                active_queue[0].close()
 
         async def _gemini_to_twilio():
-            in_buf: list[str] = []
-            out_buf: list[str] = []
-            async for event in runner.run_live(
-                user_id=account_id,
-                session_id=vs_id,
-                live_request_queue=queue,
-                run_config=run_config,
-            ):
-                if getattr(event, "interrupted", False) and stream_sid:
-                    # Barge-in: immediately clear Twilio's outbound audio buffer
-                    await websocket.send_json({"event": "clear", "streamSid": stream_sid})
+            nonlocal client_closed
+            resumption_handle: str | None = None
+            consecutive_failures = 0
+            max_outer_reconnects = 6
 
-                in_tr = getattr(event, "input_transcription", None)
-                if in_tr and getattr(in_tr, "text", None):
-                    in_buf.append(in_tr.text)
-                    if getattr(in_tr, "finished", False):
-                        txt = "".join(in_buf).strip()
-                        in_buf.clear()
-                        if txt:
-                            await asyncio.to_thread(_append_voice_turn_sync, vs_id, "CUSTOMER", txt)
+            while not client_closed:
+                in_buf: list[str] = []
+                out_buf: list[str] = []
+                attempt_started = time.monotonic()
+                run_config = _make_twilio_run_config(resumption_handle)
+                stream_error: Exception | None = None
+                try:
+                    async for event in runner.run_live(
+                        user_id=account_id,
+                        session_id=vs_id,
+                        live_request_queue=active_queue[0],
+                        run_config=run_config,
+                    ):
+                        if client_closed:
+                            break
+                        if time.monotonic() - attempt_started > 15.0:
+                            consecutive_failures = 0
+                        res_upd = getattr(event, "live_session_resumption_update", None)
+                        if res_upd and getattr(res_upd, "new_handle", None):
+                            resumption_handle = res_upd.new_handle
 
-                out_tr = getattr(event, "output_transcription", None)
-                if out_tr and getattr(out_tr, "text", None):
-                    out_buf.append(out_tr.text)
-                    if getattr(out_tr, "finished", False):
-                        txt = "".join(out_buf).strip()
-                        out_buf.clear()
-                        if txt:
-                            await asyncio.to_thread(_append_voice_turn_sync, vs_id, "AGENT", txt)
+                        if getattr(event, "interrupted", False) and stream_sid:
+                            # Barge-in: immediately clear Twilio's outbound audio buffer
+                            await websocket.send_json({"event": "clear", "streamSid": stream_sid})
 
-                if event.content and event.content.parts:
-                    for part in event.content.parts:
-                        if getattr(part, "inline_data", None) and part.inline_data.data and stream_sid:
-                            ulaw8k = pcm16_24k_to_ulaw_8k(part.inline_data.data)
-                            if ulaw8k:
-                                await websocket.send_json({
-                                    "event": "media",
-                                    "streamSid": stream_sid,
-                                    "media": {"payload": base64.b64encode(ulaw8k).decode("ascii")},
-                                })
-                        if getattr(part, "function_response", None):
-                            fr = part.function_response
-                            resp_obj = fr.response if isinstance(fr.response, dict) else {"result": fr.response}
-                            sr_id = resp_obj.get("service_request_id")
-                            summary_txt = f"[TOOL {fr.name}]" + (f" created {sr_id}" if sr_id else "")
-                            await asyncio.to_thread(_append_voice_turn_sync, vs_id, "SYSTEM", summary_txt)
+                        in_tr = getattr(event, "input_transcription", None)
+                        if in_tr and getattr(in_tr, "text", None):
+                            in_buf.append(in_tr.text)
+                            if getattr(in_tr, "finished", False):
+                                txt = "".join(in_buf).strip()
+                                in_buf.clear()
+                                if txt:
+                                    _safe_turn("CUSTOMER", txt)
 
-                if getattr(event, "turn_complete", False):
-                    if in_buf:
-                        txt = "".join(in_buf).strip()
-                        in_buf.clear()
-                        if txt:
-                            await asyncio.to_thread(_append_voice_turn_sync, vs_id, "CUSTOMER", txt)
-                    if out_buf:
-                        txt = "".join(out_buf).strip()
-                        out_buf.clear()
-                        if txt:
-                            await asyncio.to_thread(_append_voice_turn_sync, vs_id, "AGENT", txt)
+                        out_tr = getattr(event, "output_transcription", None)
+                        if out_tr and getattr(out_tr, "text", None):
+                            out_buf.append(out_tr.text)
+                            if getattr(out_tr, "finished", False):
+                                txt = "".join(out_buf).strip()
+                                out_buf.clear()
+                                if txt:
+                                    _safe_turn("AGENT", txt)
+
+                        if event.content and event.content.parts:
+                            for part in event.content.parts:
+                                if getattr(part, "inline_data", None) and part.inline_data.data and stream_sid:
+                                    if recorder is not None:
+                                        recorder.append_pcm16(part.inline_data.data, sample_rate=24000)
+                                    ulaw8k = pcm16_24k_to_ulaw_8k(part.inline_data.data)
+                                    if ulaw8k:
+                                        await websocket.send_json({
+                                            "event": "media",
+                                            "streamSid": stream_sid,
+                                            "media": {"payload": base64.b64encode(ulaw8k).decode("ascii")},
+                                        })
+                                if getattr(part, "function_response", None):
+                                    fr = part.function_response
+                                    resp_obj = fr.response if isinstance(fr.response, dict) else {"result": fr.response}
+                                    sr_id = resp_obj.get("service_request_id")
+                                    summary_txt = f"[TOOL {fr.name}]" + (f" created {sr_id}" if sr_id else "")
+                                    _safe_turn("SYSTEM", summary_txt)
+
+                        if getattr(event, "turn_complete", False):
+                            if in_buf:
+                                txt = "".join(in_buf).strip()
+                                in_buf.clear()
+                                if txt:
+                                    _safe_turn("CUSTOMER", txt)
+                            if out_buf:
+                                txt = "".join(out_buf).strip()
+                                out_buf.clear()
+                                if txt:
+                                    _safe_turn("AGENT", txt)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    stream_error = exc
+                    log.warning("Twilio Gemini Live downstream error on %s: %s: %s", vs_id, type(exc).__name__, exc)
+
+                if in_buf:
+                    _safe_turn("CUSTOMER", "".join(in_buf).strip())
+                    in_buf.clear()
+                if out_buf:
+                    _safe_turn("AGENT", "".join(out_buf).strip())
+                    out_buf.clear()
+
+                if client_closed:
+                    break
+
+                consecutive_failures += 1
+                if consecutive_failures > max_outer_reconnects:
+                    _safe_turn("SYSTEM", f"[CALL_ERROR] Twilio stream ended after {max_outer_reconnects} reconnects: {stream_error or 'upstream_closed'}")
+                    break
+
+                old_q = active_queue[0]
+                active_queue[0] = LiveRequestQueue()
+                try:
+                    old_q.close()
+                except Exception:
+                    pass
+                await asyncio.sleep(min(0.3 * (2 ** (consecutive_failures - 1)), 2.5))
 
         up = asyncio.create_task(_twilio_to_gemini())
         down = asyncio.create_task(_gemini_to_twilio())
         try:
             done, pending = await asyncio.wait({up, down}, return_when=asyncio.FIRST_COMPLETED)
-            queue.close()
+            client_closed = True
+            active_queue[0].close()
             for t in pending:
                 t.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
         finally:
-            queue.close()
+            client_closed = True
+            active_queue[0].close()
+            turn_queue.put_nowait(None)
+            try:
+                await asyncio.wait_for(writer_task, timeout=5.0)
+            except Exception:
+                writer_task.cancel()
     except WebSocketDisconnect:
         pass
     finally:
         if vs_id:
+            if recorder is not None:
+                await asyncio.to_thread(recorder.finalize)
             await asyncio.to_thread(_close_voice_session_sync, vs_id)
         CURRENT_VOICE_SESSION_ID.reset(tok_sid)
         CURRENT_AGENT_CODE.reset(tok_agent)

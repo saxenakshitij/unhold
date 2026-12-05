@@ -23,7 +23,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from cms.api import (r_accounts, r_admin, r_billing, r_blockcodes, r_care, r_config,
-                     r_customers, r_catalogue, r_delinquency, r_disputes, r_fees,
+                     r_customers, r_catalogue, r_consumer, r_consumer_actions,
+                     r_delinquency, r_disputes, r_fees,
                      r_jobs, r_actions, r_ledger, r_loans, r_offers, r_operations, r_search,
                      r_simulator, r_telephony, r_unhold, r_workbench)
 from cms.core.config import BASE_DIR, settings
@@ -116,6 +117,10 @@ def _authorise(method: str, path: str, actor: str) -> None:
     from cms.core.security import Forbidden, permissions_for
 
     api_path = path[len("/api"):]
+    # The consumer app has its own authentication (a signed token bound to one
+    # customer) and its own ownership checks; the operator RBAC map does not apply.
+    if api_path.startswith("/app/"):
+        return
     if perms.is_public_or_self_access(method, api_path, actor):
         return
 
@@ -231,15 +236,25 @@ def health():
 
 for module in (r_customers, r_accounts, r_care, r_admin, r_ledger, r_billing, r_fees, r_loans,
                r_blockcodes, r_delinquency, r_config, r_jobs, r_disputes,
-               r_actions, r_catalogue, r_search, r_simulator, r_telephony, r_unhold,
+               r_actions, r_catalogue, r_search, r_simulator, r_telephony,
+               r_unhold,
                r_workbench, r_offers, r_operations):
     app.include_router(module.router, prefix=settings.api_prefix)
+
+# The consumer app has its own namespace and its own authentication model; it must
+# not inherit the operator API's prefix or session handling.
+app.include_router(r_consumer.router, prefix="/api")
+app.include_router(r_consumer_actions.router, prefix="/api")
 
 app.include_router(crm_router, prefix="/api")
 
 WEB_DIR = BASE_DIR / "crm" / "web"
 if WEB_DIR.exists():
     app.mount("/console", StaticFiles(directory=WEB_DIR, html=True), name="console")
+
+APP_DIR = BASE_DIR / "consumer"
+if APP_DIR.exists():
+    app.mount("/app", StaticFiles(directory=APP_DIR, html=True), name="app")
 
 
 @app.get("/", include_in_schema=False)

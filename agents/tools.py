@@ -100,6 +100,7 @@ _ACTIVE_KBA_BY_ACCOUNT: dict[str, str] = {}
 _KBA_PROMPTS = {
     "father_name": "Could you please confirm your father's name?",
     "mother_name": "Could you please confirm your mother's name?",
+    "date_of_birth": "Could you please confirm your date of birth?",
     "delivery_pincode": "Could you please confirm the 6-digit PIN code of your delivery or current address?",
     "permanent_pincode": "Could you please confirm the 6-digit PIN code of your permanent address?",
 }
@@ -173,6 +174,8 @@ def _load_kba_facts(account_id: str) -> dict[str, str]:
             facts["father_name"] = cust.customer_father_name.strip()
         if cust.customer_mother_name and cust.customer_mother_name.strip():
             facts["mother_name"] = cust.customer_mother_name.strip()
+        if cust.customer_dob:
+            facts["date_of_birth"] = cust.customer_dob.isoformat()
         addrs = list(session.scalars(
             select(CustomerAddress).where(CustomerAddress.customer_id == cust.customer_id)
         ))
@@ -268,16 +271,110 @@ def _extract_spoken_digits(text: str) -> str:
     return "".join(out)
 
 
+_DEVANAGARI_MAP = {
+    "अ": "a", "आ": "aa", "इ": "i", "ई": "ee", "उ": "u", "ऊ": "oo", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+    "ा": "a", "ि": "i", "ी": "ee", "ु": "u", "ू": "oo", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ं": "n", "ँ": "n",
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "च": "ch", "छ": "chh", "ज": "j", "झ": "jh",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r", "ल": "l", "व": "v",
+    "श": "sh", "ष": "sh", "स": "s", "ह": "h", "ळ": "l", "ज्ञ": "gy", "क्ष": "ksh", "्": "",
+}
+
+
+def _transliterate_devanagari(text: str) -> str:
+    if not any("\u0900" <= ch <= "\u097f" for ch in text):
+        return text
+    return "".join(_DEVANAGARI_MAP.get(ch, ch) for ch in text)
+
+
+_MONTH_MAP = {
+    "jan": 1, "january": 1, "janwari": 1, "janvari": 1,
+    "feb": 2, "february": 2, "farwari": 2, "farvari": 2,
+    "mar": 3, "march": 3, "maarch": 3,
+    "apr": 4, "april": 4, "aprail": 4,
+    "may": 5, "mai": 5,
+    "jun": 6, "june": 6, "joon": 6,
+    "jul": 7, "july": 7, "julai": 7,
+    "aug": 8, "august": 8, "agast": 8,
+    "sep": 9, "sept": 9, "september": 9, "sitambar": 9,
+    "oct": 10, "october": 10, "aktubar": 10, "aktoobar": 10,
+    "nov": 11, "november": 11, "navambar": 11,
+    "dec": 12, "december": 12, "disambar": 12,
+}
+
+
+_DEVANAGARI_MONTH_MAP = {
+    "जनवरी": 1, "फरवरी": 2, "फ़रवरी": 2, "मार्च": 3, "अप्रैल": 4,
+    "मई": 5, "जून": 6, "जुलाई": 7, "अगस्त": 8,
+    "सितंबर": 9, "सितम्बर": 9, "अक्टूबर": 10, "अक्तूबर": 10,
+    "नवंबर": 11, "नवम्बर": 11, "दिसंबर": 12, "दिसम्बर": 12,
+}
+
+
+def _dob_matches(expected_iso: str, provided: str) -> bool:
+    """Match a spoken or typed date of birth against YYYY-MM-DD."""
+    from datetime import date as _date
+
+    try:
+        exp_d = _date.fromisoformat(expected_iso.strip())
+    except ValueError:
+        return False
+    month_from_word = None
+    for hi_month, m_num in _DEVANAGARI_MONTH_MAP.items():
+        if hi_month in provided:
+            month_from_word = m_num
+            break
+    raw = _transliterate_devanagari(provided).lower()
+    # Direct ISO or DD/MM/YYYY or DD-MM-YYYY
+    if expected_iso in raw:
+        return True
+    nums = [int(x) for x in re.findall(r"\d+", raw)]
+    if month_from_word is None:
+        for tok in re.findall(r"[a-z]+", raw):
+            if tok in _MONTH_MAP:
+                month_from_word = _MONTH_MAP[tok]
+                break
+
+    # Case 1: Named month (e.g., "15th August 1992", "August 15, 1992", "15 aug 92")
+    if month_from_word is not None:
+        if month_from_word != exp_d.month:
+            return False
+        has_day = exp_d.day in nums
+        has_year = exp_d.year in nums or (exp_d.year % 100) in nums
+        return has_day and has_year
+
+    # Case 2: Numeric date (DD/MM/YYYY, DD-MM-YY, YYYY-MM-DD, or 8-digit DDMMYYYY)
+    if len(nums) == 1 and len(str(nums[0])) in (7, 8):
+        s8 = f"{nums[0]:08d}"
+        if s8 == exp_d.strftime("%d%m%Y") or s8 == exp_d.strftime("%Y%m%d"):
+            return True
+    if len(nums) >= 3:
+        a, b, c = nums[0], nums[1], nums[2]
+        yr_ok = lambda y: y == exp_d.year or (y < 100 and y == exp_d.year % 100)
+        # DD-MM-YYYY or MM-DD-YYYY or YYYY-MM-DD
+        if a == exp_d.day and b == exp_d.month and yr_ok(c):
+            return True
+        if a == exp_d.month and b == exp_d.day and yr_ok(c):
+            return True
+        if yr_ok(a) and b == exp_d.month and c == exp_d.day:
+            return True
+    return False
+
+
 def _kba_answer_matches(question_key: str, expected: str, provided: str) -> bool:
+    from difflib import SequenceMatcher
+
     exp = (expected or "").strip().lower()
-    got = (provided or "").strip().lower()
+    got = _transliterate_devanagari((provided or "").strip()).lower()
     if not exp or not got:
         return False
+    if question_key == "date_of_birth":
+        return _dob_matches(exp, provided)
     if question_key.endswith("_pincode"):
         exp_digits = re.sub(r"\D+", "", exp)
         got_digits = _extract_spoken_digits(got)
         return bool(exp_digits) and (exp_digits == got_digits or exp_digits in got_digits)
-    # Name comparison: exact match, full containment, or matching first/primary token (>= 3 chars)
+    # Name comparison: exact match, full containment, primary token match, or phonetic fuzzy match
     exp_clean = re.sub(r"[^a-z\s]", "", exp).strip()
     got_clean = re.sub(r"[^a-z\s]", "", got).strip()
     if not got_clean:
@@ -286,12 +383,25 @@ def _kba_answer_matches(question_key: str, expected: str, provided: str) -> bool
         return True
     exp_tokens = [t for t in exp_clean.split() if len(t) >= 3]
     got_tokens = [t for t in got_clean.split() if len(t) >= 3]
-    return bool(exp_tokens and got_tokens and exp_tokens[0] in got_tokens)
+    if not exp_tokens or not got_tokens:
+        return False
+    def _phonetic(w: str) -> str:
+        return re.sub(r"oo", "u", re.sub(r"ee", "i", w))
+
+    primary = exp_tokens[0]
+    p_norm = _phonetic(primary)
+    if primary in got_tokens or p_norm in (_phonetic(gt) for gt in got_tokens):
+        return True
+    # Allow minor STT / transliteration spelling variations (e.g. Shalinee/Shalini, Deepak/Dipak)
+    for gt in got_tokens:
+        if SequenceMatcher(None, p_norm, _phonetic(gt)).ratio() >= 0.78:
+            return True
+    return False
 
 
 def get_caller_security_question(account_id: str) -> dict[str, Any]:
-    """Fetch the next randomized KBA security question (father's name, mother's name,
-    delivery PIN code, or permanent PIN code) to verify the caller's identity."""
+    """Fetch the next randomized KBA security question (date of birth, father's name,
+    mother's name, delivery PIN code, or permanent PIN code) to verify the caller's identity."""
     denied = _other_account(account_id)
     if denied:
         return denied

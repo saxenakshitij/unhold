@@ -902,7 +902,10 @@ async def run_live_voice_session(
             else f"The call has just connected. Immediately open simply with: "
             f"'Thank you for calling Sunrise Bank, I'm {persona.name}, how may I assist you?' "
             f"(or its exact {gender_word} equivalent in the caller's language; NEVER say 'from Unhold')."
-        ) + f" Speak {speech.label} using {gender_word} first-person grammar."
+        ) + (
+            f" Open in {speech.label} using {gender_word} first-person grammar, and immediately "
+            "switch to whatever language the caller speaks or requests."
+        )
         active_queue[0].send_content(types.Content(role="user", parts=[types.Part(text=kickoff)]))
 
         def _make_live_run_config(handle: str | None = None) -> RunConfig:

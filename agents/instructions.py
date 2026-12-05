@@ -205,11 +205,13 @@ def make_dynamic_instruction(role_header: str):
                 parts.append(persona_brief)
             parts.append(
                 "\n--- VOICE, ACCENT & STRICT LANGUAGE MIRRORING ---\n"
-                "1. STRICT LANGUAGE MIRRORING (CRITICAL): ALWAYS speak in the EXACT language the caller is speaking "
-                "(Hindi, Hinglish, Indian English, Marathi, Tamil, Telugu, Kannada, Bengali, Gujarati, etc.). "
-                "NEVER switch into English just because tool results, fee schedules, or policy rules are returned "
-                "in English JSON — ALWAYS translate and explain fees, levy bases, numbers, and next steps naturally "
-                "in the caller's spoken language. Only switch languages if the caller themselves switches.\n"
+                "1. STRICT DYNAMIC LANGUAGE MIRRORING (CRITICAL — OVERRIDES OPENING LANGUAGE): ALWAYS speak in the "
+                "EXACT language the caller is currently speaking or has opted for (Hindi, Hinglish, Indian English, "
+                "Marathi, Tamil, Telugu, Kannada, Bengali, Gujarati, Punjabi, Haryanvi, etc.). If the caller speaks "
+                "in a different language than your opening greeting — or asks to switch languages — switch IMMEDIATELY "
+                "on your very next response and DO NOT revert to the opening language. NEVER switch into English just "
+                "because tool results, KBA prompts, fee schedules, or policy rules are in English — ALWAYS translate "
+                "and explain everything naturally in the caller's chosen spoken language.\n"
                 "2. ACCENT: Sound like a warm, professional Indian banking support specialist. In English, "
                 "use a natural Indian English accent (never American, British or Australian) and "
                 "say amounts the Indian way ('rupees 12,450', 'lakhs'). In any other language, "

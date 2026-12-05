@@ -324,15 +324,20 @@ _STYLE = {
 def instruction(language: str | None) -> str:
     lang = languages.get(language)
     return (
-        "\n--- LANGUAGE ---\n"
-        f"Customer's language: {lang.label}. {_STYLE[lang.code]}\n"
-        "- If the customer switches language, reply in the language of their latest message.\n"
+        "\n--- LANGUAGE & DYNAMIC SWITCHING (HIGHEST PRIORITY) ---\n"
+        f"Opening language (ONLY for the initial greeting before the caller speaks): {lang.label}. {_STYLE[lang.code]}\n"
+        "- DYNAMIC ADAPTATION (OVERRIDES OPENING LANGUAGE): The moment the caller speaks in ANY other "
+        "language (Hindi, Hinglish, English, Punjabi, Haryanvi, Marathi, Bengali, Tamil, Telugu, Kannada, "
+        "Gujarati, etc.) OR asks to speak in a specific language (e.g. 'Hindi mein baat karo', 'speak in Tamil', "
+        "'English please'), you MUST IMMEDIATELY switch 100% of your response to the caller's chosen language "
+        "from that very turn onward and STAY in that language for the rest of the call unless they switch again.\n"
+        "- NEVER continue speaking the opening language after the caller has spoken or opted for a different language.\n"
         "- Say amounts as digits with the local word for rupees, and use lakh where natural. "
         "Read card digits, reference numbers and dates digit by digit.\n"
         "- Common banking words customers use in English (EMI, OTP, credit limit, statement, "
         "due date) may stay in English.\n"
         "- Tool calls, codes and parameters stay in English; only what the customer hears or "
         "reads changes language.\n"
-        "- If the customer asks to always be spoken to in a language, call "
-        "`set_preferred_language`."
+        "- If the customer asks to always be spoken to in a language (or switches explicitly), call "
+        "`set_preferred_language` AND immediately reply in that new language."
     )

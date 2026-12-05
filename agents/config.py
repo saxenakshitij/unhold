@@ -90,14 +90,16 @@ def build_live_speech_config(
     language_code: str | None = None,
     voice_name: str | None = None,
 ):
-    """Gemini Live SpeechConfig for the call's language and chosen voice persona.
+    """Gemini Live SpeechConfig for the chosen voice persona.
 
-    ``language_code`` is a speech locale such as "ta-IN"; see cms.domain.languages.
+    Intentionally omits ``language_code`` on native-audio Gemini Live models so
+    the voice synthesizer is NOT locked to a single locale and can adapt
+    seamlessly mid-call whenever the caller speaks or requests another language.
     """
     from google.genai import types
 
+    _ = language_code  # Kept in signature for caller compatibility; do not pin locale.
     return types.SpeechConfig(
-        language_code=language_code or ADK_LIVE_LANGUAGE_CODE,
         voice_config=types.VoiceConfig(
             prebuilt_voice_config=types.PrebuiltVoiceConfig(
                 voice_name=voice_name or ADK_LIVE_VOICE_NAME

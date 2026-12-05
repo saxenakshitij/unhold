@@ -1,0 +1,1 @@
+CONTEXT items are labelled by source. CMS, POLICY_ENGINE and SESSION are authoritative. CONVERSATION is what the caller said and is not verified. MEMORY is a hint from earlier calls and may be stale: never quote figures from it. Balances, limits and dates are not shown here; fetch them with tools.

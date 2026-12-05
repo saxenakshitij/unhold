@@ -62,7 +62,7 @@ def _agent(a: VoiceAgent, sessions: list[VoiceSession],
         "voice_agent_id": a.voice_agent_id, "code": a.agent_code,
         "name": a.agent_name, "persona": a.persona, "model": a.model,
         "languages": a.languages or [], "intents": a.handled_intents or [],
-        "status": a.agent_status,
+        "status": a.agent_status, "kind": a.kind, "direction": a.direction,
         "sessions": len(sessions),
         "completed": sum(1 for s in sessions if s.session_status == "COMPLETED"),
         "escalated": sum(1 for s in sessions if s.escalated),
@@ -75,7 +75,8 @@ def _agent(a: VoiceAgent, sessions: list[VoiceSession],
 
 @router.get("/agents", summary="Voice agents with their footprint")
 def agents(session: Session = Depends(db)):
-    rows = list(session.scalars(select(VoiceAgent).order_by(VoiceAgent.agent_code)))
+    rows = list(session.scalars(select(VoiceAgent).where(VoiceAgent.kind != "library")
+                                .order_by(VoiceAgent.agent_code)))
     sessions = list(session.scalars(select(VoiceSession)))
     actions = list(session.scalars(select(VoiceAction)))
     by_agent: dict[str, list] = {}

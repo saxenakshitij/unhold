@@ -128,3 +128,18 @@ def test_a_bad_format_string_does_not_break_logging(caplog):
     with caplog.at_level(logging.INFO, logger="pii-test"):
         logging.getLogger("pii-test").info("only one placeholder %s %s", "a")
     assert "only one placeholder" in caplog.text
+
+
+def test_generated_record_ids_are_never_altered():
+    import uuid
+
+    for _ in range(3000):
+        for prefix in ("acc", "fee", "sr", "vsn", "tcf"):
+            ident = f"{prefix}_{uuid.uuid4().hex[:24]}"
+            assert mask_text(ident) == ident
+            assert mask_json({"id": ident, "ids": [ident]}) == {"id": ident, "ids": [ident]}
+
+
+def test_ids_next_to_real_pii_do_not_shield_it():
+    out = mask_text("acc_123456789012345678abcd called from 9876543210")
+    assert out.startswith("acc_123456789012345678abcd") and "9876543210" not in out

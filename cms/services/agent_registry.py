@@ -35,7 +35,8 @@ def config_hash(config: dict[str, Any]) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
-def config_from_sheet(sheet: AgentSheet, *, model: str) -> dict[str, Any]:
+def config_from_sheet(sheet: AgentSheet, *, model: str,
+                      prompt_components: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
     return {
         "schema": CONFIG_SCHEMA,
         "sheet": sheet.agent_id,
@@ -46,8 +47,9 @@ def config_from_sheet(sheet: AgentSheet, *, model: str) -> dict[str, Any]:
         "requires_verification": sheet.requires_verification,
         "max_turns_per_task": sheet.max_turns_per_task,
         "languages": list(sheet.languages),
-        #: component type -> pinned prompt_component id; filled by the prompt manager.
-        "prompt_components": {},
+        #: type -> {language mode -> exact prompt_component id}, resolved once when the
+        #: version is created and never re-resolved at runtime (shared ones included).
+        "prompt_components": prompt_components or {},
     }
 
 
@@ -88,10 +90,17 @@ def sync_tool_contracts(session: Session) -> dict[str, int]:
 
 def seed_agents_from_sheets(session: Session, *, model: str,
                             sheets: Iterable[AgentSheet] | None = None) -> list[VoiceAgent]:
-    """One agent per sheet, each with a bootstrap ACTIVE v1. Safe to run twice."""
+    """One agent per sheet, each with a bootstrap ACTIVE v1 that pins its prompt
+    components. Safe to run twice.
+
+    Order matters: agent rows first, then the prompt components they own (and the shared
+    library), then the versions that pin them."""
+    from cms.services import prompt_components
+
     now = datetime.now(timezone.utc)
     agents: list[VoiceAgent] = []
-    for sheet in (list(sheets) if sheets is not None else load_sheets()):
+    sheet_list = list(sheets) if sheets is not None else load_sheets()
+    for sheet in sheet_list:
         agent = session.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == sheet.agent_id))
         if agent is None:
             agent = VoiceAgent(
@@ -102,18 +111,23 @@ def seed_agents_from_sheets(session: Session, *, model: str,
                 kind=sheet.kind, direction=sheet.direction)
             session.add(agent)
             session.flush()
+        agents.append(agent)
+
+    prompt_components.load_bootstrap(session)
+    for sheet, agent in zip(sheet_list, agents):
         has_version = session.scalar(
             select(AgentVersion.agent_version_id)
             .where(AgentVersion.voice_agent_id == agent.voice_agent_id).limit(1))
         if has_version is None:
-            config = config_from_sheet(sheet, model=model)
+            config = config_from_sheet(
+                sheet, model=model,
+                prompt_components=prompt_components.resolve_pins(session, sheet.agent_id))
             session.add(AgentVersion(
                 agent_version_id=new("agent_version"), voice_agent_id=agent.voice_agent_id,
                 version=1, status="ACTIVE", config=config, config_hash=config_hash(config),
                 bootstrap=True, created_by="system", validated_at=now,
                 activated_by="system", activated_at=now,
-                change_note="Seeded from docs/agents"))
-        agents.append(agent)
+                change_note="Seeded from docs/agents and agents/prompts"))
     session.flush()
     return agents
 
@@ -135,6 +149,17 @@ def code_owners(session: Session, *, direction: str | None = "inbound") -> dict[
         for code in version.config.get("owns_codes", []):
             owners.setdefault(code, []).append(agents[version.voice_agent_id])
     return owners
+
+
+def agent_ownership(session: Session, *, direction: str | None = "inbound") -> dict[str, Any] | None:
+    """Who owns each catalogue code, with display names, for ``agent_brief``. ``None``
+    when no voice-harness agent has an ACTIVE version (platform not seeded), so callers
+    fall back to the legacy mapping."""
+    by_code = code_owners(session, direction=direction)
+    if not by_code:
+        return None
+    names = {a.agent_code: a.agent_name for a in session.scalars(select(VoiceAgent))}
+    return {"by_code": by_code, "names": names}
 
 
 def drift_problems(session: Session, *, sheets: Iterable[AgentSheet] | None = None) -> list[str]:

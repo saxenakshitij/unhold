@@ -140,6 +140,11 @@
         <span class="nav-text"><span class="nav-label">Voice Agents</span><span class="nav-hint">Agents and their footprint</span></span>
         <span class="nav-count" data-count="agents" hidden></span>
       </a>
+      <a class="nav-item" href="#/prompts" data-view="prompts" title="Agent Prompts">
+        <svg class="nav-icon" aria-hidden="true"><use href="#i-doc"/></svg>
+        <span class="nav-text"><span class="nav-label">Agent Prompts</span><span class="nav-hint">Versions, pins and preview</span></span>
+        <span class="nav-count" data-count="prompts" hidden></span>
+      </a>
       <a class="nav-item" href="#/calls" data-view="calls" title="Voice Sessions">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
         <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Calls, transcripts, actions</span></span>
@@ -318,6 +323,14 @@
         <div id="agents-body"></div>
       </section>
 
+      <section id="view-prompts" class="view">
+        <div class="view-head">
+          <h1>Agent Prompts</h1>
+          <p class="view-sub">Each agent's prompt is versioned and pinned. A change reaches an agent only through its own evaluated, second-person-approved release.</p>
+        </div>
+        <div id="prompts-body"></div>
+      </section>
+
       <section id="view-calls" class="view">
         <div class="view-head">
           <h1>Voice Sessions</h1>
@@ -361,5 +374,6 @@
 <script src="/console/app.js?v=15"></script>
 <script src="/console/workbench.js?v=15"></script>
 <script src="/console/enhance.js?v=15"></script>
+<script src="/console/prompts.js?v=3"></script>
 </body>
 </html>

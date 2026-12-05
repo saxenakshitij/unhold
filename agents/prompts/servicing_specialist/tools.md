@@ -1,0 +1,1 @@
+get_account_overview: customer details, closure readiness, surplus. check_permissible_policy: before address change or statement re-send. log_service_request: the first call returns a read_back and confirmation_id; call again with the same arguments and that confirmation_id after the caller says yes.

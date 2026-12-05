@@ -165,7 +165,12 @@ one needs a passed evaluation run and a second person. Every call stores masked 
 tool calls (with arguments, outcome, latency) and spans. Verification is DOB plus the last
 four digits of a card or the registered mobile, three attempts per call. Transcripts are
 purged after `CMS_TRANSCRIPT_RETENTION_DAYS` (default 90); summaries and actions stay. No
-raw audio is stored. `python scripts/check_agent_sheets.py --db` checks the sheets, the
+raw audio is stored. Each agent's prompt is ten versioned components
+([agents/prompts](agents/prompts/README.md)); a version pins the exact component ids
+(shared ones included), so a shared change reaches an agent only through its own
+evaluated, second-person-approved release. The console's **Agent Prompts** screen shows
+the pins, releases, who is behind on shared components, and a live preview of the exact
+prompt (same assembly as the runtime, read-only and masked). `python scripts/check_agent_sheets.py --db` checks the sheets, the
 database and the catalogue agree.
 
 > **Upgrading:** the voice tables gained columns and there are no migrations yet. Run
@@ -205,6 +210,7 @@ cms/core/            config, db, money, ids, errors, UTC timestamp type
 cms/domain/          enums, chart of accounts, fee type registry
 cms/models.py        persistence
 cms/models_agent.py  voice agent platform: versions, prompts, tool traces, memory, evals
+agents/prompts/      bootstrap prompt components (version 1), shared + one folder per agent
 cms/services/        one module per business concern
 cms/api/             HTTP surface + serialisers
 cms/seed.py          reproducible synthetic client, programs and scenarios

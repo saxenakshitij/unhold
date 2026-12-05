@@ -41,15 +41,27 @@ def _inr(paise: Any) -> str:
         return "INR 0"
 
 
-def agents_for(category: str, rules: dict[str, Any]) -> list[dict[str, str]]:
+def _owned(owners: dict[str, Any], code: str) -> list[dict[str, str]]:
+    return [{"code": a, "name": owners["names"].get(a, a)}
+            for a in owners["by_code"].get(code, [])]
+
+
+def agents_for(category: str, rules: dict[str, Any],
+               owners: dict[str, Any] | None = None) -> list[dict[str, str]]:
+    """The agents a policy instructs. ``owners`` (``agent_registry.agent_ownership``)
+    names the eight voice-harness agents that own each code; without it the legacy
+    inbound mapping is used. Outbound agents are always mapped by the constants here."""
     category = (category or "").upper()
     if category == "SERVICE_REQUEST":
         code = str(rules.get("service_request_code") or "").upper()
         entry = catalogue.BY_CODE.get(code)
         out = []
-        inbound = INBOUND_BY_CATEGORY.get(entry.category if entry else "REQUEST")
-        if inbound:
-            out.append({"code": inbound[0], "name": inbound[1]})
+        if owners is not None:
+            out += _owned(owners, code)
+        else:
+            inbound = INBOUND_BY_CATEGORY.get(entry.category if entry else "REQUEST")
+            if inbound:
+                out.append({"code": inbound[0], "name": inbound[1]})
         out += [{"code": c, "name": n} for c, n in EXTRA_AGENTS.get(code, [])]
         return out
     if category == "CAMPAIGN":
@@ -57,7 +69,18 @@ def agents_for(category: str, rules: dict[str, Any]) -> list[dict[str, str]]:
         return [{"code": rules.get("agent_code") or ctype.lower(),
                  "name": CAMPAIGN_AGENTS.get(ctype, "Outbound agent")}]
     if category == "SUPPORT":
-        inbound = INBOUND_BY_CATEGORY.get(str(rules.get("applies_to_category") or "").upper())
+        scope = str(rules.get("applies_to_category") or "").upper()
+        if owners is not None:
+            code = str(rules.get("catalogue_code") or "*").upper()
+            if code != "*":
+                return _owned(owners, code)
+            codes = [c for c, e in catalogue.BY_CODE.items() if e.category == scope]
+            seen: dict[str, dict[str, str]] = {}
+            for c in codes:
+                for a in _owned(owners, c):
+                    seen.setdefault(a["code"], a)
+            return list(seen.values())
+        inbound = INBOUND_BY_CATEGORY.get(scope)
         return [{"code": inbound[0], "name": inbound[1]}] if inbound else []
     return []
 
@@ -104,7 +127,7 @@ def _routing_lines(rules: dict[str, Any]) -> list[str]:
 
 
 def brief_for(category: str, rules: dict[str, Any], *, policy_name: str = "",
-              policy_code: str = "") -> dict[str, Any]:
+              policy_code: str = "", owners: dict[str, Any] | None = None) -> dict[str, Any]:
     """The agents a policy instructs and the exact text they receive."""
     category = (category or "").upper()
     rules = rules or {}
@@ -169,4 +192,4 @@ def brief_for(category: str, rules: dict[str, Any], *, policy_name: str = "",
     instructions = str(rules.get("agent_instructions") or "").strip()
     if instructions:
         lines.append("Instructions: " + instructions)
-    return {"agents": agents_for(category, rules), "text": "\n".join(lines)}
+    return {"agents": agents_for(category, rules, owners), "text": "\n".join(lines)}

@@ -79,8 +79,13 @@ def main() -> int:
         from cms.core.db import session_scope
         from cms.services.agent_registry import drift_problems
 
+        from cms.services.prompt_components import drift_vs_files
+
         with session_scope() as session:
             errors.extend(f"database: {p}" for p in drift_problems(session))
+            # Warnings only: the database is authoritative after seeding.
+            for warning in drift_vs_files(session):
+                print(f"warning: prompt file drift: {warning}")
 
     if errors:
         print("Agent sheets check FAILED:")

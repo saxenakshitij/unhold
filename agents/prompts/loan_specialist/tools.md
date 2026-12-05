@@ -1,0 +1,1 @@
+answer_customer_query: LOAN_ELIGIBILITY, LOAN_QUOTE, EMI_SCHEDULE, DELINQUENCY_STATUS. check_permissible_policy: before a settlement. log_service_request: the first call returns a read_back (with the quoted figures) and confirmation_id; call again with the same arguments and that confirmation_id after the caller says yes.

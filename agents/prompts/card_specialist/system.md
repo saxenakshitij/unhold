@@ -1,0 +1,1 @@
+You handle everything done to a card: block and unblock (temporary or permanent), replacement, activation, PIN-set link, upgrade, supplementary and add-on cards, domestic and international usage, channel controls and limits, and UPI on the credit line.

@@ -20,7 +20,10 @@ Known limits, deliberately accepted:
   ``cms.core.numbers``) are kept so a transcript can still say "request
   10000000000123". These are bank-issued references, not customer-supplied bank
   account numbers.
-* A 9+ digit number typed in free text is treated as an account number.
+* A 9+ digit number typed in free text is treated as an account number, unless an
+  identifier-like character (letter, digit or underscore) is glued to it: record ids
+  such as ``acc_4829107365ab`` are left alone. Spoken numbers come out of speech-to-text
+  with spaces, so a card number glued to letters is not a case we expect.
 """
 from __future__ import annotations
 
@@ -53,9 +56,14 @@ _MONTHS = ("jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|"
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 _PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
 _AADHAAR = re.compile(r"(?<!\d)\d{4}[ \-]?\d{4}[ \-]?\d{4}(?!\d)")
-_CARD = re.compile(r"(?<!\d)(?:\d[ \-]?){12,18}\d(?!\d)")
-_MOBILE = re.compile(r"(?<!\d)(?:(?:\+|00)?91[ \-]?)?0?[6-9]\d{4}[ \-]?\d{5}(?!\d)")
-_ACCOUNT = re.compile(r"(?<!\d)\d{9,18}(?!\d)")
+# Digit runs only count when nothing identifier-like is glued to them: a run inside a
+# record id such as ``acc_4829107365ab`` is not a card, account or mobile number.
+_B = r"(?<![A-Za-z0-9_])"
+_E = r"(?![A-Za-z0-9_])"
+_AADHAAR = re.compile(_B + r"\d{4}[ \-]?\d{4}[ \-]?\d{4}" + _E)
+_CARD = re.compile(_B + r"(?:\d[ \-]?){12,18}\d" + _E)
+_MOBILE = re.compile(_B + r"(?:(?:\+|00)?91[ \-]?)?0?[6-9]\d{4}[ \-]?\d{5}" + _E)
+_ACCOUNT = re.compile(_B + r"\d{9,18}" + _E)
 _DATE_NUMERIC = re.compile(r"(?<!\d)(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})(?!\d)")
 _DATE_ISO = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
 _DATE_DMY_WORDS = re.compile(

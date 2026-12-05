@@ -128,6 +128,16 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/unhold/campaigns/tasks/{}/outcome", (("agents", "view_agents"),)),
     ("POST", "/cms/v1/unhold/campaigns/tasks/{}/beneficiary",
      (("support", "surplus_withdrawal"), ("agents", "view_agents"))),
+    # prompts and agent versions: author and approver are different permissions
+    ("POST", "/cms/v1/unhold/prompts/components", (("agents", "edit_prompts"),)),
+    ("PUT", "/cms/v1/unhold/prompts/components/{}", (("agents", "edit_prompts"),)),
+    ("POST", "/cms/v1/unhold/prompts/components/{}/publish", (("agents", "edit_prompts"),)),
+    ("POST", "/cms/v1/unhold/agents/{}/versions", (("agents", "edit_prompts"),)),
+    ("POST", "/cms/v1/unhold/agent-versions/{}/validate", (("agents", "edit_prompts"),)),
+    ("POST", "/cms/v1/unhold/agent-versions/{}/eval", (("agents", "edit_prompts"),)),
+    ("POST", "/cms/v1/unhold/agent-versions/{}/activate", (("agents", "activate_version"),)),
+    ("POST", "/cms/v1/unhold/agents/{}/rollback", (("agents", "activate_version"),)),
+    ("POST", "/cms/v1/unhold/prompts/preview", (("agents", "view_agents"),)),
 ]
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})

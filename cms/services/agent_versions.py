@@ -25,8 +25,8 @@ from cms.core.errors import Conflict, IllegalState, NotFound, ValidationFailed
 from cms.core.ids import new
 from cms.domain.catalogue import BY_CODE
 from cms.models import VoiceAgent
-from cms.models_agent import (COMPONENT_TYPES, AgentVersion, EvalRun, PromptComponent,
-                              ToolContract)
+from cms.models_agent import AgentVersion, EvalRun, ToolContract
+from cms.services import prompt_components
 from cms.services.agent_registry import code_owners, config_hash
 from cms.services.ledger import OperationService
 
@@ -111,14 +111,8 @@ class AgentVersionService:
             elif row.status != "ACTIVE":
                 found.append(f"tool {tool} is {row.status}, not implemented yet")
 
-        for ctype, component_id in (config["prompt_components"] or {}).items():
-            comp = self.session.get(PromptComponent, component_id)
-            if ctype not in COMPONENT_TYPES:
-                found.append(f"unknown prompt component type {ctype}")
-            elif comp is None or comp.voice_agent_id != version.voice_agent_id:
-                found.append(f"prompt component {component_id} does not belong to this agent")
-            elif comp.status == "DRAFT":
-                found.append(f"prompt component {component_id} is still a DRAFT")
+        found.extend(prompt_components.pin_problems(
+            self.session, version, self.session.get(VoiceAgent, version.voice_agent_id)))
 
         found.extend(self._ownership_problems(version))
         return found

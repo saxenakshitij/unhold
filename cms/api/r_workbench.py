@@ -405,12 +405,13 @@ def eligibility_checks():
             summary="The instruction text agents receive for this policy version")
 def policy_agent_brief(policy_id: str, session: Session = Depends(db)):
     from cms.services.agent_brief import brief_for
+    from cms.services.agent_registry import agent_ownership
 
     p = session.get(Policy, policy_id)
     if not p:
         raise NotFound("policy not found", details={"policy_id": policy_id})
     out = brief_for(p.policy_category, p.rules or {}, policy_name=p.policy_name,
-                    policy_code=p.policy_code)
+                    policy_code=p.policy_code, owners=agent_ownership(session))
     out["live"] = p.policy_status == "ACTIVE"
     return out
 
@@ -424,11 +425,12 @@ class BriefPreview(BaseModel):
 
 @router.post("/policies/agent-brief/preview",
              summary="Preview agent instructions for rules that are being edited")
-def policy_agent_brief_preview(payload: BriefPreview):
+def policy_agent_brief_preview(payload: BriefPreview, session: Session = Depends(db)):
     from cms.services.agent_brief import brief_for
+    from cms.services.agent_registry import agent_ownership
 
     return brief_for(payload.policy_category, payload.rules, policy_name=payload.policy_name,
-                     policy_code=payload.policy_code)
+                     policy_code=payload.policy_code, owners=agent_ownership(session))
 
 
 # ---- policies: versions & diff ------------------------------------------------------

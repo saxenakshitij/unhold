@@ -1,0 +1,1 @@
+list_waivable_transactions(fee_type): find the exact fee_charge_id or entry_id. check_permissible_policy(code, amount, fee_charge_id): before logging. log_service_request: pass the parent id in parameters_json; the first call returns a read_back and confirmation_id, then call again with the same arguments and that confirmation_id after the caller says yes.

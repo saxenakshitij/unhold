@@ -190,7 +190,11 @@ MODULES: list[dict[str, Any]] = [
     {
         "key": "agents", "dashboard": "monitor", "label": "Voice Agents",
         "description": "Voice agents, outbound campaigns and the ADK console",
-        "features": [{"key": "view_agents", "label": "View Agents"}],
+        "features": [
+            {"key": "view_agents", "label": "View Agents"},
+            {"key": "edit_prompts", "label": "Draft Prompts & Agent Versions"},
+            {"key": "activate_version", "label": "Activate Agent Versions"},
+        ],
     },
     {
         "key": "calls", "dashboard": "monitor", "label": "Voice Sessions",
@@ -274,7 +278,13 @@ DEFAULT_ROLES: list[tuple[str, str, str, dict[str, Any]]] = [
     ("COLLECTIONS", "Collections Manager", "Delinquency, ageing, OTS, and collections operations",
      _preset({"home", "support", "operations", "batch", "requests", "collections",
               "disputes", "comms", "agents", "calls"},
-             {"operations": {"create_settlement"}, "disputes": {"manage_disputes"}})),
+             {"operations": {"create_settlement"}, "disputes": {"manage_disputes"},
+              "agents": {"edit_prompts", "activate_version"}})),
+    ("AGENT_MAKER", "Agent Prompt Maker", "Drafts prompt components and agent versions",
+     _preset({"home", "agents", "calls"}, {"agents": {"activate_version"}})),
+    ("AGENT_CHECKER", "Agent Release Checker",
+     "Reviews and activates agent versions drafted by someone else",
+     _preset({"home", "agents", "calls"}, {"agents": {"edit_prompts"}})),
     ("PRODUCT_MAKER", "Program & Policy Maker", "Drafts new programs and new deterministic/support policy versions",
      _preset({"home", "programs", "policies", "block-defs"},
              {"programs": {"activate_program"}, "policies": {"activate_policy"}})),
@@ -288,6 +298,8 @@ DEFAULT_TEAMS: list[tuple[str, str, str, str]] = [
     ("OPS_DESK", "Operations Desk", "Back-office approvers and settlement ops", "APPROVER"),
     ("PRODUCT_MAKERS", "Product Makers Team", "Team with Maker permission for new programs and policies", "PRODUCT_MAKER"),
     ("PRODUCT_CHECKERS", "Product Checkers Team", "Team with Checker permission to approve & activate programs and policies", "PRODUCT_CHECKER"),
+    ("AGENT_MAKERS", "Agent Makers Team", "Drafts prompt components and agent versions", "AGENT_MAKER"),
+    ("AGENT_CHECKERS", "Agent Checkers Team", "Reviews and activates agent versions", "AGENT_CHECKER"),
 ]
 
 # (user_code, full_name, email, team_code_or_none, direct_role_code_or_none)
@@ -299,6 +311,8 @@ DEFAULT_USERS: list[tuple[str, str, str, str | None, str | None]] = [
     ("collections.mgr", "Collections Manager", "collections@unstop.bank", None, "COLLECTIONS"),
     ("product.maker", "Product Maker", "maker@unstop.bank", "PRODUCT_MAKERS", None),
     ("product.checker", "Product Checker", "checker@unstop.bank", "PRODUCT_CHECKERS", None),
+    ("agent.maker", "Agent Prompt Maker", "agent.maker@unstop.bank", "AGENT_MAKERS", None),
+    ("agent.checker", "Agent Release Checker", "agent.checker@unstop.bank", "AGENT_CHECKERS", None),
 ]
 
 

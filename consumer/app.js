@@ -1411,8 +1411,10 @@ const liveCall = {
   },
 
   _syncUI() {
-    $("#call-overlay").hidden = !this.active || this.minimized;
+    const showOverlay = this.active && !this.minimized;
+    $("#call-overlay").hidden = !showOverlay;
     $("#call-pill").hidden = !this.active || !this.minimized;
+    document.body.classList.toggle("in-call", showOverlay);
     const tabDot = $("#tab-call-dot");
     if (tabDot) tabDot.hidden = !this.active;
     const muteBtn = $("#call-btn-mute");

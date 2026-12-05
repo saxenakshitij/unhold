@@ -60,6 +60,7 @@ body { display: flex; justify-content: center; min-height: 100dvh; }
 @media (min-width: 720px) {
   body { padding: 24px 0; align-items: flex-start; }
   .phone {
+    height: calc(100dvh - 48px);
     min-height: calc(100dvh - 48px);
     max-height: calc(100dvh - 48px);
     border-radius: 30px;
@@ -69,6 +70,7 @@ body { display: flex; justify-content: center; min-height: 100dvh; }
   }
   .screen { overflow-y: auto; }
 }
+body.in-call { overflow: hidden; }
 
 /* ---- Top App Bar ---- */
 .appbar {
@@ -483,8 +485,9 @@ textarea { resize: vertical; }
 }
 @media (min-width: 720px) {
   .call-overlay {
-    position: absolute; inset: 0; left: 0; transform: none;
-    height: 100%; max-height: 100%;
+    top: 24px; bottom: 24px;
+    height: calc(100dvh - 48px); max-height: calc(100dvh - 48px);
+    border-radius: 30px;
   }
 }
 .call-top { display: flex; align-items: center; justify-content: space-between; flex: none; }
@@ -575,11 +578,12 @@ textarea { resize: vertical; }
 
 /* Bottom Circular Controls */
 .call-controls {
+  flex: none; flex-shrink: 0;
   display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
-  padding: 14px 8px 4px;
-  background: rgba(255, 255, 255, .05);
-  border: 1px solid rgba(255, 255, 255, .08);
-  border-radius: 24px;
+  padding: 12px 8px 8px;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .09);
+  border-radius: 22px;
 }
 .call-ctrl {
   display: flex; flex-direction: column; align-items: center; gap: 7px;

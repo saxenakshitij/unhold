@@ -1004,6 +1004,30 @@ async def run_live_voice_session(
             max_outer_reconnects = 6
             needs_reconnected_notice = False
             agent_hangup_requested = False
+            customer_turns = 0
+            last_agent_turn_text = ""
+
+            _FAREWELL_PHRASES = (
+                "have a great day",
+                "have a wonderful day",
+                "have a good day",
+                "have a nice day",
+                "goodbye",
+                "take care",
+                "आपका दिन शुभ हो",
+                "शुभ दिन",
+                "अलविदा",
+                "कॉल करने के लिए धन्यवाद",
+            )
+
+            def _is_closing_farewell(txt: str) -> bool:
+                if customer_turns < 1 or not txt:
+                    return False
+                low = txt.lower()
+                # Ignore anything that still asks a follow-up question
+                if "?" in low or "anything else" in low or "और कोई सहायता" in low or "और कुछ" in low:
+                    return False
+                return any(p in low for p in _FAREWELL_PHRASES)
 
             while not client_closed:
                 in_buf: list[str] = []
@@ -1049,6 +1073,7 @@ async def run_live_voice_session(
                                 full_in = "".join(in_buf).strip()
                                 in_buf.clear()
                                 if full_in:
+                                    customer_turns += 1
                                     _safe_turn("CUSTOMER", full_in)
 
                         out_tr = getattr(event, "output_transcription", None)
@@ -1073,6 +1098,7 @@ async def run_live_voice_session(
                                 full_out = "".join(out_buf).strip()
                                 out_buf.clear()
                                 if full_out:
+                                    last_agent_turn_text = full_out
                                     _safe_turn("AGENT", full_out)
 
                         if getattr(event, "interrupted", False):
@@ -1118,21 +1144,24 @@ async def run_live_voice_session(
                                 full_in = "".join(in_buf).strip()
                                 in_buf.clear()
                                 if full_in:
+                                    customer_turns += 1
                                     _safe_turn("CUSTOMER", full_in)
                             if out_buf:
                                 full_out = "".join(out_buf).strip()
                                 out_buf.clear()
                                 if full_out:
+                                    last_agent_turn_text = full_out
                                     _safe_turn("AGENT", full_out)
                             if not await _ws_send({"type": "turn_complete"}):
                                 break
-                            if agent_hangup_requested:
+                            if agent_hangup_requested or _is_closing_farewell(last_agent_turn_text):
                                 await _ws_send({"type": "agent_hangup", "reason": "COMPLETED"})
                                 # Brief pause so final audio frames flush cleanly before closing
-                                await asyncio.sleep(1.2)
+                                await asyncio.sleep(1.5)
                                 client_closed = True
                                 active_queue[0].close()
                                 break
+                            last_agent_turn_text = ""
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:

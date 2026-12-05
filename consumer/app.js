@@ -146,25 +146,30 @@ function setChrome(show) {
 /* ---------------- screens ---------------- */
 function renderLogin() {
   state.token = null; state.customer = null; state.accounts = []; state.account = null;
+  if (typeof liveCall !== "undefined" && liveCall.active) liveCall.end(true);
   setChrome(false);
   $("#screen").innerHTML = `
-    <div class="login-hero">
-      <div class="login-mark">U</div>
-      <h1 class="title">Your Unhold account</h1>
-      <p class="muted" style="margin:8px 0 0">Sign in with the mobile number registered with the bank.
-        No password or OTP in this simulation.</p>
-    </div>
-    <form id="login-form" class="card" style="display:flex;flex-direction:column;gap:12px" novalidate>
-      <div class="field">
-        <label for="mobile">Registered mobile number</label>
-        <input id="mobile" name="mobile" inputmode="numeric" autocomplete="tel"
-          placeholder="10-digit mobile number" maxlength="13" required />
+    <div class="login-wrap">
+      <div class="login-hero">
+        <div class="login-mark">U</div>
+        <h1 class="title">Welcome to Unhold</h1>
+        <p class="muted" style="margin:8px 0 0">Sign in with your registered mobile number to manage your card, bills, EMIs, and support.</p>
       </div>
-      <button class="btn block" type="submit">Continue</button>
-    </form>
-    <div id="demo-box" hidden>
-      <div class="hint">Demo customers sign in instantly.</div>
-      <div class="demo-list" id="demo-list"></div>
+      <form id="login-form" class="card" style="display:flex;flex-direction:column;gap:14px" novalidate>
+        <div class="field">
+          <label for="mobile">Registered mobile number</label>
+          <div class="phone-input-group">
+            <span class="phone-prefix">+91</span>
+            <input id="mobile" name="mobile" inputmode="numeric" autocomplete="tel"
+              placeholder="10-digit mobile number" maxlength="13" required />
+          </div>
+        </div>
+        <button class="btn block" type="submit">Continue securely</button>
+      </form>
+      <div class="login-trust">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>Bank-grade encrypted session · Sunrise Bank</span>
+      </div>
     </div>`;
   $("#login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -180,12 +185,15 @@ function renderLogin() {
       location.hash = "#/home";
     });
   });
-  api("/demo-customers").then((data) => {
-    const box = $("#demo-list"); if (!box || !(data.items || []).length) return;
-    $("#demo-box").hidden = false;
-    box.innerHTML = data.items.slice(0, 4).map((c) =>
-      `<button type="button" data-demo="${esc(c.mobile)}"><strong>${esc(c.name)}</strong><span class="mono">${esc(c.mobile)}</span></button>`).join("");
-  }).catch(() => {});
+}
+
+function daysBetween(iso) {
+  if (!iso) return null;
+  const target = new Date(iso);
+  const now = new Date();
+  target.setHours(0, 0, 0, 0);
+  now.setHours(0, 0, 0, 0);
+  return Math.round((target - now) / 86400000);
 }
 
 async function renderHome() {
@@ -195,163 +203,350 @@ async function renderHome() {
   const txns = await api(`/accounts/${a.account_id}/transactions?limit=5`);
   const loanOnly = a.product_type === "PERSONAL_LOAN";
   const usedPct = a.total_paise ? Math.min(100, Math.round(a.used_paise * 100 / a.total_paise)) : 0;
+  const barTone = usedPct >= 85 ? "bad" : usedPct >= 65 ? "warn" : "";
   const due = a.next_due;
   const paid = due && isPaid(due.status);
   const overdue = due && due.status.startsWith("OVERDUE") && !paid;
+  const dueDays = due ? daysBetween(due.due_date) : null;
+  const dueCountdown = !due || paid ? "" : overdue
+    ? `<span class="pill bad">${Math.abs(dueDays || 0)}d overdue</span>`
+    : dueDays === 0 ? `<span class="pill warn">Due today</span>`
+    : dueDays > 0 && dueDays <= 7 ? `<span class="pill warn">Due in ${dueDays}d</span>`
+    : `<span class="pill brand">Due ${shortDate(due.due_date)}</span>`;
+  const paidPct = due && due.total_due_paise > 0
+    ? Math.min(100, Math.round((due.paid_paise || 0) * 100 / due.total_due_paise)) : (paid ? 100 : 0);
+  const activeLoans = Number(a.active_loans_count || 0);
+  const monthlyEmi = Number(a.monthly_emi_paise || 0);
+
   $("#screen").innerHTML = `
     <section class="balance" aria-label="Balance">
-      <div class="label">${loanOnly ? "Loan outstanding" : "Total outstanding"}</div>
+      <div class="balance-top">
+        <div class="label">${loanOnly ? "Loan outstanding" : "Total outstanding"}</div>
+        <span class="balance-badge">${esc(a.program_name || human(a.product_type))}</span>
+      </div>
       <div class="amount">${money(a.outstanding_paise, a.currency)}</div>
-      <div class="sub">Billed ${money(a.billed_paise)} · Unbilled ${money(a.unbilled_paise)}</div>
+      <div class="sub">
+        <span>Billed ${money(a.billed_paise)}</span>
+        <span>·</span>
+        <span>Unbilled ${money(a.unbilled_paise)}</span>
+      </div>
       ${loanOnly ? "" : `<div class="split">
         <div><span>Credit limit</span><strong>${money(a.total_paise)}</strong></div>
         <div><span>Available</span><strong>${money(a.available_paise)}</strong></div>
-        ${a.cash_available_paise ? `<div><span>Cash available</span><strong>${money(a.cash_available_paise)}</strong></div>` : ""}
+        ${a.cash_available_paise ? `<div><span>Cash limit</span><strong>${money(a.cash_available_paise)}</strong></div>` : ""}
       </div>
-      <div class="bar" role="meter" aria-valuenow="${usedPct}" aria-valuemin="0" aria-valuemax="100" aria-label="Limit used"><i style="width:${usedPct}%"></i></div>
-      <div class="bar-legend"><span>${usedPct}% used</span><span>${money(a.available_paise)} left</span></div>`}
+      <div class="bar" role="meter" aria-valuenow="${usedPct}" aria-valuemin="0" aria-valuemax="100" aria-label="Limit used"><i class="${barTone}" style="width:${usedPct}%"></i></div>
+      <div class="bar-legend"><span>${usedPct}% limit utilised</span><span>${money(a.available_paise)} available</span></div>`}
     </section>
 
     ${due ? `<section class="card ${overdue ? "is-overdue" : ""}">
       <div class="card-top">
         <div>
-          <div class="eyebrow">${paid ? "Last statement" : overdue ? "Payment overdue" : "Next payment"}</div>
-          <div class="figure">${money(paid ? due.paid_paise : due.total_due_paise)}</div>
-          <div class="muted">${paid ? `Paid · was due ${shortDate(due.due_date)}` : `${overdue ? "Was due" : "Due"} ${shortDate(due.due_date)}`}</div>
+          <div class="eyebrow">${paid ? "Last statement" : overdue ? "Payment overdue" : "Current bill due"}</div>
+          <div class="figure">${money(paid ? due.paid_paise : Math.max(0, due.total_due_paise - (due.paid_paise || 0)))}</div>
+          <div class="muted">${paid ? `Paid in full · Statement #${esc(String(due.number))}` : `Statement #${esc(String(due.number))} · ${overdue ? "Was due" : "Due"} ${shortDate(due.due_date)}`}</div>
         </div>
-        ${pill(due.status)}
+        ${dueCountdown || pill(due.status)}
       </div>
-      ${paid ? "" : `<div class="row" style="margin-top:8px"><span class="k">Minimum due</span><span class="v">${money(due.minimum_due_paise)}</span></div>`}
-      <div class="row"><span class="k">Statement</span><span class="v">#${esc(String(due.number))}</span></div>
-      ${overdue ? `<p class="note bad">Paying at least the minimum due stops further late fees.</p>` : ""}
-      ${paid ? "" : `<a class="btn block" style="margin-top:10px" href="#/pay">Pay now</a>`}
-      <a class="btn secondary block" style="margin-top:10px" href="#/bills/${esc(due.bill_id)}">View statement</a>
+      <div class="prog-track"><div class="prog-fill ${paid ? "ok" : overdue ? "bad" : ""}" style="width:${paidPct}%"></div></div>
+      <div class="prog-meta">
+        <span>Paid ${money(due.paid_paise || 0)} of ${money(due.total_due_paise)}</span>
+        <span>${paid ? "Settled" : `Min due ${money(due.minimum_due_paise)}`}</span>
+      </div>
+      ${overdue ? `<p class="note bad">Pay at least the minimum due (${money(due.minimum_due_paise)}) to avoid additional late charges.</p>` : ""}
+      <div class="btn-row">
+        ${paid ? `<a class="btn secondary block" href="#/bills/${esc(due.bill_id)}" style="grid-column:span 2">View statement</a>`
+          : `<a class="btn block" href="#/pay">Pay now</a><a class="btn secondary block" href="#/bills/${esc(due.bill_id)}">Statement</a>`}
+      </div>
     </section>` : `<section class="card"><div class="eyebrow">Next payment</div>
-      <p class="muted" style="margin:8px 0 0">No statement yet. Your spends will be billed on the next statement date.</p></section>`}
+      <p class="muted" style="margin:6px 0 0">No statement generated yet. Your spends will appear on the next billing date.</p></section>`}
 
     <nav class="quick" aria-label="Quick actions">
-      <a href="#/pay"><span class="qi" aria-hidden="true">₹</span>Pay</a>
-      ${loanOnly ? "" : `<a href="#/card"><span class="qi" aria-hidden="true">▭</span>Card</a>`}
-      ${a.emi_offered ? `<a href="#/emi"><span class="qi" aria-hidden="true">÷</span>EMI</a>` : ""}
-      <a href="#/requests"><span class="qi" aria-hidden="true">✓</span>Requests</a>
+      <a href="#/pay">
+        <span class="qi emerald" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3a4.5 4.5 0 0 0 0-9"/></svg></span>
+        Pay
+      </a>
+      ${loanOnly ? "" : `<a href="#/card">
+        <span class="qi" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+        Card
+      </a>`}
+      <a href="#/loans">
+        ${activeLoans > 0 ? `<span class="quick-badge">${activeLoans}</span>` : ""}
+        <span class="qi violet" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+        Loans
+      </a>
+      <a href="#/requests">
+        <span class="qi amber" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+        Requests
+      </a>
     </nav>
 
+    <a class="gateway-card" href="#/loans">
+      <div class="gateway-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+      </div>
+      <div class="gateway-body">
+        <div class="gateway-title">Loans &amp; EMI Hub</div>
+        <div class="gateway-sub">${activeLoans > 0
+          ? `${activeLoans} active ${activeLoans === 1 ? "loan" : "loans"} · ${money(monthlyEmi)}/mo EMI`
+          : (a.emi_offered ? "Split big spends into flexible monthly EMIs" : "View loan schedules & repayment plans")}</div>
+      </div>
+      <span class="chev" aria-hidden="true">›</span>
+    </a>
+
     ${a.reward_points !== null && a.reward_points !== undefined ? `<a class="card link-card" href="#/rewards">
-      <div><div class="eyebrow">Reward points</div><div class="figure">${Number(a.reward_points).toLocaleString("en-IN")} pts</div></div>
-      <span class="chev" aria-hidden="true">›</span></a>` : ""}
+      <div>
+        <div class="eyebrow">Reward points</div>
+        <div class="figure" style="font-size:20px">${Number(a.reward_points).toLocaleString("en-IN")} <span class="muted" style="font-family:var(--sans);font-weight:600">pts</span></div>
+      </div>
+      <span class="pill brand">Redeem ›</span>
+    </a>` : ""}
 
     <section class="card">
-      <div class="card-top" style="align-items:center">
-        <h2 class="section">Recent activity</h2>
-        <a class="btn ghost" href="#/activity">View all</a>
+      <div class="card-top" style="align-items:center;margin-bottom:4px">
+        <h2 class="section">Recent transactions</h2>
+        <a class="btn ghost" href="#/activity">See all ›</a>
       </div>
       <div class="list">${(txns.items || []).map(activityRow).join("") || `<div class="empty">No transactions yet.</div>`}</div>
     </section>
 
-    <a class="btn secondary block" href="#/support">Call support</a>`;
+    <button class="btn secondary block" type="button" data-launch-voice>
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      Talk to Unhold Support
+    </button>`;
 }
 
 const txnTitle = (t) => t.label || t.merchant || t.narrative || human(t.code);
+function txnCategoryClass(t) {
+  if (t.direction === "C") return "credit";
+  const c = `${t.code || ""} ${t.type || ""}`.toUpperCase();
+  if (c.includes("EMI") || c.includes("LOAN")) return "emi";
+  if (c.includes("FEE") || c.includes("CHARGE") || c.includes("GST") || c.includes("INTEREST")) return "fee";
+  return "spend";
+}
+
 function activityRow(t) {
   const inflow = t.direction === "C";
   const title = txnTitle(t);
+  const cls = txnCategoryClass(t);
   return `<div class="item" role="link" tabindex="0" data-txn="${esc(t.entry_id)}">
-    <div class="ico" aria-hidden="true">${esc(title.slice(0, 2).toUpperCase())}</div>
+    <div class="ico ${cls}" aria-hidden="true">${esc(title.slice(0, 2).toUpperCase())}</div>
     <div class="body">
       <div class="name">${esc(title)}</div>
-      <div class="meta">${shortDate(t.date)} · ${t.receipt ? "Received" : t.billed ? "Billed" : "Unbilled"}</div>
+      <div class="meta">${shortDate(t.date)} · ${t.receipt ? "Payment" : t.billed ? "Billed" : "Unbilled"}</div>
     </div>
     <div class="amt" style="color:${inflow ? "var(--emerald)" : "var(--ink)"}">
       ${inflow ? "+" : ""}${money(t.amount_paise)}</div>
   </div>`;
 }
 
+function groupByRecency(items) {
+  const now = new Date();
+  const todayStr = now.toDateString();
+  const yest = new Date(now); yest.setDate(now.getDate() - 1);
+  const yestStr = yest.toDateString();
+  const groups = new Map();
+  for (const t of items) {
+    const d = t.date ? new Date(t.date) : null;
+    let label = "Earlier";
+    if (d) {
+      if (d.toDateString() === todayStr) label = "Today";
+      else if (d.toDateString() === yestStr) label = "Yesterday";
+      else label = d.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+    }
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(t);
+  }
+  return Array.from(groups.entries());
+}
+
 async function renderActivity() {
   state.route = "activity";
   setChrome(true);
-  const data = await api(`/accounts/${state.account.account_id}/transactions?limit=100`);
+  const data = await api(`/accounts/${state.account.account_id}/transactions?limit=120`);
+  const allItems = data.items || [];
+  let activeFilter = "ALL";
+  let query = "";
+
   $("#screen").innerHTML = `
-    <h1 class="title">Activity</h1>
-    <label class="sr-only" for="txn-search">Search activity</label>
-    <input id="txn-search" type="search" placeholder="Search merchant or type" />
-    <section class="card"><div class="list" id="txn-list">
-      ${(data.items || []).map(activityRow).join("") || `<div class="empty">No transactions.</div>`}
-    </div></section>`;
-  $("#txn-search").addEventListener("input", (e) => {
-    const q = e.target.value.toLowerCase();
-    $("#txn-list").innerHTML = (data.items || [])
-      .filter((t) => `${t.merchant || ""} ${t.narrative || ""} ${t.code} ${t.type}`.toLowerCase().includes(q))
-      .map(activityRow).join("") || `<div class="empty">Nothing matches.</div>`;
+    <div class="card-top" style="align-items:center">
+      <h1 class="title">Transactions</h1>
+      <span class="pill muted">${allItems.length} entries</span>
+    </div>
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <label class="sr-only" for="txn-search">Search transactions</label>
+      <input id="txn-search" type="search" placeholder="Search merchant, category or amount…" />
+    </div>
+    <div class="chips" id="txn-filters" role="tablist" aria-label="Filter transactions">
+      ${[["ALL", "All"], ["SPENDS", "Spends"], ["PAYMENTS", "Payments"], ["FEES", "Fees & GST"], ["UNBILLED", "Unbilled"], ["BILLED", "Billed"]]
+        .map(([k, lbl]) => `<button type="button" data-f="${k}" class="${k === "ALL" ? "is-active" : ""}">${lbl}</button>`).join("")}
+    </div>
+    <div class="summary-strip" id="txn-summary"></div>
+    <div id="txn-groups"></div>`;
+
+  const paint = () => {
+    const filtered = allItems.filter((t) => {
+      const cls = txnCategoryClass(t);
+      if (activeFilter === "SPENDS" && (t.direction === "C" || cls === "fee")) return false;
+      if (activeFilter === "PAYMENTS" && t.direction !== "C") return false;
+      if (activeFilter === "FEES" && cls !== "fee") return false;
+      if (activeFilter === "UNBILLED" && (t.billed || t.receipt)) return false;
+      if (activeFilter === "BILLED" && !t.billed) return false;
+      if (query) {
+        const hay = `${t.merchant || ""} ${t.narrative || ""} ${t.label || ""} ${t.code} ${t.type} ${(t.amount_paise / 100).toFixed(2)}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+    const debits = filtered.filter((t) => t.direction !== "C").reduce((s, t) => s + (t.amount_paise || 0), 0);
+    const credits = filtered.filter((t) => t.direction === "C").reduce((s, t) => s + (t.amount_paise || 0), 0);
+    $("#txn-summary").innerHTML = `
+      <div class="summary-tile"><div class="k">Total debits (${filtered.filter((t) => t.direction !== "C").length})</div><div class="v">${money(debits)}</div></div>
+      <div class="summary-tile"><div class="k">Credits &amp; payments</div><div class="v" style="color:var(--emerald)">+${money(credits)}</div></div>`;
+    if (!filtered.length) {
+      $("#txn-groups").innerHTML = `<section class="card"><div class="empty">No transactions match this filter.</div></section>`;
+      return;
+    }
+    $("#txn-groups").innerHTML = groupByRecency(filtered).map(([grp, rows]) => `
+      <div class="date-group">${esc(grp)}</div>
+      <section class="card tight"><div class="list">${rows.map(activityRow).join("")}</div></section>`).join("");
+  };
+
+  paint();
+  $("#txn-search").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); paint(); });
+  $("#txn-filters").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-f]");
+    if (!btn) return;
+    activeFilter = btn.dataset.f;
+    $("#txn-filters").querySelectorAll("button").forEach((b) => b.classList.toggle("is-active", b === btn));
+    paint();
   });
 }
 
 async function renderTxn(entryId) {
+  state.route = "activity";
   setChrome(true);
   const t = await api(`/accounts/${state.account.account_id}/transactions/${encodeURIComponent(entryId)}`);
+  const inflow = t.direction === "C";
+  const cls = txnCategoryClass(t);
   $("#screen").innerHTML = `
-    <a class="btn ghost" href="#/activity">← Activity</a>
+    <a class="btn ghost back" href="#/activity">← Transactions</a>
     <div class="card">
-      <div class="eyebrow">${esc(human(t.type))}</div>
-      <div style="font-size:26px;font-weight:800;letter-spacing:-.02em;margin:6px 0 2px" class="mono">
-        ${t.direction === "C" ? "+" : ""}${money(t.amount_paise)}</div>
-      <div class="muted">${t.direction === "C" ? "Reduces what you owe" : "Adds to what you owe"}</div>
-      <div class="muted">${esc(txnTitle(t))} · ${shortDate(t.date)}</div>
-      <div class="row" style="margin-top:12px"><span class="k">Transaction ID</span>
-        <span class="v">#${esc(String(t.number))}</span></div>
-      ${t.direction === "D" ? `<div class="row"><span class="k">Still to pay</span><span class="v">${money(Math.max(0, t.due_paise))}</span></div>` : ""}
-      ${t.receipt ? "" : `<div class="row"><span class="k">Bill status</span>
-        <span class="v">${t.billed ? "Billed" : "Unbilled"}${t.bill_number ? ` · #${esc(String(t.bill_number))}` : ""}</span></div>`}
+      <div class="card-top" style="align-items:center">
+        <div class="ico ${cls}" style="width:46px;height:46px;font-size:15px">${esc(txnTitle(t).slice(0, 2).toUpperCase())}</div>
+        ${t.receipt ? `<span class="pill ok">Payment</span>` : t.billed ? `<span class="pill brand">Billed</span>` : `<span class="pill muted">Unbilled</span>`}
+      </div>
+      <div class="mono" style="font-size:28px;font-weight:800;letter-spacing:-.03em;margin:12px 0 2px;color:${inflow ? "var(--emerald)" : "var(--ink)"}">
+        ${inflow ? "+" : ""}${money(t.amount_paise)}</div>
+      <div style="font-weight:700;font-size:15px">${esc(txnTitle(t))}</div>
+      <div class="muted">${shortDate(t.date)} · ${inflow ? "Reduces what you owe" : "Adds to your balance"}</div>
+      <div class="row" style="margin-top:14px"><span class="k">Transaction ID</span><span class="v">#${esc(String(t.number))}</span></div>
+      ${!inflow ? `<div class="row"><span class="k">Amount still due</span><span class="v">${money(Math.max(0, t.due_paise))}</span></div>` : ""}
+      ${t.receipt ? "" : `<div class="row"><span class="k">Statement</span><span class="v">${t.billed ? (t.bill_number ? `#${esc(String(t.bill_number))}` : "Billed") : "Unbilled"}</span></div>`}
       <div class="row"><span class="k">Category</span><span class="v">${esc(human(t.code))}</span></div>
-      <div class="row"><span class="k">Description</span><span class="v">${esc(t.narrative || "—")}</span></div>
+      <div class="row"><span class="k">Description</span><span class="v" style="font-family:var(--sans);font-weight:500">${esc(t.narrative || "—")}</span></div>
       <div class="row"><span class="k">Posted</span><span class="v">${shortDate(t.posted_at)} ${shortTime(t.posted_at)}</span></div>
     </div>
-    ${t.convertible && state.account.emi_offered ? `<a class="btn secondary block" href="#/emi/${esc(t.entry_id)}">Convert to EMI</a>` : ""}
-    ${t.disputable ? `<a class="btn secondary block" href="#/dispute/${esc(t.entry_id)}">Dispute this transaction</a>` : ""}`;
+    ${t.convertible && state.account.emi_offered ? `<a class="btn block" href="#/emi/${esc(t.entry_id)}">Convert to monthly EMI</a>` : ""}
+    ${t.disputable ? `<a class="btn secondary block" href="#/dispute/${esc(t.entry_id)}">Report an issue / Dispute</a>` : ""}`;
 }
 
 async function renderBills() {
   state.route = "bills";
   setChrome(true);
   const data = await api(`/accounts/${state.account.account_id}/bills`);
+  const bills = data.items || [];
+  const latest = bills[0] || null;
+  const latestPaid = latest && isPaid(latest.status);
+  const latestOverdue = latest && latest.status.startsWith("OVERDUE") && !latestPaid;
+  const latestPct = latest && latest.total_paise > 0
+    ? Math.min(100, Math.round((latest.paid_paise || 0) * 100 / latest.total_paise)) : (latestPaid ? 100 : 0);
+
   $("#screen").innerHTML = `
-    <h1 class="title">Bills</h1>
-    <section class="card"><div class="list">
-      ${(data.items || []).map((b) => `<div class="item" data-bill="${esc(b.bill_id)}">
-        <div class="ico">${esc(String(b.number).slice(-2))}</div>
-        <div class="body">
-          <div class="name">Statement ${shortDate(b.statement_date)}</div>
-          <div class="meta">Due ${shortDate(b.due_date)} · ${esc(statusWord(b.status))}</div>
+    <div class="card-top" style="align-items:center">
+      <h1 class="title">Bills &amp; Statements</h1>
+      <span class="pill muted">${bills.length} ${bills.length === 1 ? "bill" : "bills"}</span>
+    </div>
+    ${latest ? `<section class="card ${latestOverdue ? "is-overdue" : ""}">
+      <div class="card-top">
+        <div>
+          <div class="eyebrow">Latest statement · #${esc(String(latest.number))}</div>
+          <div class="figure">${money(latest.total_paise)}</div>
+          <div class="muted">Billed ${shortDate(latest.statement_date)} · Due ${shortDate(latest.due_date)}</div>
         </div>
-        <div class="amt">${money(b.total_paise)}</div>
-      </div>`).join("") || `<div class="empty">No statements yet.</div>`}
-    </div></section>`;
+        ${pill(latest.status)}
+      </div>
+      <div class="prog-track"><div class="prog-fill ${latestPaid ? "ok" : latestOverdue ? "bad" : ""}" style="width:${latestPct}%"></div></div>
+      <div class="prog-meta"><span>Paid ${money(latest.paid_paise || 0)}</span><span>Min due ${money(latest.minimum_paise)}</span></div>
+      <div class="btn-row">
+        ${latestPaid
+          ? `<a class="btn secondary block" href="#/bills/${esc(latest.bill_id)}">View details</a>`
+          : `<a class="btn block" href="#/pay">Pay now</a>`}
+        <button class="btn secondary block" type="button" data-pdf="${esc(latest.bill_id)}" data-pdf-name="${esc(String(latest.number))}">Download PDF</button>
+      </div>
+    </section>` : ""}
+    <section class="card">
+      <h2 class="section" style="margin-bottom:6px">Statement history</h2>
+      <div class="list">
+        ${bills.map((b) => {
+          const paid = isPaid(b.status);
+          return `<div class="item" role="link" tabindex="0" data-bill="${esc(b.bill_id)}">
+            <div class="ico ${paid ? "credit" : "spend"}">${esc(new Date(b.statement_date).toLocaleDateString("en-IN", { month: "short" }).toUpperCase())}</div>
+            <div class="body">
+              <div class="name">Statement #${esc(String(b.number))}</div>
+              <div class="meta">Due ${shortDate(b.due_date)} · ${esc(statusWord(b.status))}</div>
+            </div>
+            <div style="text-align:right">
+              <div class="amt">${money(b.total_paise)}</div>
+              <div style="margin-top:3px">${pill(b.status)}</div>
+            </div>
+          </div>`;
+        }).join("") || `<div class="empty">No statements generated yet.</div>`}
+      </div>
+    </section>`;
 }
 
 async function renderBill(billId) {
+  state.route = "bills";
   setChrome(true);
   const b = await api(`/accounts/${state.account.account_id}/bills/${encodeURIComponent(billId)}`);
+  const segs = [
+    ["Purchases", b.purchases_paise || 0, "#1b4dff"],
+    ["Fees", b.fees_paise || 0, "#d97706"],
+    ["Interest", b.interest_paise || 0, "#dc2626"],
+    ["GST", b.taxes_paise || 0, "#6d28d9"],
+  ].filter(([, v]) => v > 0);
+  const segTotal = segs.reduce((s, [, v]) => s + v, 0);
   $("#screen").innerHTML = `
-    <a class="btn ghost" href="#/bills">← Bills</a>
+    <a class="btn ghost back" href="#/bills">← Bills</a>
     <div class="card">
-      <div class="eyebrow">Statement</div>
-      <h1 class="title" style="margin:4px 0">#${esc(String(b.number))}</h1>
-      <div class="muted">${shortDate(b.statement_date)} · due ${shortDate(b.due_date)}</div>
-      <div style="display:flex;align-items:baseline;gap:10px;margin-top:14px">
-        <div class="mono" style="font-size:26px;font-weight:800">${money(b.total_paise)}</div>
+      <div class="card-top">
+        <div>
+          <div class="eyebrow">Statement #${esc(String(b.number))}</div>
+          <div class="figure" style="font-size:28px">${money(b.total_paise)}</div>
+          <div class="muted">${shortDate(b.statement_date)} · Due ${shortDate(b.due_date)}</div>
+        </div>
         ${pill(b.status)}
       </div>
-      <div class="row" style="margin-top:10px"><span class="k">Minimum due</span><span class="v">${money(b.minimum_paise)}</span></div>
-      <div class="row"><span class="k">Paid</span><span class="v">${money(b.paid_paise)}</span></div>
+      ${segTotal > 0 ? `
+        <div class="stack-bar" aria-label="Bill breakdown">
+          ${segs.map(([lbl, v, col]) => `<div class="stack-seg" style="width:${Math.max(4, Math.round(v * 100 / segTotal))}%;background:${col}" title="${lbl}: ${money(v)}"></div>`).join("")}
+        </div>
+        <div class="stack-legend">${segs.map(([lbl, v, col]) => `<span><i style="background:${col}"></i>${lbl} ${money(v)}</span>`).join("")}</div>` : ""}
+      <div class="row" style="margin-top:12px"><span class="k">Minimum due</span><span class="v">${money(b.minimum_paise)}</span></div>
+      <div class="row"><span class="k">Amount paid</span><span class="v" style="color:var(--emerald)">${money(b.paid_paise)}</span></div>
       <div class="row"><span class="k">Previous balance</span><span class="v">${money(b.previous_paise)}</span></div>
-      ${[["Purchases", b.purchases_paise], ["Fees", b.fees_paise], ["Interest", b.interest_paise], ["GST", b.taxes_paise]]
-        .filter(([, v]) => v).map(([k, v]) => `<div class="row"><span class="k">${k}</span><span class="v">${money(v)}</span></div>`).join("")}
-      ${isPaid(b.status) ? "" : `<a class="btn block" style="margin-top:12px" href="#/pay">Pay this bill</a>`}
-      <button class="btn secondary block" style="margin-top:10px" type="button" data-pdf="${esc(b.bill_id)}" data-pdf-name="${esc(String(b.number))}">Download PDF</button>
+      ${segs.map(([k, v]) => `<div class="row"><span class="k">${k}</span><span class="v">${money(v)}</span></div>`).join("")}
+      <div class="btn-row">
+        ${isPaid(b.status) ? "" : `<a class="btn block" href="#/pay">Pay this bill</a>`}
+        <button class="btn secondary block" type="button" style="${isPaid(b.status) ? "grid-column:span 2" : ""}" data-pdf="${esc(b.bill_id)}" data-pdf-name="${esc(String(b.number))}">Download PDF</button>
+      </div>
     </div>
     <section class="card">
-      <h2 class="section">Line items</h2>
+      <h2 class="section">Statement line items</h2>
       <div class="list" style="margin-top:6px">
-        ${(b.lines || []).map((l) => `<div class="item" style="cursor:default">
+        ${(b.lines || []).map((l) => `<div class="item static">
           <div class="body"><div class="name">${esc(l.description || human(l.component))}</div>
             <div class="meta">${human(l.component)}</div></div>
           <div class="amt">${money(l.amount_paise)}</div></div>`).join("")
@@ -361,53 +556,94 @@ async function renderBill(billId) {
 }
 
 async function renderLoans() {
-  state.route = "loans";
+  state.route = "home";
   setChrome(true);
   const data = await api(`/accounts/${state.account.account_id}/loans`);
+  const items = data.items || [];
+  const active = items.filter((l) => l.status === "ACTIVE");
+  const totalOut = active.reduce((s, l) => s + (l.outstanding_paise || 0), 0);
+  const totalEmi = active.reduce((s, l) => s + (l.emi_paise || 0), 0);
+
   $("#screen").innerHTML = `
-    <h1 class="title">Loans</h1>
-    ${!state.account.emi_offered ? "" : `<a class="card link-card" href="#/emi">
-      <div><div class="name" style="font-weight:700">Convert a purchase to EMI</div>
-        <div class="muted">Pay a big spend back monthly</div></div><span class="chev" aria-hidden="true">›</span></a>`}
-    <section class="card"><div class="list">
-      ${(data.items || []).map((l) => `<div class="item" data-loan="${esc(l.loan_id)}">
-        <div class="ico">EMI</div>
-        <div class="body">
-          <div class="name">${human(l.type)} · ${l.tenure_months} months</div>
-          <div class="meta">${money(l.emi_paise)} per month · ${esc(statusWord(l.status))}</div>
-        </div>
-        <div class="amt">${money(l.outstanding_paise)}</div>
-      </div>`).join("") || `<div class="empty">No loans on this account.</div>`}
-    </div></section>`;
+    <a class="btn ghost back" href="#/home">← Home</a>
+    <h1 class="title">Loans &amp; EMI Hub</h1>
+    <section class="balance" style="background:radial-gradient(circle at 90% 10%, rgba(109,40,217,.45) 0%, transparent 50%), linear-gradient(155deg, #0b1120 0%, #191d3a 100%)">
+      <div class="label">Active loan principal</div>
+      <div class="amount">${money(totalOut)}</div>
+      <div class="split">
+        <div><span>Active loans</span><strong>${active.length}</strong></div>
+        <div><span>Monthly EMI</span><strong>${money(totalEmi)}</strong></div>
+      </div>
+    </section>
+    ${!state.account.emi_offered ? "" : `<a class="gateway-card" href="#/emi">
+      <div class="gateway-ico" aria-hidden="true">÷</div>
+      <div class="gateway-body">
+        <div class="gateway-title">Convert a purchase to EMI</div>
+        <div class="gateway-sub">Turn eligible big spends into easy monthly instalments</div>
+      </div>
+      <span class="chev" aria-hidden="true">›</span>
+    </a>`}
+    <section class="card">
+      <h2 class="section" style="margin-bottom:6px">Your loans</h2>
+      <div class="list">
+        ${items.map((l) => {
+          const paidAmt = Math.max(0, (l.principal_paise || 0) - (l.outstanding_paise || 0));
+          const pct = l.principal_paise ? Math.min(100, Math.round(paidAmt * 100 / l.principal_paise)) : 0;
+          return `<div class="item" role="link" tabindex="0" data-loan="${esc(l.loan_id)}" style="flex-direction:column;align-items:stretch;gap:8px">
+            <div style="display:flex;align-items:center;gap:12px">
+              <div class="ico emi">EMI</div>
+              <div class="body">
+                <div class="name">${human(l.type)} · ${l.tenure_months}m</div>
+                <div class="meta">${money(l.emi_paise)}/mo · ${(l.roi_bp / 100).toFixed(2)}% p.a.</div>
+              </div>
+              <div style="text-align:right">
+                <div class="amt">${money(l.outstanding_paise)}</div>
+                <div style="margin-top:3px">${pill(l.status)}</div>
+              </div>
+            </div>
+            <div class="prog-track" style="margin-top:0"><div class="prog-fill violet" style="width:${pct}%"></div></div>
+            <div class="prog-meta" style="margin-top:0"><span>${pct}% principal repaid</span><span>Original ${money(l.principal_paise)}</span></div>
+          </div>`;
+        }).join("") || `<div class="empty">No loans on this account yet.</div>`}
+      </div>
+    </section>`;
 }
 
 async function renderLoan(loanId) {
+  state.route = "home";
   setChrome(true);
   const l = await api(`/accounts/${state.account.account_id}/loans/${encodeURIComponent(loanId)}`);
   state.schedule = l.schedule || [];
   state.loanId = l.loan_id;
+  const paidCount = state.schedule.filter((i) => isPaid(i.status)).length;
+  const pct = state.schedule.length ? Math.round(paidCount * 100 / state.schedule.length) : 0;
   $("#screen").innerHTML = `
-    <a class="btn ghost" href="#/loans">← Loans</a>
+    <a class="btn ghost back" href="#/loans">← Loans &amp; EMI</a>
     <div class="card">
-      <div class="card-top"><div class="eyebrow">${esc(human(l.type))}</div>${pill(l.status)}</div>
-      <h1 class="title" style="margin:4px 0">#${esc(String(l.number))}</h1>
-      <div class="mono" style="font-size:24px;font-weight:800">${money(l.outstanding_paise)}</div>
+      <div class="card-top"><div class="eyebrow">${esc(human(l.type))} · #${esc(String(l.number))}</div>${pill(l.status)}</div>
+      <div class="figure" style="font-size:28px;margin-top:6px">${money(l.outstanding_paise)}</div>
       <div class="muted">outstanding principal</div>
-      <div class="row" style="margin-top:12px"><span class="k">Principal</span><span class="v">${money(l.principal_paise)}</span></div>
+      <div class="prog-track"><div class="prog-fill violet" style="width:${pct}%"></div></div>
+      <div class="prog-meta"><span>${paidCount} of ${state.schedule.length} EMIs paid</span><span>${pct}% complete</span></div>
+      <div class="row" style="margin-top:12px"><span class="k">Original principal</span><span class="v">${money(l.principal_paise)}</span></div>
       <div class="row"><span class="k">Monthly EMI</span><span class="v">${money(l.emi_paise)}</span></div>
-      <div class="row"><span class="k">Interest rate</span><span class="v">${(l.roi_bp / 100).toFixed(2)}%</span></div>
+      <div class="row"><span class="k">Interest rate</span><span class="v">${(l.roi_bp / 100).toFixed(2)}% p.a.</span></div>
       <div class="row"><span class="k">Total interest</span><span class="v">${money(l.total_interest_paise)}</span></div>
       <div class="row"><span class="k">First EMI</span><span class="v">${shortDate(l.first_emi_on)}</span></div>
     </div>
     <section class="card">
-      <h2 class="section">EMI schedule</h2>
+      <h2 class="section">Repayment timeline</h2>
       <div class="list" style="margin-top:6px">
-        ${(l.schedule || []).map((i, n) => `<div class="item" role="link" tabindex="0" data-emi-index="${n}">
-          <div class="ico">${i.installment_no}</div>
-          <div class="body"><div class="name">${money(i.total_paise)}</div>
-            <div class="meta">${shortDate(i.due_date)} · ${esc(statusWord(i.status))}</div></div>
-          <div class="amt" style="font-size:11.5px;color:var(--ink-faint)">#${esc(String(i.number))}</div>
-        </div>`).join("") || `<div class="empty">No schedule.</div>`}
+        ${state.schedule.map((i, n) => {
+          const done = isPaid(i.status);
+          const billed = i.status === "POSTED";
+          return `<div class="emi-row" role="link" tabindex="0" data-emi-index="${n}">
+            <div class="emi-dot ${done ? "ok" : billed ? "brand" : ""}">${done ? "✓" : i.installment_no}</div>
+            <div class="body"><div class="name">${money(i.total_paise)}</div>
+              <div class="meta">EMI ${i.installment_no} · Due ${shortDate(i.due_date)}</div></div>
+            ${pill(i.status)}
+          </div>`;
+        }).join("") || `<div class="empty">No schedule.</div>`}
       </div>
     </section>`;
 }
@@ -986,31 +1222,441 @@ async function renderProfile() {
   $("#signout-2").addEventListener("click", () => signOut());
 }
 
-/* ---------------- support call ---------------- */
+/* ---------------- support hub + WhatsApp-style live voice call ---------------- */
 function renderSupport() {
   state.route = "support";
   setChrome(true);
+  const inCall = liveCall.active;
   $("#screen").innerHTML = `
     <h1 class="title">Support</h1>
-    <section class="card" style="text-align:center;padding:24px 18px">
-      <div class="login-mark" style="width:52px;height:52px;font-size:20px;margin-bottom:12px">☎</div>
-      <h2 class="section">Talk to a bank agent</h2>
-      <p class="muted" style="margin:8px 0 16px">This simulates a phone call. An Unhold voice agent picks up,
-        sees your account and can act on it.</p>
-      <button class="btn block" id="start-call">Call support</button>
-      <div class="hint" style="margin-top:10px">No real telephony is used in this environment.</div>
+    <section class="support-hero">
+      <div class="support-hero-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </div>
+      <h2>${inCall ? "Call in progress" : "Talk to Unhold Support"}</h2>
+      <p>${inCall ? "You're connected to a live voice specialist. Tap below to return to the call screen."
+        : "Instant voice call with our AI banking specialist — speaks your language, sees your account, and resolves requests live."}</p>
+      <button class="btn emerald block" id="start-voice-call" type="button">
+        ${inCall ? "Return to active call" : "Start live voice call"}
+      </button>
     </section>
+
+    <section class="card tight">
+      <div class="list">
+        <div class="item" role="link" tabindex="0" id="start-chat-call">
+          <div class="ico spend" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div class="body">
+            <div class="name">Chat with Support</div>
+            <div class="meta">Prefer typing? Message our support assistant</div>
+          </div>
+          <span class="chev" aria-hidden="true">›</span>
+        </div>
+        <a class="item link-row" href="#/requests">
+          <div class="ico amber" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </div>
+          <div class="body">
+            <div class="name">Track requests &amp; disputes</div>
+            <div class="meta">View open tickets, waivers, and resolutions</div>
+          </div>
+          <span class="chev" aria-hidden="true">›</span>
+        </a>
+      </div>
+    </section>
+
     <section class="card">
-      <h2 class="section">What we can help with</h2>
-      <div class="list" style="margin-top:6px">
-        ${["Outstanding and payment due dates", "Statement and transaction queries",
-           "Block or replace a card", "EMI conversion, foreclosure or cancellation",
-           "Fees, charges and waivers"].map((t) => `<div class="item" style="cursor:default">
-             <div class="body"><div class="name" style="font-weight:500">${esc(t)}</div></div></div>`).join("")}
+      <h2 class="section" style="margin-bottom:6px">What we can help with</h2>
+      <div class="list">
+        ${[
+          ["Balances, bills & due dates", "Check statement dues, minimum due, or unbilled spends"],
+          ["Fee & charge waivers", "Request late fee, annual fee, or interest waivers"],
+          ["Card controls & replacement", "Freeze, replace, or update international/UPI settings"],
+          ["EMIs, loans & foreclosure", "Convert purchases or check loan foreclosure quotes"],
+          ["Disputes & fraud reporting", "Flag unrecognised transactions or billing errors"],
+        ].map(([t, sub]) => `<div class="item static"><div class="body">
+          <div class="name">${esc(t)}</div><div class="meta">${esc(sub)}</div>
+        </div></div>`).join("")}
       </div>
     </section>`;
-  $("#start-call").addEventListener("click", startCall);
+  $("#start-voice-call").addEventListener("click", () => {
+    if (liveCall.active) liveCall.expand();
+    else liveCall.start();
+  });
+  $("#start-chat-call").addEventListener("click", startCall);
 }
+
+/* ---------------- WhatsApp-style Live Voice Call Engine ---------------- */
+const liveCall = {
+  active: false,
+  minimized: false,
+  muted: false,
+  speaker: true,
+  drawerOpen: false,
+  ws: null,
+  sessionId: null,
+  micStream: null,
+  recCtx: null,
+  processor: null,
+  sourceNode: null,
+  playCtx: null,
+  gainNode: null,
+  nextPlayTime: 0,
+  activeSources: [],
+  startedAt: 0,
+  timerId: null,
+  pingId: null,
+  speakTimer: null,
+  inDraft: "",
+  outDraft: "",
+
+  _fmtTimer(sec) {
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  },
+
+  _pcmToB64(float32, inputRate) {
+    const ratio = inputRate / 16000;
+    const outLen = Math.max(1, Math.floor(float32.length / ratio));
+    const buf = new ArrayBuffer(outLen * 2);
+    const view = new DataView(buf);
+    for (let i = 0; i < outLen; i++) {
+      const idx = Math.min(float32.length - 1, Math.floor(i * ratio));
+      const s = Math.max(-1, Math.min(1, float32[idx]));
+      view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  },
+
+  _flushPlayback() {
+    this.activeSources.forEach((src) => { try { src.stop(); } catch (_) {} });
+    this.activeSources = [];
+    if (this.playCtx) this.nextPlayTime = this.playCtx.currentTime;
+    this._setSpeaking(false);
+  },
+
+  _playPcm24k(b64) {
+    if (!this.playCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.playCtx = new AC({ sampleRate: 24000 });
+      this.gainNode = this.playCtx.createGain();
+      this.gainNode.gain.value = this.speaker ? 1.0 : 0.35;
+      this.gainNode.connect(this.playCtx.destination);
+      this.nextPlayTime = this.playCtx.currentTime;
+    }
+    if (this.playCtx.state === "suspended") this.playCtx.resume().catch(() => {});
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const view = new DataView(bytes.buffer);
+    const samples = Math.floor(bin.length / 2);
+    if (!samples) return;
+    const ab = this.playCtx.createBuffer(1, samples, 24000);
+    const ch = ab.getChannelData(0);
+    for (let i = 0; i < samples; i++) ch[i] = view.getInt16(i * 2, true) / 32768;
+    const src = this.playCtx.createBufferSource();
+    src.buffer = ab;
+    src.connect(this.gainNode);
+    const now = this.playCtx.currentTime;
+    if (this.nextPlayTime < now) this.nextPlayTime = now + 0.02;
+    src.start(this.nextPlayTime);
+    this.nextPlayTime += ab.duration;
+    this.activeSources.push(src);
+    this._setSpeaking(true);
+    src.onended = () => {
+      this.activeSources = this.activeSources.filter((x) => x !== src);
+      if (!this.activeSources.length) this._setSpeaking(false);
+    };
+  },
+
+  _setSpeaking(on) {
+    const halo = $("#call-halo");
+    const wave = $("#call-wave");
+    if (halo) halo.classList.toggle("is-speaking", on);
+    if (wave) wave.classList.toggle("active", on);
+    if (on) {
+      this._setState("Speaking…");
+      clearTimeout(this.speakTimer);
+      this.speakTimer = setTimeout(() => {
+        if (this.active && !this.activeSources.length) {
+          this._setState(this.muted ? "Muted" : "Connected · Listening");
+        }
+      }, 900);
+    }
+  },
+
+  _setState(txt) {
+    const el = $("#call-state");
+    if (el) el.textContent = txt;
+  },
+
+  _addCaption(role, text) {
+    if (!text || !text.trim()) return;
+    const preview = $("#call-caption-preview");
+    if (preview && role !== "system") preview.textContent = text.trim();
+    const feed = $("#call-drawer-feed");
+    if (!feed) return;
+    const empty = feed.querySelector(".call-drawer-empty");
+    if (empty) empty.remove();
+    const div = document.createElement("div");
+    div.className = `call-line ${role}`;
+    div.textContent = text.trim();
+    feed.appendChild(div);
+    feed.scrollTop = feed.scrollHeight;
+  },
+
+  _syncUI() {
+    $("#call-overlay").hidden = !this.active || this.minimized;
+    $("#call-pill").hidden = !this.active || !this.minimized;
+    const tabDot = $("#tab-call-dot");
+    if (tabDot) tabDot.hidden = !this.active;
+    const muteBtn = $("#call-btn-mute");
+    if (muteBtn) {
+      muteBtn.classList.toggle("is-muted", this.muted);
+      muteBtn.setAttribute("aria-pressed", String(this.muted));
+    }
+    const muteLbl = $("#call-mute-lbl");
+    if (muteLbl) muteLbl.textContent = this.muted ? "Unmute" : "Mute";
+    const pillMute = $("#call-pill-mute");
+    if (pillMute) pillMute.classList.toggle("is-muted", this.muted);
+    const spkBtn = $("#call-btn-speaker");
+    if (spkBtn) {
+      spkBtn.classList.toggle("is-on", this.speaker);
+      spkBtn.setAttribute("aria-pressed", String(this.speaker));
+    }
+    const spkLbl = $("#call-spk-lbl");
+    if (spkLbl) spkLbl.textContent = this.speaker ? "Speaker" : "Earpiece";
+    const capBtn = $("#call-btn-captions");
+    if (capBtn) {
+      capBtn.classList.toggle("is-on", this.drawerOpen);
+      capBtn.setAttribute("aria-pressed", String(this.drawerOpen));
+    }
+    $("#call-drawer").hidden = !this.drawerOpen;
+    $("#call-stage").hidden = this.drawerOpen;
+  },
+
+  async _startMic() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this._addCaption("system", "Microphone unavailable — use Captions to type messages.");
+      this.drawerOpen = true;
+      this._syncUI();
+      return;
+    }
+    try {
+      this.micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.recCtx = new AC();
+      this.sourceNode = this.recCtx.createMediaStreamSource(this.micStream);
+      this.processor = this.recCtx.createScriptProcessor(4096, 1, 1);
+      this.processor.onaudioprocess = (ev) => {
+        if (!this.active || this.muted || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        const b64 = this._pcmToB64(ev.inputBuffer.getChannelData(0), this.recCtx.sampleRate);
+        this.ws.send(JSON.stringify({ type: "audio", data: b64 }));
+      };
+      this.sourceNode.connect(this.processor);
+      this.processor.connect(this.recCtx.destination);
+    } catch (err) {
+      this._addCaption("system", "Mic blocked — tap Captions to chat during the call.");
+      this.drawerOpen = true;
+      this._syncUI();
+    }
+  },
+
+  _stopMic() {
+    if (this.processor) { try { this.processor.disconnect(); } catch (_) {} this.processor = null; }
+    if (this.sourceNode) { try { this.sourceNode.disconnect(); } catch (_) {} this.sourceNode = null; }
+    if (this.recCtx) { try { this.recCtx.close(); } catch (_) {} this.recCtx = null; }
+    if (this.micStream) { this.micStream.getTracks().forEach((t) => t.stop()); this.micStream = null; }
+    this._flushPlayback();
+  },
+
+  async start() {
+    if (this.active) { this.expand(); return; }
+    if (!state.token || !state.account) { toast("Sign in first to call support.", "error"); return; }
+
+    this.active = true;
+    this.minimized = false;
+    this.muted = false;
+    this.speaker = true;
+    this.drawerOpen = false;
+    this.inDraft = "";
+    this.outDraft = "";
+    this.startedAt = Date.now();
+
+    // Pre-warm playback AudioContext inside click gesture
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!this.playCtx) {
+        this.playCtx = new AC({ sampleRate: 24000 });
+        this.gainNode = this.playCtx.createGain();
+        this.gainNode.gain.value = 1.0;
+        this.gainNode.connect(this.playCtx.destination);
+      }
+      if (this.playCtx.state === "suspended") this.playCtx.resume().catch(() => {});
+      this.nextPlayTime = this.playCtx.currentTime;
+    } catch (_) {}
+
+    const feed = $("#call-drawer-feed");
+    if (feed) feed.innerHTML = `<div class="call-drawer-empty">Speak naturally — live captions and actions appear here.</div>`;
+    const preview = $("#call-caption-preview");
+    if (preview) preview.textContent = "";
+    $("#call-timer").textContent = "00:00";
+    $("#call-pill-timer").textContent = "00:00";
+    this._setState("Connecting…");
+    this._syncUI();
+
+    clearInterval(this.timerId);
+    this.timerId = setInterval(() => {
+      const sec = Math.floor((Date.now() - this.startedAt) / 1000);
+      const t = this._fmtTimer(sec);
+      const el1 = $("#call-timer"); if (el1) el1.textContent = t;
+      const el2 = $("#call-pill-timer"); if (el2) el2.textContent = t;
+    }, 1000);
+
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${proto}//${location.host}/api/app/v1/support/live?token=${encodeURIComponent(state.token)}&account_id=${encodeURIComponent(state.account.account_id)}`;
+    const ws = new WebSocket(wsUrl);
+    this.ws = ws;
+
+    ws.onopen = async () => {
+      this._setState("Connected · Listening");
+      clearInterval(this.pingId);
+      this.pingId = setInterval(() => {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          try { this.ws.send(JSON.stringify({ type: "ping" })); } catch (_) {}
+        }
+      }, 15000);
+      await this._startMic();
+    };
+
+    ws.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+      if (msg.type === "pong") return;
+      if (msg.type === "session") {
+        this.sessionId = msg.session_id;
+        this._setState(msg.engine === "gemini_live" ? "Connected · Listening" : "Connected · Text Mode");
+      } else if (msg.type === "reconnecting") {
+        this._setState(`Reconnecting (${msg.attempt || 1})…`);
+      } else if (msg.type === "reconnected") {
+        this._setState(this.muted ? "Muted" : "Connected · Listening");
+      } else if (msg.type === "audio" && msg.data) {
+        this._playPcm24k(msg.data);
+      } else if (msg.type === "interrupted") {
+        this._flushPlayback();
+        this._setState(this.muted ? "Muted" : "Connected · Listening");
+      } else if (msg.type === "input_transcript" && msg.text) {
+        this.inDraft += msg.text;
+        if (msg.finished) { this._addCaption("customer", this.inDraft); this.inDraft = ""; }
+      } else if (msg.type === "output_transcript") {
+        if (msg.text) this.outDraft += msg.text;
+        if (msg.finished && this.outDraft.trim()) { this._addCaption("agent", this.outDraft); this.outDraft = ""; }
+      } else if (msg.type === "text" && msg.text) {
+        this._addCaption("agent", msg.text);
+      } else if (msg.type === "tool") {
+        const sr = msg.sr_alias || msg.service_request_id;
+        this._addCaption("system", sr ? `Action completed · ${sr}` : `Checked ${human(msg.name)}`);
+        refreshAccounts().catch(() => {});
+      } else if (msg.type === "turn_complete") {
+        if (this.inDraft.trim()) { this._addCaption("customer", this.inDraft); this.inDraft = ""; }
+        if (this.outDraft.trim()) { this._addCaption("agent", this.outDraft); this.outDraft = ""; }
+      } else if (msg.type === "error") {
+        toast(msg.message || "Call could not connect.", "error");
+        this.end(true);
+      }
+    };
+
+    ws.onerror = () => {
+      if (this.active) toast("Connection interrupted. Please try again.", "error");
+    };
+
+    ws.onclose = () => {
+      if (this.active) this.end(true);
+    };
+  },
+
+  minimize() {
+    if (!this.active) return;
+    this.minimized = true;
+    this._syncUI();
+  },
+
+  expand() {
+    if (!this.active) return;
+    this.minimized = false;
+    this._syncUI();
+  },
+
+  toggleMute() {
+    if (!this.active) return;
+    this.muted = !this.muted;
+    this._setState(this.muted ? "Muted" : "Connected · Listening");
+    this._syncUI();
+  },
+
+  toggleSpeaker() {
+    if (!this.active) return;
+    this.speaker = !this.speaker;
+    if (this.gainNode) this.gainNode.gain.value = this.speaker ? 1.0 : 0.35;
+    this._syncUI();
+  },
+
+  toggleDrawer() {
+    this.drawerOpen = !this.drawerOpen;
+    this._syncUI();
+  },
+
+  sendText() {
+    const inp = $("#call-text-input");
+    if (!inp || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = "";
+    this._addCaption("customer", text);
+    this.ws.send(JSON.stringify({ type: "text", text }));
+  },
+
+  end(silent = false) {
+    const wasActive = this.active;
+    this.active = false;
+    this.minimized = false;
+    clearInterval(this.timerId); this.timerId = null;
+    clearInterval(this.pingId); this.pingId = null;
+    clearTimeout(this.speakTimer);
+    if (this.ws) {
+      const ws = this.ws; this.ws = null;
+      if (ws.readyState === WebSocket.OPEN) {
+        try { ws.send(JSON.stringify({ type: "close" })); } catch (_) {}
+      }
+      try { ws.close(); } catch (_) {}
+    }
+    this._stopMic();
+    this._syncUI();
+    if (wasActive && !silent) toast("Call ended.");
+    if (state.route === "support") renderSupport();
+  },
+};
+
+// Wire persistent WhatsApp-style call controls once
+$("#call-minimize")?.addEventListener("click", () => liveCall.minimize());
+$("#call-pill-expand")?.addEventListener("click", () => liveCall.expand());
+$("#call-btn-mute")?.addEventListener("click", () => liveCall.toggleMute());
+$("#call-pill-mute")?.addEventListener("click", () => liveCall.toggleMute());
+$("#call-btn-speaker")?.addEventListener("click", () => liveCall.toggleSpeaker());
+$("#call-btn-captions")?.addEventListener("click", () => liveCall.toggleDrawer());
+$("#call-toggle-drawer")?.addEventListener("click", () => liveCall.toggleDrawer());
+$("#call-drawer-close")?.addEventListener("click", () => liveCall.toggleDrawer());
+$("#call-btn-end")?.addEventListener("click", () => liveCall.end(false));
+$("#call-pill-end")?.addEventListener("click", () => liveCall.end(false));
+$("#call-text-send")?.addEventListener("click", () => liveCall.sendText());
+$("#call-text-input")?.addEventListener("keydown", (e) => { if (e.key === "Enter") liveCall.sendText(); });
 
 async function startCall() {
   try {
@@ -1169,8 +1815,7 @@ async function route() {
 }
 
 document.addEventListener("click", (e) => {
-  const demo = e.target.closest("[data-demo]");
-  if (demo) { $("#mobile").value = demo.dataset.demo; $("#login-form").requestSubmit(); return; }
+  if (e.target.closest("[data-launch-voice]")) { liveCall.start(); return; }
   const txn = e.target.closest("[data-txn]");
   if (txn) { location.hash = `#/activity/${txn.dataset.txn}`; return; }
   const bill = e.target.closest("[data-bill]");
@@ -1201,6 +1846,7 @@ document.addEventListener("change", (e) => {
 });
 
 function signOut(message) {
+  if (liveCall.active) liveCall.end(true);
   sessionStorage.removeItem("unhold.consumer.token");
   sessionStorage.removeItem("unhold.consumer.call");
   state.token = null; state.call = null;

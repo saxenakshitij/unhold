@@ -7,33 +7,142 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/app/styles.css?v=4" />
+<link rel="stylesheet" href="/app/styles.css?v=6" />
 </head>
 <body>
   <div class="phone" id="phone">
+    <!-- Minimized WhatsApp-style floating call banner (persists across all tabs) -->
+    <div class="call-pill" id="call-pill" hidden role="region" aria-label="Active voice call">
+      <button type="button" class="call-pill-main" id="call-pill-expand">
+        <span class="call-live-dot" aria-hidden="true"></span>
+        <span class="call-pill-info">
+          <strong id="call-pill-title">Unhold Support</strong>
+          <span class="mono" id="call-pill-timer">00:00</span>
+        </span>
+        <span class="call-pill-tap">Tap to return</span>
+      </button>
+      <button type="button" class="call-pill-ico" id="call-pill-mute" aria-label="Toggle mute" title="Mute">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+      </button>
+      <button type="button" class="call-pill-ico end" id="call-pill-end" aria-label="End call" title="End call">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" y1="2" x2="2" y2="22"/></svg>
+      </button>
+    </div>
+
     <header class="appbar" id="appbar" hidden>
       <div class="appbar-id">
-        <div class="avatar" id="avatar">A</div>
-        <div style="min-width:0">
+        <div class="avatar" id="avatar">U</div>
+        <div class="appbar-meta">
           <div class="appbar-name" id="who">—</div>
           <div class="appbar-sub" id="sub">—</div>
           <label class="sr-only" for="account-pick">Account</label>
           <select id="account-pick" class="account-pick" hidden></select>
         </div>
       </div>
-      <a class="icon-btn" id="profile-link" href="#/profile">Profile</a>
+      <a class="profile-btn" id="profile-link" href="#/profile" aria-label="Profile & Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
+      </a>
     </header>
 
     <main id="screen" class="screen"></main>
 
+    <!-- Benchmarked 4-tab bottom docking bar: Home, Transactions, Bills, Support -->
     <nav class="tabbar" id="tabbar" aria-label="Main" hidden>
-      <a href="#/home" data-tab="home"><span>Home</span></a>
-      <a href="#/activity" data-tab="activity"><span>Activity</span></a>
-      <a href="#/bills" data-tab="bills"><span>Bills</span></a>
-      <a href="#/loans" data-tab="loans"><span>Loans</span></a>
-      <a href="#/support" data-tab="support"><span>Support</span></a>
+      <a href="#/home" data-tab="home">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>Home</span>
+      </a>
+      <a href="#/activity" data-tab="activity">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10h14l-4-4"/><path d="M17 14H3l4 4"/></svg>
+        <span>Transactions</span>
+      </a>
+      <a href="#/bills" data-tab="bills">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
+        <span>Bills</span>
+      </a>
+      <a href="#/support" data-tab="support">
+        <span class="tab-ico-wrap">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+          <i class="tab-live-dot" id="tab-call-dot" hidden></i>
+        </span>
+        <span>Support</span>
+      </a>
     </nav>
+
+    <!-- Full-screen WhatsApp-style Live Voice Call overlay (minimizable) -->
+    <div class="call-overlay" id="call-overlay" hidden role="dialog" aria-modal="true" aria-label="Live Voice Call">
+      <div class="call-top">
+        <button type="button" class="call-min-btn" id="call-minimize" aria-label="Minimize call">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="call-enc">
+          <span class="call-live-dot" aria-hidden="true"></span>
+          <span>Unhold Live Voice</span>
+        </div>
+        <button type="button" class="call-min-btn" id="call-toggle-drawer" aria-label="Toggle live transcript" title="Live captions">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </button>
+      </div>
+
+      <div class="call-stage" id="call-stage">
+        <div class="call-halo" id="call-halo">
+          <div class="call-ring r1"></div>
+          <div class="call-ring r2"></div>
+          <div class="call-avatar" id="call-avatar">U</div>
+        </div>
+        <h2 class="call-peer" id="call-peer">Unhold Support</h2>
+        <div class="call-state" id="call-state">Connecting…</div>
+        <div class="call-timer mono" id="call-timer">00:00</div>
+        <div class="call-wave" id="call-wave" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <div class="call-caption-preview" id="call-caption-preview"></div>
+      </div>
+
+      <!-- Expandable Live Transcript & Quick Message Drawer -->
+      <div class="call-drawer" id="call-drawer" hidden>
+        <div class="call-drawer-head">
+          <span>Live Transcript</span>
+          <button type="button" class="call-drawer-close" id="call-drawer-close">Hide</button>
+        </div>
+        <div class="call-drawer-feed" id="call-drawer-feed">
+          <div class="call-drawer-empty">Speak naturally — live captions and actions appear here.</div>
+        </div>
+        <div class="call-drawer-input">
+          <input id="call-text-input" type="text" placeholder="Or type a quick message…" autocomplete="off" />
+          <button type="button" id="call-text-send">Send</button>
+        </div>
+      </div>
+
+      <!-- WhatsApp-style circular bottom call controls -->
+      <div class="call-controls">
+        <button type="button" class="call-ctrl" id="call-btn-mute" aria-pressed="false">
+          <span class="call-ctrl-circle">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          </span>
+          <span id="call-mute-lbl">Mute</span>
+        </button>
+        <button type="button" class="call-ctrl is-on" id="call-btn-speaker" aria-pressed="true">
+          <span class="call-ctrl-circle">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </span>
+          <span id="call-spk-lbl">Speaker</span>
+        </button>
+        <button type="button" class="call-ctrl" id="call-btn-captions" aria-pressed="false">
+          <span class="call-ctrl-circle">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 10h4"/><path d="M7 14h10"/></svg>
+          </span>
+          <span>Captions</span>
+        </button>
+        <button type="button" class="call-ctrl end" id="call-btn-end">
+          <span class="call-ctrl-circle">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" y1="2" x2="2" y2="22"/></svg>
+          </span>
+          <span>End</span>
+        </button>
+      </div>
+    </div>
   </div>
-  <script src="/app/app.js?v=5"></script>
+  <script src="/app/app.js?v=6"></script>
 </body>
 </html>

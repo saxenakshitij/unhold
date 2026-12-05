@@ -22,7 +22,7 @@ import logging
 import time
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, WebSocket
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
@@ -147,6 +147,8 @@ def _account_brief(session: Session, account: Account) -> dict:
     except Exception:
         logger.exception("rewards summary failed for %s", account.account_id)
         points = None
+    loan_svc = LoanService(session)
+    active_loans = [l for l in loan_svc.list_loans(account.account_id) if l.loan_status == "ACTIVE"]
     return {
         "account_id": account.account_id, "number": account.account_number,
         "program_id": account.program_id,
@@ -157,7 +159,10 @@ def _account_brief(session: Session, account: Account) -> dict:
         # Whether the program lends against purchases, so the app only offers
         # "Convert to EMI" where it can work.
         "emi_offered": bool(product and product.product_type != "PERSONAL_LOAN"
-                            and LoanService(session).policies.loan_policy(account.program_id)),
+                            and loan_svc.policies.loan_policy(account.program_id)),
+        "active_loans_count": len(active_loans),
+        "monthly_emi_paise": sum(int(l.emi_amount_paise or 0) for l in active_loans),
+        "loans_outstanding_paise": sum(int(l.outstanding_principal_paise or 0) for l in active_loans),
         "status": account.account_status, "lifecycle": account.account_lifecycle,
         "currency": account.currency,
         "total_paise": limits["total_paise"], "used_paise": limits["used_paise"],
@@ -539,6 +544,57 @@ def get_call(call_id: str, customer: Customer = Depends(consumer_customer),
     if not call or call.customer_id != customer.customer_id:
         raise NotFound("Call not found")
     return _call_state(session, call)
+
+
+@router.websocket("/support/live")
+async def consumer_live_voice(
+    websocket: WebSocket,
+    token: str,
+    account_id: str,
+    language: str | None = None,
+):
+    """Real-time bidirectional Gemini Live voice call for an authenticated consumer."""
+    from agents.runtime import run_live_voice_session
+    from cms.core.db import SessionLocal
+    from cms.domain import languages as _languages
+
+    try:
+        customer_id = read_token(token)
+    except ApiError:
+        await websocket.close(code=4401)
+        return
+
+    session = SessionLocal()
+    try:
+        customer = session.get(Customer, customer_id)
+        if not customer or customer.customer_status != "ACTIVE":
+            await websocket.close(code=4401)
+            return
+        account = session.get(Account, account_id)
+        if not account:
+            await websocket.close(code=4404)
+            return
+        # Allow any account belonging to the signed-in customer or their relationship
+        if account.customer_id != customer.customer_id:
+            acct_cust = session.get(Customer, account.customer_id)
+            if not acct_cust or acct_cust.relationship_id != customer.relationship_id:
+                await websocket.close(code=4404)
+                return
+        caller_phone = customer.customer_mobile_number
+        caller_name = customer.customer_full_name
+        pref_lang = _languages.normalise(language) or customer.customer_preferred_language
+    finally:
+        session.close()
+
+    await run_live_voice_session(
+        websocket,
+        account_id,
+        mode="INBOUND",
+        caller_verified=True,
+        caller_phone=caller_phone,
+        caller_name=caller_name,
+        language=pref_lang,
+    )
 
 
 @router.get("/demo-customers", summary="Seeded mobile numbers for the simulation")

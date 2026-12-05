@@ -205,14 +205,20 @@ class ServiceRequestPolicyService:
                 if any(not bool(v) for v in matrix.values()):
                     restrictive_aliases.append(alias)
 
-        from cms.models import AccountLimits, Bill
+        from cms.models import AccountLimits, Bill, Product
+
+        prod = self.session.get(Product, prog.product_id) if prog else None
+        product_type = prod.product_type if prod else None
 
         all_bills = list(self.session.scalars(
             select(Bill).where(Bill.account_id == account.account_id)
         ))
+        # Only count previous (past-due) bills; a newly generated current bill whose
+        # payment_due_date has not passed yet is not an unpaid previous bill.
         unpaid_bills = [
             b for b in all_bills
-            if b.bill_status not in ("TOTAL_PAID",)
+            if b.payment_due_date < today
+            and b.bill_status not in ("TOTAL_PAID", "OVERDUE_TOTAL_PAID")
             and int(b.amount_paid_paise or 0) < int(b.total_amount_due_paise or 0)
         ]
 
@@ -228,6 +234,7 @@ class ServiceRequestPolicyService:
             "utilisation_pct": utilisation_pct,
             "account_id": account.account_id,
             "program_id": account.program_id,
+            "product_type": product_type,
             "account_status": account.account_status,
             "account_lifecycle": account.account_lifecycle,
             "current_dpd": current_dpd,
@@ -378,9 +385,11 @@ class ServiceRequestPolicyService:
             if not passed:
                 failures.append(reason)
 
-        # 2. Minimum transactions per billing cycle
+        is_term_loan = facts.get("product_type") == "PERSONAL_LOAN"
+
+        # 2. Minimum transactions per billing cycle (card/line products only)
         min_cnt = gating.get("min_cycle_txn_count")
-        if min_cnt is not None and int(min_cnt) > 0:
+        if not is_term_loan and min_cnt is not None and int(min_cnt) > 0:
             req_cnt = int(min_cnt)
             act_cnt = int(facts["cycle_txn_count"])
             passed = act_cnt >= req_cnt
@@ -400,9 +409,9 @@ class ServiceRequestPolicyService:
             if not passed:
                 failures.append(reason)
 
-        # 3. Minimum spend value per billing cycle
+        # 3. Minimum spend value per billing cycle (card/line products only)
         min_val = gating.get("min_cycle_txn_value_paise")
-        if min_val is not None and int(min_val) > 0:
+        if not is_term_loan and min_val is not None and int(min_val) > 0:
             req_val = int(min_val)
             act_val = int(facts["cycle_txn_value_paise"])
             passed = act_val >= req_val

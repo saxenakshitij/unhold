@@ -7,3 +7,5 @@ pytest
 google-adk>=2.0.0
 python-dotenv
 reportlab
+pyyaml
+jsonschema

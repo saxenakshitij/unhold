@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from agents.inbound import build_inbound_root_agent
 from agents.instructions import build_program_policy_brief
 from agents.outbound import build_collections_ots_agent, build_pre_due_reminder_agent
 from cms.core.ids import new
@@ -13,15 +12,6 @@ from cms.models import Bill, Delinquency
 
 
 def test_adk_agent_hierarchy_and_dynamic_program_policy_brief(session, account):
-    root = build_inbound_root_agent()
-    assert root.name == "inbound_coordinator"
-    sub_names = {a.name for a in root.sub_agents}
-    assert sub_names == {
-        "query_specialist",
-        "request_specialist",
-        "dispute_complaint_specialist",
-    }
-
     pre_due = build_pre_due_reminder_agent()
     assert pre_due.name == "pre_due_reminder_agent"
     col_ots = build_collections_ots_agent()
@@ -35,46 +25,64 @@ def test_adk_agent_hierarchy_and_dynamic_program_policy_brief(session, account):
     assert "CAMPAIGN_COLLECTIONS_OTS" in brief
 
 
-def test_inbound_adk_chat_logs_queries_requests_and_escalation(client, session, account):
+def test_inbound_chat_runs_on_the_voice_harness_and_the_legacy_tree_is_gone(
+        client, session, account):
+    """INBOUND is an alias for the harness; there is no keyword fallback behind it."""
+    import importlib
+
+    import pytest
+
+    from agents.harness.llm import ScriptedEngine, set_engine
+    from cms.seed import seed_voice_platform
+    from cms.tests.harness_support import coord
+
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("agents.inbound")
     acc_id = account["account"].account_id
+    seed_voice_platform(session)
     session.commit()
 
-    # 1. Customer asks a query
-    r1 = client.post("/api/cms/v1/unhold/chat", json={
-        "account_id": acc_id,
-        "mode": "INBOUND",
-        "message": "What is my current available limit?",
-    })
-    assert r1.status_code == 200
-    body1 = r1.json()
-    sid = body1["session_id"]
-    assert any(a["action_type"] == "QUERY" for a in body1["logged_actions"])
+    engine = ScriptedEngine()
+    set_engine(engine)
+    try:
+        engine.add(coord(intents=["GREETING"], reply="Hello!"))
+        r = client.post("/api/cms/v1/unhold/chat", json={
+            "account_id": acc_id, "mode": "INBOUND", "message": "hello"})
+    finally:
+        set_engine(None)
+    assert r.status_code == 200
+    assert r.json()["mode"] == "HARNESS" and r.json()["reply"] == "Hello!"
 
-    # 2. Same session: customer asks for Late Payment Charge waiver (no spend yet -> policy denies!)
-    r2 = client.post("/api/cms/v1/unhold/chat", json={
-        "account_id": acc_id,
-        "session_id": sid,
-        "mode": "INBOUND",
-        "message": "Please waive my late payment charge of INR 400",
-    })
-    assert r2.status_code == 200
-    assert "not permissible" in r2.json()["reply"].lower()
 
-    # 3. Same session: customer requests escalation
-    r3 = client.post("/api/cms/v1/unhold/chat", json={
-        "account_id": acc_id,
-        "session_id": sid,
-        "mode": "INBOUND",
-        "message": "Please escalate me to a human supervisor",
-    })
-    assert r3.status_code == 200
-    assert any(a["action_type"] == "ESCALATION" for a in r3.json()["logged_actions"])
+def test_inbound_without_a_model_key_is_refused_not_answered_by_keywords(
+        client, session, account, monkeypatch):
+    from agents.harness.llm import set_engine
+    from cms.seed import seed_voice_platform
 
-    # Verify VoiceSession footprint endpoint reflects our session & actions
-    r_det = client.get(f"/api/cms/v1/unhold/sessions/{sid}")
-    assert r_det.status_code == 200
-    assert r_det.json()["session"]["escalated"] is True
-    assert len(r_det.json()["actions"]) >= 2
+    seed_voice_platform(session)
+    session.commit()
+    set_engine(None)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.setattr("agents.harness.llm.has_gemini_api_key", lambda: False, raising=False)
+    r = client.post("/api/cms/v1/unhold/chat", json={
+        "account_id": account["account"].account_id, "mode": "INBOUND",
+        "message": "What is my available limit?"})
+    assert r.status_code == 503 and r.json()["error"]["code"] == "NO_MODEL_CONFIGURED"
+
+
+def test_the_outbound_runtime_refuses_inbound_modes(account):
+    import asyncio
+
+    import pytest
+
+    from agents.runtime import run_agent_turn
+    from cms.core.errors import IllegalState
+
+    for mode in ("INBOUND", "HARNESS"):
+        with pytest.raises(IllegalState) as exc:
+            asyncio.run(run_agent_turn(account["account"].account_id, "hi", mode=mode))
+        assert exc.value.code == "USE_VOICE_HARNESS"
 
 
 def test_outbound_pre_due_and_collections_ots_campaigns(client, session, account):
@@ -142,7 +150,8 @@ def test_live_voice_websocket_bridge(client, session, account):
     acc_id = account["account"].account_id
     session.commit()
 
-    with client.websocket_connect(f"/api/cms/v1/unhold/live/{acc_id}?mode=INBOUND") as ws:
+    with client.websocket_connect(
+            f"/api/cms/v1/unhold/live/{acc_id}?mode=PRE_DUE_REMINDER") as ws:
         hello = ws.receive_json()
         assert hello["type"] == "session"
         assert hello["session_id"]
@@ -158,58 +167,44 @@ def test_live_voice_websocket_bridge(client, session, account):
         ws.send_json({"type": "close"})
 
 
+def test_inbound_live_voice_is_refused_until_the_voice_layer_exists(client, session, account):
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
+
+    acc_id = account["account"].account_id
+    session.commit()
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect(f"/api/cms/v1/unhold/live/{acc_id}?mode=INBOUND"):
+            pass
+    assert exc.value.code == 4409
+
+
 def test_security_and_reliability_hardening(client, session, account):
-    from agents.tools import (
-        CURRENT_CALLER_VERIFIED,
-        answer_customer_query,
-        log_service_request,
-    )
+    from agents.tools import CURRENT_AGENT_CODE, answer_customer_query
 
     acc_id = account["account"].account_id
     session.commit()
 
     # 1. Malformed JSON in ADK tool returns structured INVALID_JSON instead of crashing
-    bad = answer_customer_query(acc_id, "OUTSTANDING_BALANCE", parameters_json="{not-json")
+    outbound = CURRENT_AGENT_CODE.set("outbound.predue")
+    try:
+        bad = answer_customer_query(acc_id, "OUTSTANDING_BALANCE", parameters_json="{not-json")
+    finally:
+        CURRENT_AGENT_CODE.reset(outbound)
     assert bad["ok"] is False
     assert bad["error"] == "INVALID_JSON"
 
-    # 2. Caller verification (OTP) is off by default; switched on, an unverified
-    #    caller cannot change sensitive details.
-    import os
-    tok0 = CURRENT_CALLER_VERIFIED.set(False)
-    try:
-        allowed = log_service_request(
-            acc_id, "CONTACT_UPDATE", "Update mobile, no OTP configured",
-            parameters_json='{"mobile": "9998887775"}',
-        )
-        assert allowed["ok"] is True
-    finally:
-        CURRENT_CALLER_VERIFIED.reset(tok0)
+    # 2. A tool called with no agent context (or the retired inbound agent) is refused:
+    #    legacy mode exists only for the four outbound campaign agents.
+    for code in ("", "adk.inbound"):
+        token = CURRENT_AGENT_CODE.set(code)
+        try:
+            refused = answer_customer_query(acc_id, "OUTSTANDING_BALANCE")
+        finally:
+            CURRENT_AGENT_CODE.reset(token)
+        assert refused["ok"] is False and refused["error"] == "HARNESS_REQUIRED"
 
-    os.environ["CMS_REQUIRE_CALLER_VERIFICATION"] = "1"
-    tok = CURRENT_CALLER_VERIFIED.set(False)
-    try:
-        denied = log_service_request(
-            acc_id, "CONTACT_UPDATE", "Update mobile",
-            parameters_json='{"mobile": "9998887776"}',
-        )
-        assert denied["ok"] is False
-        assert denied["error"] == "CALLER_VERIFICATION_REQUIRED"
-    finally:
-        CURRENT_CALLER_VERIFIED.reset(tok)
-
-    # 3. Sensitive SR allowed once caller is verified (OTP/KBA)
-    tok2 = CURRENT_CALLER_VERIFIED.set(True)
-    try:
-        ok = log_service_request(
-            acc_id, "CONTACT_UPDATE", "Update mobile after OTP",
-            parameters_json='{"mobile": "9998887776"}',
-        )
-        assert ok["ok"] is True
-        assert ok["status"] == "RESOLVED"
-    finally:
-        CURRENT_CALLER_VERIFIED.reset(tok2)
-        os.environ.pop("CMS_REQUIRE_CALLER_VERIFICATION", None)
+    # 3. (the old optional OTP flag is gone: the harness verifies every inbound caller)
 
     # 4. Idempotency-Key replay on POST /unhold/campaigns/run
     r1 = client.post(
@@ -396,3 +391,18 @@ def test_program_and_policy_maker_checker_team_permissions(client, session, monk
     assert r_c_act.status_code == 200
     assert r_c_act.json()["status"] == "ACTIVE"
     assert r_c_act.json()["approved_by"] == "product.checker"
+
+
+def test_seeding_retires_the_single_tree_inbound_agent_but_keeps_its_history(session):
+    from sqlalchemy import select
+
+    from cms.models import VoiceAgent
+    from cms.seed import seed_voice_platform
+
+    session.add(VoiceAgent(voice_agent_id=new("voice_agent"), agent_code="adk.inbound",
+                           agent_name="Old inbound", persona="old", model="m",
+                           languages=["en-IN"], handled_intents=[], agent_status="ACTIVE"))
+    session.flush()
+    seed_voice_platform(session)
+    row = session.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == "adk.inbound"))
+    assert row is not None and row.agent_status == "RETIRED"

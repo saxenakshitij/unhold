@@ -1,0 +1,38 @@
+id: hi-IN
+name: Hindi
+script: Deva
+fallback: en-IN
+speech:
+  stt: hi-IN
+  tts: hi-IN
+numbers:
+  grouping: indian
+  rupee:
+  - रुपया
+  - रुपये
+  paise:
+  - पैसा
+  - पैसे
+  and: और
+  percent: प्रतिशत
+  digit_separator: ' '
+calendar:
+  date: '{day} {month}'
+  date_with_year: '{day} {month} {year}'
+  months:
+  - जनवरी
+  - फ़रवरी
+  - मार्च
+  - अप्रैल
+  - मई
+  - जून
+  - जुलाई
+  - अगस्त
+  - सितंबर
+  - अक्टूबर
+  - नवंबर
+  - दिसंबर
+aliases:
+- hi
+- hi-in
+- hindi

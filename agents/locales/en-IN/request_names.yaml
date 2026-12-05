@@ -1,0 +1,50 @@
+ACCOUNT_BLOCK_UNBLOCK: Account block or unblock
+ACCOUNT_CLOSURE: Account closure
+ACCOUNT_TEMP_BLOCK: Temporary account block
+ACCOUNT_UNBLOCK: Account unblock
+ADDON_CARD: Add-on card
+ADDRESS_CHANGE: Address change
+BILLING_CYCLE_CHANGE: Billing cycle change
+CARD_ACTIVATION: Card activation
+CARD_BLOCK: Card block
+CARD_PIN_RESET: Card PIN reset
+CARD_REPLACEMENT: Card replacement
+CARD_UNBLOCK: Card unblock
+CARD_UPGRADE: Card upgrade
+CASH_LIMIT_ADJUSTMENT: Cash limit change
+CHANNEL_LIMIT_SET: Channel limit setting
+CHANNEL_LIMIT_TOGGLE: Channel on or off
+CHANNEL_LIMIT_UPDATE: Channel limit change
+CONTACT_UPDATE: Contact details update
+DISPUTE_LOGGING: Dispute
+DOMESTIC_INTL_USAGE: Domestic or international usage setting
+DUPLICATE_STATEMENT: Duplicate statement
+EMAIL_ADDRESS_CHANGE: Email address change
+FEE_WAIVER: Fee waiver
+INTEREST_WAIVER: Interest waiver
+LIMIT_DECREASE: Credit limit decrease
+LIMIT_INCREASE: Credit limit increase
+LOAN_CANCELLATION: Loan cancellation
+LOAN_CONVERSION: EMI conversion
+LOAN_FORECLOSURE: Loan foreclosure
+NOC_CLOSURE_CERTIFICATE: No-objection certificate
+ONE_TIME_SETTLEMENT: One-time settlement
+PAYMENT_LINK: Payment link
+PERMANENT_ADDRESS_CHANGE: Permanent address change
+PERM_CARD_BLOCK_UNBLOCK: Permanent card block
+REWARDS_REDEMPTION: Rewards redemption
+STATEMENT_RETRIGGER: Statement re-send
+SUPPLEMENTARY_CARD: Supplementary card
+SURPLUS_WITHDRAWAL: Surplus withdrawal
+TEMPORARY_ADDRESS_CHANGE: Temporary address change
+TEMP_CARD_BLOCK_UNBLOCK: Temporary card block
+UPI_HANDLE_TOGGLE: UPI handle on or off
+BLOCK_CODE_DISPUTE: Block code dispute
+BUREAU_DISPUTE: Credit report dispute
+CHARGEBACK: Chargeback
+EXCESS_INTEREST_CHARGED: Excess interest complaint
+FRAUD: Fraud report
+INCORRECT_CHARGE: Incorrect charge complaint
+PAYMENT_NOT_REFLECTED: Payment not reflected complaint
+SERVICE_QUALITY: Service complaint
+UNRECOGNISED_AUTHORISATION: Unrecognised transaction report

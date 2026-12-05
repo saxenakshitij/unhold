@@ -6,24 +6,13 @@ call exactly once in one transaction.
 """
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from agents.gateway import DEFAULT_GATEWAY
-from agents.tools.context import LEGACY, current_context
+from agents.tools.context import current_context
 from agents.tools.reads import parse_json_params
 from agents.tools.registry import tool
 from cms.core.errors import ApiError, PolicyDenied
-
-#: Legacy mode only (removed in W6): the codes the old optional OTP flag protected.
-#: Harness mode verifies the caller before *every* CMS tool instead.
-SENSITIVE_SR_CODES = frozenset({"ADDRESS_CHANGE", "CONTACT_UPDATE", "SURPLUS_WITHDRAWAL",
-                                "ACCOUNT_CLOSURE"})
-
-
-def _legacy_verification_required() -> bool:
-    return os.getenv("CMS_REQUIRE_CALLER_VERIFICATION", "0").lower() in ("1", "true", "yes")
-
 
 def _create(account_id: str, code: str, *, reason: str, parameters: dict[str, Any],
             requested_amount_paise: int = 0, fee_policy_code: str = "",
@@ -107,11 +96,6 @@ def log_service_request(account_id: str, service_request_code: str, reason: str,
     params, err = parse_json_params(parameters_json)
     if err:
         return err
-    ctx = current_context()
-    if (ctx.mode == LEGACY and _legacy_verification_required()
-            and code in SENSITIVE_SR_CODES and not ctx.caller_verified):
-        return {"ok": False, "logged": False, "error": "CALLER_VERIFICATION_REQUIRED",
-                "message": f"{code} requires caller verification before execution."}
     return _create(account_id, code, reason=reason, parameters=params or {},
                    requested_amount_paise=requested_amount_paise,
                    fee_policy_code=fee_policy_code, action_label=code)

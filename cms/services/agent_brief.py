@@ -20,12 +20,7 @@ EXTRA_AGENTS = {
     "UNRECOGNISED_AUTHORISATION": [("outbound.dispute", "Outbound dispute form agent")],
     "FRAUD": [("outbound.dispute", "Outbound dispute form agent")],
 }
-INBOUND_BY_CATEGORY = {
-    "QUERY": ("adk.inbound/query_specialist", "Inbound query specialist"),
-    "REQUEST": ("adk.inbound/request_specialist", "Inbound request specialist"),
-    "COMPLAINT": ("adk.inbound/dispute_complaint_specialist",
-                  "Inbound complaint & dispute specialist"),
-}
+_NO_OWNERS: dict[str, Any] = {"names": {}, "by_code": {}}
 CAMPAIGN_AGENTS = {
     "PRE_DUE_REMINDER": "Outbound pre-due reminder agent",
     "COLLECTIONS_OTS": "Outbound collections & OTS agent",
@@ -54,14 +49,7 @@ def agents_for(category: str, rules: dict[str, Any],
     category = (category or "").upper()
     if category == "SERVICE_REQUEST":
         code = str(rules.get("service_request_code") or "").upper()
-        entry = catalogue.BY_CODE.get(code)
-        out = []
-        if owners is not None:
-            out += _owned(owners, code)
-        else:
-            inbound = INBOUND_BY_CATEGORY.get(entry.category if entry else "REQUEST")
-            if inbound:
-                out.append({"code": inbound[0], "name": inbound[1]})
+        out = _owned(owners or _NO_OWNERS, code)
         out += [{"code": c, "name": n} for c, n in EXTRA_AGENTS.get(code, [])]
         return out
     if category == "CAMPAIGN":
@@ -70,18 +58,16 @@ def agents_for(category: str, rules: dict[str, Any],
                  "name": CAMPAIGN_AGENTS.get(ctype, "Outbound agent")}]
     if category == "SUPPORT":
         scope = str(rules.get("applies_to_category") or "").upper()
-        if owners is not None:
-            code = str(rules.get("catalogue_code") or "*").upper()
-            if code != "*":
-                return _owned(owners, code)
-            codes = [c for c, e in catalogue.BY_CODE.items() if e.category == scope]
-            seen: dict[str, dict[str, str]] = {}
-            for c in codes:
-                for a in _owned(owners, c):
-                    seen.setdefault(a["code"], a)
-            return list(seen.values())
-        inbound = INBOUND_BY_CATEGORY.get(scope)
-        return [{"code": inbound[0], "name": inbound[1]}] if inbound else []
+        owners = owners or _NO_OWNERS
+        code = str(rules.get("catalogue_code") or "*").upper()
+        if code != "*":
+            return _owned(owners, code)
+        codes = [c for c, e in catalogue.BY_CODE.items() if e.category == scope]
+        seen: dict[str, dict[str, str]] = {}
+        for c in codes:
+            for a in _owned(owners, c):
+                seen.setdefault(a["code"], a)
+        return list(seen.values())
     return []
 
 

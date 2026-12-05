@@ -38,7 +38,8 @@ from sqlalchemy.exc import OperationalError
 
 from agents.gateway import ACTIONS_WRITTEN, DEFAULT_GATEWAY
 from agents.tool_contracts import BY_NAME, ToolContractDef
-from agents.tools.context import HARNESS, LEGACY, ToolContext, current_context, harness_agent_codes
+from agents.tools.context import (HARNESS, LEGACY, LEGACY_AGENT_CODES, ToolContext,
+                                  current_context)
 from cms.core.errors import ApiError
 from cms.core.pii import mask_json, mask_text
 from cms.services.agent_idempotency import FREE_TEXT_KEYS, build_key, params_hash
@@ -169,11 +170,11 @@ def _invoke(name: str, impl: Callable[..., dict[str, Any]], args: tuple,
 
 def _run(name: str, impl: Callable[..., dict[str, Any]], contract: ToolContractDef,
          ctx: ToolContext, call_args: dict[str, Any], trace: _Trace) -> dict[str, Any]:
-    # 0. a sheet agent never runs without the harness gates
-    if ctx.mode == LEGACY and ctx.agent_code in harness_agent_codes():
+    # 0. only the outbound campaign agents may still run without the harness gates
+    if ctx.mode == LEGACY and ctx.agent_code not in LEGACY_AGENT_CODES:
         trace.status = "NOT_ALLOWED"
-        return _fail("HARNESS_AGENT_IN_LEGACY_MODE",
-                     f"{ctx.agent_code} must run under the voice harness.")
+        return _fail("HARNESS_REQUIRED",
+                     f"{ctx.agent_code or 'this agent'} must run under the voice harness.")
 
     # 1. allow-list
     if ctx.mode == HARNESS and ctx.allowed_tools is not None and name not in ctx.allowed_tools:

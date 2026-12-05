@@ -40,11 +40,13 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from agents.harness import locale
 from cms.core.config import BASE_DIR
 from cms.core.errors import Conflict, IllegalState, NotFound, ValidationFailed
 from cms.core.ids import new
+from cms.domain import request_specs
 from cms.models import VoiceAgent
-from cms.models_agent import (COMPONENT_LANGUAGES, COMPONENT_TYPES, AgentVersion,
+from cms.models_agent import (COMPONENT_TYPES, AgentVersion,
                               PromptComponent)
 
 SHARED_AGENT_CODE = "_shared"
@@ -56,6 +58,12 @@ PROMPTS_DIR = BASE_DIR / "agents" / "prompts"
 PROMPT_BUDGET_TOKENS = {"coordinator": 2500, "specialist": 6000}
 FIXED_PROMPT_MARGIN = 0.70
 SECTION_OVERHEAD_CHARS = 24
+
+
+
+def component_languages() -> tuple[str, ...]:
+    """Every language a component can be written for: the locale registry plus ``*``."""
+    return tuple(locale.ids()) + ("*",)
 
 
 def estimate_tokens(text: str) -> int:
@@ -110,9 +118,9 @@ def _check_key(component_type: str, language: str) -> None:
     if component_type not in COMPONENT_TYPES:
         raise ValidationFailed("unknown component type", code="UNKNOWN_COMPONENT_TYPE",
                                details={"type": component_type, "allowed": list(COMPONENT_TYPES)})
-    if language not in COMPONENT_LANGUAGES:
+    if language not in component_languages():
         raise ValidationFailed("unknown language mode", code="UNKNOWN_LANGUAGE",
-                               details={"language": language, "allowed": list(COMPONENT_LANGUAGES)})
+                               details={"language": language, "allowed": list(component_languages())})
 
 
 def latest_published(session: Session, voice_agent_id: str, component_type: str,
@@ -203,17 +211,17 @@ def resolve_pins(session: Session, agent_code: str) -> dict[str, dict[str, str]]
     missing: list[str] = []
     for ctype in COMPONENT_TYPES:
         own = {lang: latest_published(session, agent.voice_agent_id, ctype, lang)
-               for lang in COMPONENT_LANGUAGES}
+               for lang in component_languages()}
         own = {lang: c for lang, c in own.items() if c is not None}
         shared = {lang: latest_published(session, lib.voice_agent_id, ctype, lang)
-                  for lang in COMPONENT_LANGUAGES}
+                  for lang in component_languages()}
         shared = {lang: c for lang, c in shared.items() if c is not None}
         base = own.get("*") or shared.get("*")
         if base is None:
             missing.append(ctype)
             continue
         chosen = {"*": base}
-        for lang in COMPONENT_LANGUAGES:
+        for lang in component_languages():
             if lang == "*":
                 continue
             if lang in own:
@@ -264,7 +272,7 @@ def pin_problems(session: Session, version: AgentVersion, agent: VoiceAgent | No
             continue
         for lang, cid in langs.items():
             comp = session.get(PromptComponent, cid) if isinstance(cid, str) else None
-            if lang not in COMPONENT_LANGUAGES:
+            if lang not in component_languages():
                 found.append(f"{ctype}: unknown language mode {lang}")
             elif comp is None:
                 found.append(f"{ctype}/{lang}: component {cid} does not exist")
@@ -297,6 +305,9 @@ def draft_version_with_latest_components(session: Session, agent_code: str, *, a
     config = dict(active.config) if active is not None else {}
     config.update(overrides or {})
     config["prompt_components"] = resolve_pins(session, agent_code)
+    # adopting the latest also re-pins the language packs and request specs as published now
+    config["locales"] = {lang: locale.pack_hash(lang) for lang in config.get("languages", [])}
+    config["specs"] = request_specs.hashes(config.get("owns_codes", []))
     return svc.create_draft(agent_code, config, actor=actor, change_note=change_note)
 
 

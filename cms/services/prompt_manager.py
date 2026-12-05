@@ -37,12 +37,15 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from agents.harness import locale
 from cms.core import clock
 from cms.core.errors import IllegalState, NotFound
 from cms.core.pii import mask_json
+from cms.domain import request_specs
 from cms.domain.catalogue import BY_CODE
 from cms.models import (Account, Customer, Policy, Program, VoiceAgent, VoiceSession)
-from cms.models_agent import AgentVersion, CustomerMemory, PromptComponent, ToolConfirmation
+from cms.models_agent import (AgentVersion, CustomerMemory, PromptComponent, RequestSpec,
+                              ToolConfirmation)
 from cms.services.agent_brief import brief_for
 from cms.services.agent_registry import code_owners
 from cms.services.policy import PolicyEngine
@@ -51,20 +54,14 @@ from cms.services.prompt_components import budget_for, estimate_tokens
 #: Component sections, in the order they appear in the prompt.
 SECTION_ORDER = ("system", "persona", "objective", "guidelines", "guardrails", "tools",
                  "recovery", "escalation", "closing", "context")
-LANGUAGE_MODES = ("en-IN", "hi-IN", "hinglish")
-_MODE_ALIASES = {"en": "en-IN", "en-in": "en-IN", "english": "en-IN", "hi": "hi-IN",
-                 "hi-in": "hi-IN", "hindi": "hi-IN", "hinglish": "hinglish",
-                 "hi-latn": "hinglish", "hi-en": "hinglish"}
 SOURCES = ("CMS", "POLICY_ENGINE", "SESSION", "CONVERSATION", "MEMORY")
 AUTHORITATIVE_SOURCES = frozenset({"CMS", "POLICY_ENGINE", "SESSION"})
 MAX_ENTITIES_KEPT = 5
 
 
 def language_mode(value: str | None) -> str:
-    """Normalise to one of the three supported modes. Hinglish is a mode of its own."""
-    if not value:
-        return "en-IN"
-    return _MODE_ALIASES.get(value.strip().lower(), value if value in LANGUAGE_MODES else "en-IN")
+    """Normalise to a language the locale registry knows (English when it does not)."""
+    return locale.normalise(value)
 
 
 def _sha(value: Any) -> str:
@@ -270,6 +267,28 @@ def _render_items(items: list[ContextItem]) -> str:
 # ---------------------------------------------------------------------------
 # assemble
 # ---------------------------------------------------------------------------
+def _pinned_specs(session: Session, version: AgentVersion,
+                  owned: set[str]) -> dict[str, request_specs.Spec]:
+    """The exact specifications this version pinned (published rows, read by hash)."""
+    pins = (version.config or {}).get("specs") or {}
+    found: dict[str, request_specs.Spec] = {}
+    for code, digest in pins.items():
+        if code not in owned:
+            continue
+        row = session.scalar(select(RequestSpec).where(RequestSpec.code == code,
+                                                       RequestSpec.content_hash == digest))
+        if row is not None:
+            found[code] = request_specs.Spec(code, row.content, digest)
+    return found
+
+
+def _spec_index(code: str, spec: request_specs.Spec | None) -> str:
+    if spec is not None:
+        return request_specs.render_index(spec)
+    entry = BY_CODE.get(code)
+    return f"{code}: {entry.name if entry else code}"
+
+
 def assemble(session: Session, *, agent_code: str, account_id: str,
              session_id: str | None = None, language: str | None = None,
              task_ref: str | None = None, version_id: str | None = None,
@@ -324,6 +343,7 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
                              vs=vs, mode=mode, task_ref=task_ref, now=now)
     memory = _memory_items(session, customer.customer_id if customer else None, now)
 
+    specs = _pinned_specs(session, version, owned)
     routing = routing_table(session, agent.direction, agent.agent_code) \
         if agent.kind == "coordinator" else {}
     budget = budget_for(agent.kind)
@@ -340,10 +360,20 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
                                 else "No program policy applies to your request types.")
         policy_block += [_policy_text(i) for i in policy_items]
         built = [(name.upper(), body) for name, body in parts]
+        terms = {k: v for k, v in (locale.get(mode).table("glossary").items()
+                                   if mode != locale.REFERENCE else [])
+                 if v != locale.term(k, locale.REFERENCE)}
+        if terms:
+            built.append(("PREFERRED TERMS", "Use these words for these ideas in this language:\n"
+                          + "\n".join(f"- {locale.term(k, locale.REFERENCE)}: {v}"
+                                      for k, v in terms.items())))
         if agent.kind == "specialist" and owned:
             built.append(("YOUR REQUEST CODES", "These are the exact codes for what you handle. "
-                          "Use them exactly as written in tool arguments, never a variation: "
-                          + ", ".join(sorted(owned))))
+                          "Use them exactly as written in tool arguments, never a variation:\n"
+                          + "\n".join(_spec_index(c, specs.get(c)) for c in sorted(owned))))
+            focus = specs.get((task_ref or "").upper())
+            if focus is not None:
+                built.append(("THE REQUEST YOU ARE WORKING ON", request_specs.render_full(focus)))
         built.append(("PROGRAM POLICIES", "\n".join(policy_block)))
         if routing:
             built.append(("REQUEST CODES", "Use only these codes in intents; the system picks "
@@ -385,6 +415,7 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
     manifest = {
         "agent_code": agent.agent_code, "agent_version_id": version.agent_version_id,
         "config_hash": version.config_hash, "language_mode": mode,
+        "locale_pack": locale.pack_hash(mode),
         "program_id": account.program_id, "components": manifest_components,
         "policies": [{"policy_id": i["policy"].policy_id, "policy_code": i["policy"].policy_code,
                       "version": i["policy"].policy_version,
@@ -394,6 +425,7 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
                     for c in context + memory],
         "routing": routing,
         "owned_codes": sorted(owned) if agent.kind == "specialist" else [],
+        "specs": {c: s.hash for c, s in specs.items()},
         "dropped": dropped,
     }
     return AssembledPrompt(

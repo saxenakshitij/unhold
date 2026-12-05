@@ -7,7 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-LANGUAGE_MODES = ("en-IN", "hi-IN", "hinglish")
+from agents.harness import locale
+
 #: Intent codes that are not catalogue codes.
 SPECIAL_INTENTS = ("GREETING", "GENERAL", "CLOSING", "HUMAN")
 
@@ -40,7 +41,7 @@ class CoordinatorOut(BaseModel):
     @field_validator("language")
     @classmethod
     def _mode(cls, v: str) -> str:
-        return v if v in LANGUAGE_MODES else "en-IN"
+        return locale.normalise(v)
 
 
 class SpecialistOut(BaseModel):

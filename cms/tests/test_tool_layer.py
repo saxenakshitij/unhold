@@ -171,7 +171,7 @@ def test_a_sheet_agent_is_refused_outside_the_harness(call):
         res = t.check_permissible_policy(call.acc, "FEE_WAIVER")
     finally:
         t.CURRENT_AGENT_CODE.reset(token)
-    assert res["error"] == "HARNESS_AGENT_IN_LEGACY_MODE"
+    assert res["error"] == "HARNESS_REQUIRED"
 
 
 # ---------------------------------------------------------------------------
@@ -580,7 +580,7 @@ def test_every_catalogue_code_has_exactly_one_policy_rule():
     ("NOT_A_CODE", {}, 0),
 ])
 def test_the_tool_and_the_api_route_decide_the_same_way(client, session, account, code,
-                                                         params, amount):
+                                                         params, amount, outbound_agent):
     acc = account["account"].account_id
     session.commit()
     route = client.post("/api/cms/v1/unhold/service-requests", json={

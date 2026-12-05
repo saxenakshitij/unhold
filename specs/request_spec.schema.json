@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "request_spec.schema.json",
+  "title": "Request specification",
+  "description": "What a specialist must know to serve one catalogue code. Guides the agent; ServiceRequestService.validate, the policy engine and the CMS stay authoritative.",
+  "type": "object",
+  "required": ["code", "kind", "version", "intent", "journeys", "workflow", "execution", "outcomes"],
+  "additionalProperties": false,
+  "properties": {
+    "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]+$"},
+    "kind": {"enum": ["request", "complaint", "query"]},
+    "version": {"type": "integer", "minimum": 1},
+    "intent": {"type": "string", "minLength": 10, "maxLength": 300,
+               "description": "The problem the customer is trying to solve."},
+    "journeys": {"type": "array", "minItems": 1, "uniqueItems": true,
+                 "items": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}},
+    "preconditions": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "verification": {"enum": ["required"]},
+        "account": {"type": "array", "items": {"type": "string", "minLength": 3}},
+        "policy_checks": {"type": "array", "uniqueItems": true, "items": {"type": "string"},
+                          "description": "Names of eligibility checks (sr_policy.ELIGIBILITY_CHECKS) that can refuse this request."}
+      }
+    },
+    "required": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["field", "type", "source"], "additionalProperties": false,
+        "properties": {
+          "field": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "target": {"enum": ["parameters", "reason", "requested_amount_paise", "fee_policy_code"],
+                     "default": "parameters",
+                     "description": "Which argument of the write tool carries it."},
+          "type": {"enum": ["text", "integer", "paise", "boolean", "enum", "date", "record_id", "list"]},
+          "values": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "source": {"type": "string", "pattern": "^(caller|cms|catalogue|tool:[a-z_]+)$"},
+          "ask": {"type": "string", "maxLength": 200,
+                  "description": "How to ask for it when the caller has not said it; one question."},
+          "optional": {"type": "boolean"},
+          "infer": {"type": "boolean",
+                    "description": "Take it from what the caller already said; ask only if nothing was said."}
+        },
+        "allOf": [{"if": {"properties": {"type": {"const": "enum"}}},
+                   "then": {"required": ["values"]}}]
+      }
+    },
+    "workflow": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["step", "do"], "additionalProperties": false,
+        "properties": {
+          "step": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "tool": {"type": "string", "pattern": "^[a-z_]+$"},
+          "who": {"enum": ["agent", "harness"], "default": "agent"},
+          "do": {"type": "string", "minLength": 5, "maxLength": 300}
+        }
+      }
+    },
+    "decision_rules": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["when", "then"], "additionalProperties": false,
+        "properties": {
+          "when": {"type": "string", "minLength": 3},
+          "then": {"enum": ["ask", "refuse", "offer", "proceed", "hand_off", "explain"]},
+          "note": {"type": "string", "maxLength": 300},
+          "check": {"type": "string"}
+        }
+      }
+    },
+    "confirmation": {
+      "type": "object", "required": ["template", "args"], "additionalProperties": false,
+      "properties": {
+        "template": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]+$"},
+        "args": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "required": ["field", "render"], "additionalProperties": false,
+            "properties": {
+              "field": {"type": "string"},
+              "render": {"enum": ["text", "amount", "date", "digits", "card", "percent", "number", "enum"]}
+            }
+          }
+        }
+      }
+    },
+    "execution": {
+      "type": "object", "required": ["tool", "service", "code"], "additionalProperties": false,
+      "properties": {
+        "tool": {"enum": ["log_service_request", "log_complaint_or_dispute", "answer_customer_query"]},
+        "service": {"type": "string"},
+        "code": {"type": "string"}
+      }
+    },
+    "outcomes": {
+      "type": "object", "required": ["success"], "additionalProperties": false,
+      "properties": {
+        "success": {"type": "string"}, "pending": {"type": "string"}, "denied": {"type": "string"},
+        "failed": {"type": "string"}, "escalation": {"type": "string"}
+      }
+    },
+    "follow_up": {"type": "string", "maxLength": 300},
+    "examples": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "valid": {"type": "array", "items": {"type": "object"}},
+        "invalid": {"type": "array", "items": {
+          "type": "object", "required": ["parameters", "error"],
+          "properties": {"parameters": {"type": "object"}, "error": {"type": "string"}}}}
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"kind": {"enum": ["request", "complaint"]}}},
+     "then": {"required": ["preconditions", "required", "decision_rules", "confirmation",
+                           "follow_up", "examples"]}}
+  ]
+}

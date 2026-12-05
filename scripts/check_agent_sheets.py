@@ -67,6 +67,19 @@ def main() -> int:
         elif len(found) > 1:
             errors.append(f"{code}: owned by several agents {found}")
 
+    try:
+        from agents.harness import locale
+        from cms.domain import request_specs
+    except ImportError:                     # plain python3 without pyyaml/jsonschema
+        print("note: locale packs and request specs not checked (run with .venv/bin/python)")
+    else:
+        for loc, found in locale.all_problems().items():
+            errors.extend(f"locale {loc}: {p}" for p in found)
+        errors.extend(f"request spec: {p}" for p in request_specs.problems())
+        pending = request_specs.coverage()
+        if pending:
+            print(f"note: {len(pending)} of {len(BY_CODE)} codes have no request spec yet")
+
     matrix = readme_matrix()
     for code in BY_CODE:
         if code not in matrix:

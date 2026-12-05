@@ -124,6 +124,11 @@ def test_address_update_cooldown(client, demo):
 
 
 def test_agent_brief_follows_policy_eligibility(client, demo):
+    from cms.core.db import session_scope
+    from cms.seed import seed_voice_platform
+
+    with session_scope() as db:
+        seed_voice_platform(db)
     checks = client.get(f"{API}/eligibility/checks", headers=H()).json()["items"]
     assert {"min_account_age_days", "cooldown_days", "max_requests_count"} <= {c["key"] for c in checks}
 
@@ -136,7 +141,7 @@ def test_agent_brief_follows_policy_eligibility(client, demo):
     assert "open for at least 180 days" in preview["text"]
     assert "at least 90 days have passed" in preview["text"]
     assert "Quote the annual fee." in preview["text"]
-    assert any("request specialist" in a["name"].lower() for a in preview["agents"])
+    assert [a["code"] for a in preview["agents"]] == ["card_specialist"]
 
     # what agents compile at session start contains the same sentences
     from agents.instructions import build_program_policy_brief

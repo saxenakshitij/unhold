@@ -76,6 +76,7 @@ PREFIXES = {
     "reward": "rwd",
     "agent_version": "agv",
     "prompt_component": "prc",
+    "request_spec": "rsp",
     "tool_call": "tcl",
     "span": "spn",
     "customer_memory": "cmem",

@@ -1,0 +1,33 @@
+APOLOGY: Sorry, abhi yeh nahi ho paya. Kya aap dobara bol sakte hain?
+STILL_WORKING: Main abhi is par kaam kar raha hoon. Thodi der rukiye.
+ASK_VERIFY: Aapki security ke liye, kripya apni date of birth aur card ya registered mobile ke last four
+  digits ek saath bataiye.
+ASK_VERIFY_LOST_CARD: Main turant madad karta hoon. Pehle apni date of birth aur registered mobile ke
+  last four digits ek saath bataiye.
+VERIFY_RETRY: Yeh match nahi hua. Kripya phir se try kijiye.
+VERIFIED: Thank you, aapki verification ho gayi.
+LOCKED: Main aapki verification nahi kar paya, isliye aapko ek colleague se connect kar raha hoon.
+HANDOFF: Main aapko ek colleague se connect kar raha hoon.
+FAILED: Main yeh poora nahi kar paya, aur kuch bhi change nahi hua.
+ANYTHING_ELSE: Kya main aur kuch madad kar sakta hoon?
+GOODBYE: Call karne ke liye dhanyavaad. Goodbye.
+CLARIFY: Kya aap thoda aur bata sakte hain ki aapko kya chahiye?
+CONFIRM_AGAIN: Mujhe clear yes ya no nahi mila. Kya main aage badhoon?
+CONFIRMATION_LAPSED: Woh confirmation expire ho gaya, isliye maine woh nahi kiya. Kripya phir se bataiye.
+CANCELLED: Theek hai, maine woh nahi kiya.
+SESSION_ENDED: Yeh call khatam ho chuki hai. Zaroorat ho to phir call kijiye.
+UNCERTAIN_HANDOFF: Mujhe yakeen nahi ki aapka pichla request ho gaya ya nahi, isliye aapko colleague se
+  connect kar raha hoon.
+STILL_PROCESSING: Aapka pichla request abhi process ho raha hai. Main ise dobara nahi karunga.
+RECOVERED_DONE: Aapka pichla request ho gaya hai. Request number {ref} hai.
+RECOVERED_FAILED: Aapka pichla request nahi ho paya aur kuch change nahi hua. Kya main phir try karun?
+HOW_CAN_I_HELP: Main aapki kaise madad kar sakta hoon?
+DONE_ACTION: Ho gaya. {action}. Aapka request number {ref} hai.
+PENDING_ACTION: 'Maine yeh request raise kar diya hai: {action}. Aapka request number {ref} hai. Yeh approval
+  ke liye hai aur {date} tak hone ki ummeed hai.'
+PENDING_ACTION_NODATE: 'Maine yeh request raise kar diya hai: {action}. Aapka request number {ref} hai.
+  Yeh approval ke liye hai.'
+REFUSED: Main yeh nahi kar paya. {reason}
+DONE_REF: Ho gaya. Aapka request number {ref} hai.
+YOUR_REQUEST: aapka request
+CARD_LABEL: '{last4} par khatam hone wala {variant} card'

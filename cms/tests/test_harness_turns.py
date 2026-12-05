@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import func, select
 
 from agents.harness.llm import ScriptedEngine
+from agents.harness import locale
 from agents.harness.phrases import say
 from cms.core.db import session_scope
 from cms.models import Card, ServiceRequest
@@ -289,7 +290,7 @@ def test_the_full_flow_runs_the_write_exactly_once_and_evidence_comes_from_the_o
     with session_scope() as db:
         number = db.scalar(select(ServiceRequest.request_number)
                            .where(ServiceRequest.catalogue_code == "CARD_BLOCK"))
-    assert res.reply == (say("DONE_ACTION", "en-IN", action="Block card", ref=str(number)) + " "
+    assert res.reply == (say("DONE_ACTION", "en-IN", action="Card block", ref=locale.reference(number)) + " "
                          + say("ANYTHING_ELSE", "en-IN")) and res.state == "LISTENING"
     assert [c[0] for c in engine.calls].count("compose") == 0
     assert requests_of("CARD_BLOCK") == 1 and card_status(world.card_id) != "ACTIVATED"
@@ -364,15 +365,17 @@ def test_a_no_the_model_misses_is_never_a_yes(world):
 def test_the_outcome_of_a_change_is_stated_from_the_database_not_a_model(world):
     from agents.harness.orchestrator import _outcome_sentence
 
-    done_facts = {"number": 10000000000123, "action": "Block card", "status": "RESOLVED", "due": None}
+    done_facts = {"number": 10000000000123, "code": "CARD_BLOCK", "action": "Block card",
+                  "status": "RESOLVED", "due": None}
     assert _outcome_sentence(done_facts, "en-IN") == say(
-        "DONE_ACTION", "en-IN", action="Block card", ref="10000000000123")
+        "DONE_ACTION", "en-IN", action="Card block", ref="1 0 0 0, 0 0 0 0, 0 0 0 1, 2 3")
     from datetime import datetime, timezone
-    waiting = {"number": 7, "action": "Switch a channel on or off", "status": "OPEN",
-               "due": datetime(2026, 12, 5, tzinfo=timezone.utc)}
+    waiting = {"number": 7, "code": "CHANNEL_LIMIT_TOGGLE", "action": "Switch a channel",
+               "status": "OPEN",
+               "due": datetime(datetime.now(timezone.utc).year, 12, 5, tzinfo=timezone.utc)}
     assert "waiting for approval and is expected by 5 December" in _outcome_sentence(waiting, "en-IN")
     assert "approval" in _outcome_sentence({**waiting, "due": None}, "hinglish")
-    assert "Block card" in _outcome_sentence(done_facts, "hi-IN")
+    assert "कार्ड ब्लॉक" in _outcome_sentence(done_facts, "hi-IN")
 
 
 def test_lost_card_means_block_first_and_report_second():
@@ -462,3 +465,63 @@ def test_a_lapsed_verification_asks_again_and_keeps_the_confirmation(world):
     res = run(world, engine, "yes")
     assert res.reply == say("ASK_VERIFY", "en-IN") and res.state == "VERIFYING"
     assert requests_of("CARD_BLOCK") == 0 and confirmations(world.sid)[0].status == "PENDING"
+
+
+# ---- the read-back is the harness's, built from the stored arguments --------------
+def reach_confirmation(world, lang="en-IN", model_says="Shall I block the Visa card ending 4242?"):
+    engine = ScriptedEngine([
+        coord(lang=lang, intents=["CARD_BLOCK"], verification=verify_details()),
+        block_card_script(world, say=model_says)])
+    return run(world, engine, "I lost my card")
+
+
+EXPECTED_READBACK = {
+    "en-IN": "I will block the Visa card ending 4 2 4 2 now, and it will stop working "
+             "straight away. Shall I go ahead?",
+    "hi-IN": "मैं 4 2 4 2 पर समाप्त होने वाला Visa कार्ड अभी ब्लॉक कर दूँगा, और यह तुरंत काम करना "
+             "बंद कर देगा। क्या मैं आगे बढ़ूँ?",
+    "hinglish": "Main 4 2 4 2 par khatam hone wala Visa card abhi block kar dunga, aur yeh turant "
+                "kaam karna band kar dega. Kya main aage badhoon?",
+}
+
+
+@pytest.mark.parametrize("lang", ["en-IN", "hi-IN", "hinglish"])
+def test_the_caller_is_asked_to_confirm_the_harness_read_back_in_their_language(world, lang):
+    res = reach_confirmation(world, lang)
+    assert res.state == "CONFIRMING"
+    assert res.reply.endswith(EXPECTED_READBACK[lang]), res.reply
+    assert res.confirmation["read_back"] == EXPECTED_READBACK[lang]
+
+
+def test_what_the_model_says_about_the_action_is_never_what_the_caller_confirms(world):
+    res = reach_confirmation(world, model_says="I will unblock your card and waive all fees.")
+    assert "unblock" not in res.reply and "waive" not in res.reply
+    assert res.reply.endswith(EXPECTED_READBACK["en-IN"])
+    stored = confirmations(world.sid)[0]
+    assert json.loads(stored.exec_args["parameters_json"])["card_id"] == world.card_id   # same card
+
+
+def test_a_request_without_a_template_uses_the_model_wording_until_specs_are_complete(
+        world, monkeypatch):
+    from cms.domain import request_specs
+
+    def script():
+        return spec("card_specialist",
+                    ("tool", "list_cards", {"account_id": world.acc}),
+                    ("tool", "log_service_request", lambda prev: {
+                        "account_id": world.acc, "service_request_code": "CARD_UNBLOCK",
+                        "reason": "found it", "parameters_json": json.dumps(
+                            {"card_id": prev[0]["cards"][0]["card_id"]})}),
+                    done("NEEDS_CONFIRMATION", "Shall I unblock the card ending 4242?"))
+
+    with session_scope() as db:
+        db.get(Card, world.card_id).card_status = "BLOCKED"
+    engine = ScriptedEngine([coord(intents=["CARD_UNBLOCK"], verification=verify_details()), script()])
+    res = run(world, engine, "unblock my card")
+    assert res.state == "CONFIRMING" and "Shall I unblock the card ending 4242?" in res.reply
+
+    monkeypatch.setattr(request_specs, "COVERAGE_COMPLETE", True)
+    world2 = World(acc=world.acc, customer=world.customer, card_id=world.card_id)
+    engine2 = ScriptedEngine([coord(intents=["CARD_UNBLOCK"], verification=verify_details()), script()])
+    blocked = run(world2, engine2, "unblock my card", new_session=True)
+    assert blocked.state != "CONFIRMING" and any("no read-back" in w for w in blocked.warnings)

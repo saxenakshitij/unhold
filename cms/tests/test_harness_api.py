@@ -68,7 +68,7 @@ def test_a_conversation_runs_through_the_api_to_a_confirmed_write(client, world,
 
     engine.add(coord(confirmation="yes"))
     third = chat(client, world, "yes").json()
-    assert third["reply"].startswith("Done. Block card. Your request number is")
+    assert third["reply"].startswith("Done. Card block. Your request number is")
     assert third["state"] == "LISTENING"
     assert any(a["action_type"] == "SERVICE_REQUEST" for a in third["logged_actions"])
     assert all("1990" not in str(t) for t in third["tool_traces"])
@@ -104,8 +104,8 @@ def test_an_unknown_account_is_a_404_and_a_session_for_another_account_is_refuse
         assert r.status_code == 409 and r.json()["error"]["code"] == "ACCOUNT_MISMATCH"
 
 
-def test_the_legacy_modes_are_unchanged(client, world, engine):
-    r = client.post(f"{API}/chat", json={"account_id": world.acc, "mode": "INBOUND",
+def test_the_outbound_modes_are_unchanged(client, world, engine):
+    r = client.post(f"{API}/chat", json={"account_id": world.acc, "mode": "PRE_DUE_REMINDER",
                                          "message": "What is my available limit?"})
     assert r.status_code == 200
     body = r.json()

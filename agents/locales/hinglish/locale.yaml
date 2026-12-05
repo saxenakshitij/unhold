@@ -1,0 +1,37 @@
+id: hinglish
+name: Hinglish (Hindi in Roman script)
+script: Latn
+fallback: en-IN
+speech:
+  stt: hi-IN
+  tts: hi-IN
+numbers:
+  grouping: indian
+  rupee:
+  - rupaya
+  - rupaye
+  paise:
+  - paisa
+  - paise
+  and: aur
+  percent: percent
+  digit_separator: ' '
+calendar:
+  date: '{day} {month}'
+  date_with_year: '{day} {month} {year}'
+  months:
+  - January
+  - February
+  - March
+  - April
+  - May
+  - June
+  - July
+  - August
+  - September
+  - October
+  - November
+  - December
+aliases:
+- hi-latn
+- hi-en

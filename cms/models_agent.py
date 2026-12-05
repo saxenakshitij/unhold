@@ -42,7 +42,6 @@ from cms.models import TimestampMixin, utcnow
 VERSION_STATUSES = ("DRAFT", "VALIDATED", "ACTIVE", "RETIRED", "REJECTED")
 COMPONENT_TYPES = ("system", "persona", "objective", "context", "guidelines",
                    "guardrails", "tools", "recovery", "closing", "escalation")
-COMPONENT_LANGUAGES = ("en-IN", "hi-IN", "hinglish", "*")
 TOOL_CALL_STATUSES = ("OK", "ERROR", "DENIED", "TIMEOUT", "NOT_ALLOWED",
                       "UNVERIFIED", "REPLAYED", "IN_PROGRESS", "NEEDS_CONFIRMATION")
 CONFIRMATION_STATUSES = ("PENDING", "CONFIRMED", "CONSUMED", "CANCELLED", "EXPIRED")
@@ -138,6 +137,33 @@ class ToolContract(Base, TimestampMixin):
                                                         nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class RequestSpec(Base, TimestampMixin):
+    """A published, read-only copy of one request specification (``specs/requests``), one
+    row per content hash, so every released agent version can still read exactly the text it
+    pinned. The files are the source of truth; a changed file adds a new row and retires the
+    previous one."""
+
+    __tablename__ = "request_spec"
+    __table_args__ = (UniqueConstraint("code", "content_hash", name="uq_request_spec_hash"),)
+
+    request_spec_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    code: Mapped[str] = mapped_column(String(48), index=True, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), default="ACTIVE", nullable=False)   # ACTIVE | RETIRED
+    content: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+@event.listens_for(RequestSpec, "before_update")
+def _freeze_spec(_mapper, _connection, target: RequestSpec) -> None:
+    changed = _changed(target, "content", "content_hash", "code")
+    if changed:
+        raise IllegalState("a published request spec cannot be edited; publish a new one",
+                           code="SPEC_IMMUTABLE", details={"code": target.code, "fields": changed})
 
 
 # ---------------------------------------------------------------------------

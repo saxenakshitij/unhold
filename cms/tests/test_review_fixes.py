@@ -139,7 +139,7 @@ def test_a_captured_call_cannot_be_reopened(client, demo):
 
 # ---- agents stay on the account of the call -------------------------------
 
-def test_agent_tools_refuse_another_account(client, demo):
+def test_agent_tools_refuse_another_account(client, demo, outbound_agent):
     from agents import tools
 
     token = tools.CURRENT_ACCOUNT_ID.set(demo["account_a"])

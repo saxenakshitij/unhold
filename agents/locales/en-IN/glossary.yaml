@@ -1,0 +1,16 @@
+credit_limit: credit limit
+available_limit: available limit
+outstanding: outstanding amount
+total_due: total amount due
+minimum_due: minimum amount due
+due_date: payment due date
+statement: statement
+emi: EMI
+waiver: waiver
+late_fee: late payment charge
+block_card: block the card
+replacement_card: replacement card
+request_number: request number
+approval: approval
+reference: reference
+complaint: complaint

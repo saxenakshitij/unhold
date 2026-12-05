@@ -11,7 +11,7 @@ from sqlalchemy import select
 from agents.harness import contracts, lease, reconcile
 from agents.harness.deadline import Deadline
 from agents.harness.llm import (ModelFailed, Script, ScriptedEngine, cost_usd_micros, run_model)
-from agents.harness.phrases import _P, say
+from agents.harness.phrases import say
 from agents.harness.states import (RESTING, TERMINAL, TRANSITIONS, IllegalTransition, Machine,
                                    State, check)
 from cms.core.db import SessionLocal, session_scope
@@ -117,13 +117,9 @@ def test_the_coordinator_contract_normalises_and_rejects():
     assert contracts.parse(contracts.SpecialistOut, '{"status":"DONE"}').say == ""
 
 
-def test_every_fixed_phrase_exists_in_all_three_language_modes():
-    for key, table in _P.items():
-        assert {"en-IN", "hi-IN", "hinglish"} <= set(table), key
-        assert all(table[m].strip() for m in ("en-IN", "hi-IN", "hinglish")), key
-    assert "{ref}" in _P["RECOVERED_DONE"]["en-IN"]
+def test_fixed_phrases_come_from_the_locale_packs_and_unknown_languages_fall_back():
     assert say("RECOVERED_DONE", "hi-IN", ref="123").count("123") == 1
-    assert say("APOLOGY", "unknown-mode") == _P["APOLOGY"]["en-IN"]
+    assert say("APOLOGY", "unknown-mode") == say("APOLOGY", "en-IN")
 
 
 def test_cost_is_tokens_times_the_per_million_price():

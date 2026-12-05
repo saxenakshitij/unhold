@@ -53,6 +53,8 @@ def draft_close(client, actor="agent.maker", text="A new closing line.") -> dict
 def test_components_can_be_listed_read_diffed_and_filtered(client, session, account):
     boot(session, account)
     items = client.get(f"{API}/prompts/components?agent_code=_shared&type=persona").json()["items"]
+    assert {i["language"] for i in items} == {"*", "hi-IN", "hinglish"}      # shared base + two variants
+    items = [i for i in items if i["language"] == "*"]
     assert len(items) == 1 and items[0]["status"] == "ACTIVE" and "content" not in items[0]
     full = client.get(f"{API}/prompts/components/{items[0]['prompt_component_id']}").json()
     assert "voice of Unstop" in full["content"]

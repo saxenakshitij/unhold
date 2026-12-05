@@ -1,0 +1,35 @@
+APOLOGY: Sorry, I could not do that just now. Could you say that again?
+STILL_WORKING: I am still working on that. Please give me a moment.
+ASK_VERIFY: For your security, please tell me your date of birth and the last four digits of your card
+  or your registered mobile number, together.
+ASK_VERIFY_LOST_CARD: I will help with that right away. First, please tell me your date of birth and the
+  last four digits of your registered mobile number, together.
+VERIFY_RETRY: That did not match. Please try again.
+VERIFIED: Thank you, you are verified.
+LOCKED: I could not verify you, so I am connecting you to a colleague who can help.
+HANDOFF: I am connecting you to a colleague who can help with this.
+FAILED: I was not able to complete that, and nothing was changed.
+ANYTHING_ELSE: Is there anything else I can help with?
+GOODBYE: Thank you for calling. Goodbye.
+CLARIFY: Could you tell me a little more about what you need?
+CONFIRM_AGAIN: I did not catch a clear yes or no. Shall I go ahead?
+CONFIRMATION_LAPSED: That confirmation has expired, so I have not done it. Please tell me again what you
+  would like.
+CANCELLED: Okay, I have not done that.
+SESSION_ENDED: This call has ended. Please call again if you need anything.
+UNCERTAIN_HANDOFF: I cannot be sure whether your last request went through, so I am connecting you to
+  a colleague to check it.
+STILL_PROCESSING: Your last request is still being processed. I will not repeat it.
+RECOVERED_DONE: Your earlier request did go through. The request number is {ref}.
+RECOVERED_FAILED: Your earlier request did not go through and nothing was changed. Shall I try again?
+HOW_CAN_I_HELP: How can I help you today?
+DONE_ACTION: Done. {action}. Your request number is {ref}.
+PENDING_ACTION: 'I have raised this: {action}. Your request number is {ref}. It is waiting for approval
+  and is expected by {date}.'
+PENDING_ACTION_NODATE: 'I have raised this: {action}. Your request number is {ref}. It is waiting for
+  approval.'
+REFUSED: I could not do that. {reason}
+DONE_REF: Done. Your request number is {ref}.
+YOUR_REQUEST: your request
+CARD_LABEL: the {variant} card ending {last4}
+...

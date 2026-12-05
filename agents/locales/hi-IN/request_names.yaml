@@ -1,0 +1,50 @@
+ACCOUNT_BLOCK_UNBLOCK: अकाउंट ब्लॉक या अनब्लॉक
+ACCOUNT_CLOSURE: अकाउंट बंद करना
+ACCOUNT_TEMP_BLOCK: अकाउंट का अस्थायी ब्लॉक
+ACCOUNT_UNBLOCK: अकाउंट अनब्लॉक
+ADDON_CARD: ऐड-ऑन कार्ड
+ADDRESS_CHANGE: पता बदलना
+BILLING_CYCLE_CHANGE: बिलिंग साइकिल बदलना
+CARD_ACTIVATION: कार्ड एक्टिवेशन
+CARD_BLOCK: कार्ड ब्लॉक
+CARD_PIN_RESET: कार्ड पिन रीसेट
+CARD_REPLACEMENT: नया कार्ड जारी करना
+CARD_UNBLOCK: कार्ड अनब्लॉक
+CARD_UPGRADE: कार्ड अपग्रेड
+CASH_LIMIT_ADJUSTMENT: कैश लिमिट में बदलाव
+CHANNEL_LIMIT_SET: चैनल लिमिट सेट करना
+CHANNEL_LIMIT_TOGGLE: चैनल चालू या बंद करना
+CHANNEL_LIMIT_UPDATE: चैनल लिमिट में बदलाव
+CONTACT_UPDATE: संपर्क विवरण अपडेट
+DISPUTE_LOGGING: विवाद दर्ज करना
+DOMESTIC_INTL_USAGE: घरेलू या अंतरराष्ट्रीय उपयोग की सेटिंग
+DUPLICATE_STATEMENT: स्टेटमेंट की कॉपी
+EMAIL_ADDRESS_CHANGE: ईमेल पता बदलना
+FEE_WAIVER: शुल्क माफ़ी
+INTEREST_WAIVER: ब्याज माफ़ी
+LIMIT_DECREASE: क्रेडिट लिमिट कम करना
+LIMIT_INCREASE: क्रेडिट लिमिट बढ़ाना
+LOAN_CANCELLATION: लोन रद्द करना
+LOAN_CONVERSION: ईएमआई में बदलना
+LOAN_FORECLOSURE: लोन फोरक्लोज़र
+NOC_CLOSURE_CERTIFICATE: नो-ऑब्जेक्शन सर्टिफिकेट
+ONE_TIME_SETTLEMENT: वन-टाइम सेटलमेंट
+PAYMENT_LINK: पेमेंट लिंक
+PERMANENT_ADDRESS_CHANGE: स्थायी पता बदलना
+PERM_CARD_BLOCK_UNBLOCK: कार्ड का स्थायी ब्लॉक
+REWARDS_REDEMPTION: रिवॉर्ड रिडेम्पशन
+STATEMENT_RETRIGGER: स्टेटमेंट दोबारा भेजना
+SUPPLEMENTARY_CARD: सप्लीमेंट्री कार्ड
+SURPLUS_WITHDRAWAL: सरप्लस निकासी
+TEMPORARY_ADDRESS_CHANGE: अस्थायी पता बदलना
+TEMP_CARD_BLOCK_UNBLOCK: कार्ड का अस्थायी ब्लॉक
+UPI_HANDLE_TOGGLE: यूपीआई हैंडल चालू या बंद करना
+BLOCK_CODE_DISPUTE: ब्लॉक कोड विवाद
+BUREAU_DISPUTE: क्रेडिट रिपोर्ट विवाद
+CHARGEBACK: चार्जबैक
+EXCESS_INTEREST_CHARGED: अधिक ब्याज की शिकायत
+FRAUD: धोखाधड़ी की रिपोर्ट
+INCORRECT_CHARGE: गलत शुल्क की शिकायत
+PAYMENT_NOT_REFLECTED: भुगतान न दिखने की शिकायत
+SERVICE_QUALITY: सेवा की शिकायत
+UNRECOGNISED_AUTHORISATION: अनजान लेन-देन की रिपोर्ट

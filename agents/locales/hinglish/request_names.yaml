@@ -1,0 +1,50 @@
+ACCOUNT_BLOCK_UNBLOCK: Account block ya unblock
+ACCOUNT_CLOSURE: Account closure
+ACCOUNT_TEMP_BLOCK: Account ka temporary block
+ACCOUNT_UNBLOCK: Account unblock
+ADDON_CARD: Add-on card
+ADDRESS_CHANGE: Address change
+BILLING_CYCLE_CHANGE: Billing cycle change
+CARD_ACTIVATION: Card activation
+CARD_BLOCK: Card block
+CARD_PIN_RESET: Card PIN reset
+CARD_REPLACEMENT: Card replacement
+CARD_UNBLOCK: Card unblock
+CARD_UPGRADE: Card upgrade
+CASH_LIMIT_ADJUSTMENT: Cash limit mein badlav
+CHANNEL_LIMIT_SET: Channel limit set karna
+CHANNEL_LIMIT_TOGGLE: Channel on ya off karna
+CHANNEL_LIMIT_UPDATE: Channel limit mein badlav
+CONTACT_UPDATE: Contact details update
+DISPUTE_LOGGING: Dispute logging
+DOMESTIC_INTL_USAGE: Domestic ya international usage setting
+DUPLICATE_STATEMENT: Statement ki copy
+EMAIL_ADDRESS_CHANGE: Email address change
+FEE_WAIVER: Fee waiver
+INTEREST_WAIVER: Interest waiver
+LIMIT_DECREASE: Credit limit kam karna
+LIMIT_INCREASE: Credit limit badhana
+LOAN_CANCELLATION: Loan cancellation
+LOAN_CONVERSION: EMI conversion
+LOAN_FORECLOSURE: Loan foreclosure
+NOC_CLOSURE_CERTIFICATE: No-objection certificate
+ONE_TIME_SETTLEMENT: One-time settlement
+PAYMENT_LINK: Payment link
+PERMANENT_ADDRESS_CHANGE: Permanent address change
+PERM_CARD_BLOCK_UNBLOCK: Card ka permanent block
+REWARDS_REDEMPTION: Rewards redemption
+STATEMENT_RETRIGGER: Statement dobara bhejna
+SUPPLEMENTARY_CARD: Supplementary card
+SURPLUS_WITHDRAWAL: Surplus withdrawal
+TEMPORARY_ADDRESS_CHANGE: Temporary address change
+TEMP_CARD_BLOCK_UNBLOCK: Card ka temporary block
+UPI_HANDLE_TOGGLE: UPI handle on ya off karna
+BLOCK_CODE_DISPUTE: Block code dispute
+BUREAU_DISPUTE: Credit report dispute
+CHARGEBACK: Chargeback
+EXCESS_INTEREST_CHARGED: Zyada interest ki shikayat
+FRAUD: Fraud report
+INCORRECT_CHARGE: Galat charge ki shikayat
+PAYMENT_NOT_REFLECTED: Payment na dikhne ki shikayat
+SERVICE_QUALITY: Service ki shikayat
+UNRECOGNISED_AUTHORISATION: Anjaan transaction ki report

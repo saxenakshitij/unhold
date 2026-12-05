@@ -14,6 +14,7 @@ import agents.harness.orchestrator as orch
 from agents.gateway import DEFAULT_GATEWAY
 from agents.harness import lease
 from agents.harness.llm import Script, ScriptedEngine
+from agents.harness import locale
 from agents.harness.phrases import say
 from agents.tools import REGISTRY
 from agents.tools.registry import idempotency_key_for
@@ -186,7 +187,7 @@ def test_a_confirmed_change_is_reported_in_fixed_words_even_with_no_time_for_a_m
     monkeypatch.setattr(orch, "COMPOSE_MIN_S", 99.0)
     engine.add(coord(confirmation="yes"))                      # no compose script: none is ever needed
     res = run(world, engine, "yes")
-    assert res.reply.startswith("Done. Block card. Your request number is")
+    assert res.reply.startswith("Done. Card block. Your request number is")
     assert count_sr("CARD_BLOCK") == 1 and [c[0] for c in engine.calls].count("compose") == 0
 
 
@@ -310,7 +311,7 @@ def test_a_write_that_outlives_the_deadline_is_reconciled_next_turn_and_never_re
     with session_scope() as db:
         number = db.scalar(select(ServiceRequest.request_number)
                            .where(ServiceRequest.catalogue_code == "CARD_BLOCK"))
-    assert later.reply == say("RECOVERED_DONE", "en-IN", ref=str(number))
+    assert later.reply == say("RECOVERED_DONE", "en-IN", ref=locale.reference(number))
     assert session_row(world.sid).active_task["uncertain"] is None
     assert count_sr("CARD_BLOCK") == 1                          # reported, never repeated
 
@@ -375,7 +376,7 @@ def test_a_failed_attempt_is_retried_under_the_same_key_and_runs_once(world):
 
     engine2 = ScriptedEngine([coord(confirmation="yes")])
     res = run(world, engine2, "yes, try again")
-    assert res.reply.startswith("Done. Block card.") and count_sr("CARD_BLOCK") == 1
+    assert res.reply.startswith("Done. Card block.") and count_sr("CARD_BLOCK") == 1
     ok = [c for c in tool_calls(world.sid, "log_service_request") if c.status == "OK"][0]
     assert ok.idempotency_key == key and ok.intent_id == cid     # the very same key
 
@@ -524,7 +525,7 @@ def test_an_open_request_waiting_on_a_team_becomes_a_remembered_topic(world):
         coord(intents=["CLOSING"], reply="Goodbye!")])
     replies = [run(world, engine, text) for text in ("turn off online payments", "yes", "that's all")]
     res = replies[-1]
-    assert "waiting for approval" in replies[1].reply and "Switch a channel" in replies[1].reply
+    assert "waiting for approval" in replies[1].reply and "Channel on or off" in replies[1].reply
     assert res.state == "COMPLETED"
     with session_scope() as db:
         topics = list(db.scalars(select(CustomerMemory).where(

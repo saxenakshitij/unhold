@@ -150,9 +150,11 @@ def test_rolling_back_restores_the_exact_previous_components(session, world):
 def test_a_variant_published_after_a_version_is_not_picked_up_by_it(session, world):
     publish_component(session, "card_specialist", "persona", "HINGLISH-PERSONA", lang="hinglish")
     out = prompt(session, world, "card_specialist", language="hinglish")
-    assert "HINGLISH-PERSONA" not in out.text                     # pinned `*` still used
+    assert "HINGLISH-PERSONA" not in out.text                     # the newer variant is not pinned
     assert out.manifest["language_mode"] == "hinglish"
-    assert {c["language"] for c in out.manifest["components"]} == {"*"}
+    languages = {c["type"]: c["language"] for c in out.manifest["components"]}
+    assert languages.pop("persona") == "hinglish"                 # the shared variant it pinned
+    assert set(languages.values()) == {"*"}
 
 
 def test_a_pinned_language_variant_is_chosen_for_that_mode_only(session, world):
@@ -179,7 +181,7 @@ def test_an_agents_own_text_always_beats_a_shared_variant(session, world):
 def test_an_agent_can_add_just_a_variant_on_top_of_a_shared_base(session, world):
     publish_component(session, "card_specialist", "persona", "HINGLISH-ONLY", lang="hinglish")
     pins = pc.resolve_pins(session, "card_specialist")["persona"]
-    assert set(pins) == {"*", "hinglish"}
+    assert set(pins) == {"*", "hi-IN", "hinglish"}                # hi-IN stays the shared variant
     assert session.get(PromptComponent, pins["hinglish"]).content == "HINGLISH-ONLY"
     shared = session.get(PromptComponent, pins["*"])
     assert shared.voice_agent_id == agent_id(session, "_shared")
@@ -319,7 +321,7 @@ def test_the_coordinator_is_told_every_code_and_who_owns_it(session, world):
 def test_each_specialist_is_told_its_exact_codes_and_only_those(session, world):
     waiver = prompt(session, world, "waiver_specialist")
     codes = dict(waiver.sections)["YOUR REQUEST CODES"]
-    assert "FEE_WAIVER, INTEREST_WAIVER" in codes and "CARD_BLOCK" not in codes
+    assert "FEE_WAIVER:" in codes and "INTEREST_WAIVER:" in codes and "CARD_BLOCK" not in codes
     assert waiver.manifest["owned_codes"] == ["FEE_WAIVER", "INTEREST_WAIVER"]
     query = dict(prompt(session, world, "query_specialist").sections)["YOUR REQUEST CODES"]
     assert "MINIMUM_DUE" in query and "BILL_MINIMUM_DUE" not in query     # the first live run's slip
@@ -465,8 +467,14 @@ def test_language_mode_normalisation(raw, mode):
 def test_hinglish_is_an_explicit_mode_in_the_prompt(session, world):
     out = prompt(session, world, language="hinglish")
     assert "reply language mode: hinglish" in out.text
-    persona = dict(out.sections)["PERSONA"]
-    assert "hinglish: Roman script" in persona and "hi-IN: Hindi in Devanagari" in persona
+    sections = dict(out.sections)
+    assert "speaking Hinglish" in sections["PERSONA"] and "Roman script" in sections["PERSONA"]
+    assert "shikayat" in sections["PREFERRED TERMS"]
+    assert "credit limit" not in sections["PREFERRED TERMS"]          # same as English: not listed
+    assert out.manifest["locale_pack"]
+    assert "PREFERRED TERMS" not in dict(prompt(session, world, language="en-IN").sections)
+    hindi = dict(prompt(session, world, language="hi-IN").sections)
+    assert "क्रेडिट लिमिट" in hindi["PREFERRED TERMS"] and "Devanagari" in hindi["PERSONA"]
 
 
 # ---------------------------------------------------------------------------

@@ -20,18 +20,20 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from agents.harness import locale
 from agents.tool_contracts import BY_NAME
 from cms.core.errors import Conflict, IllegalState, NotFound, ValidationFailed
 from cms.core.ids import new
 from cms.domain.catalogue import BY_CODE
 from cms.models import VoiceAgent
-from cms.models_agent import AgentVersion, EvalRun, ToolContract
+from cms.domain import request_specs
+from cms.models_agent import AgentVersion, EvalRun, RequestSpec, ToolContract
 from cms.services import prompt_components
 from cms.services.agent_registry import code_owners, config_hash
 from cms.services.ledger import OperationService
 
 REQUIRED_CONFIG = ("model", "owns_codes", "tools", "requires_verification",
-                   "prompt_components")
+                   "prompt_components", "locales", "specs")
 
 
 def _now() -> datetime:
@@ -111,10 +113,52 @@ class AgentVersionService:
             elif row.status != "ACTIVE":
                 found.append(f"tool {tool} is {row.status}, not implemented yet")
 
+        found.extend(self._locale_problems(config))
+        found.extend(self._spec_problems(config))
         found.extend(prompt_components.pin_problems(
             self.session, version, self.session.get(VoiceAgent, version.voice_agent_id)))
 
         found.extend(self._ownership_problems(version))
+        return found
+
+    def _spec_problems(self, config: dict[str, Any]) -> list[str]:
+        """Every owned request with a specification pins it at its current, published hash."""
+        found: list[str] = []
+        pinned = config.get("specs") or {}
+        current = request_specs.load_all()
+        published = {(r.code, r.content_hash) for r in self.session.scalars(select(RequestSpec))}
+        for code in config.get("owns_codes", []):
+            spec = current.get(code)
+            if spec is None:
+                if request_specs.COVERAGE_COMPLETE:
+                    found.append(f"{code} has no request specification")
+                continue
+            if code not in pinned:
+                found.append(f"specification for {code} is not pinned")
+            elif pinned[code] != spec.hash:
+                found.append(f"specification for {code} changed since this version pinned it")
+            elif (code, pinned[code]) not in published:
+                found.append(f"specification for {code} is not published; run the sync")
+            found.extend(request_specs.spec_problems(spec))
+        for code in pinned:
+            if code not in config.get("owns_codes", []):
+                found.append(f"specification for {code} is pinned but the agent does not own it")
+        return found
+
+    @staticmethod
+    def _locale_problems(config: dict[str, Any]) -> list[str]:
+        """Each language the agent speaks needs a complete pack, pinned at its current hash."""
+        found: list[str] = []
+        pinned = config.get("locales") or {}
+        for lang in config.get("languages") or []:
+            if lang not in locale.ids():
+                found.append(f"language {lang} has no locale pack")
+                continue
+            if lang not in pinned:
+                found.append(f"language {lang} is not pinned to a locale pack")
+            elif pinned[lang] != locale.pack_hash(lang):
+                found.append(f"locale pack {lang} changed since this version pinned it")
+            found.extend(f"locale {lang}: {p}" for p in locale.problems(lang))
         return found
 
     def _ownership_problems(self, version: AgentVersion) -> list[str]:

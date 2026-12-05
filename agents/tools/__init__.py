@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from agents.gateway import DEFAULT_GATEWAY
 from agents.tools.context import (CURRENT_ACCOUNT_ID, CURRENT_AGENT_CODE,
-                                  CURRENT_CALLER_VERIFIED, CURRENT_TURN_ID,
+                                  CURRENT_TURN_ID,
                                   CURRENT_VOICE_SESSION_ID, HARNESS, LEGACY, ToolContext,
                                   current_context, harness_context, use_context)
 from agents.tools.outbound import (capture_beneficiary_bank_details, record_promise_to_pay,
@@ -24,7 +24,7 @@ from agents.tools.outbound import (capture_beneficiary_bank_details, record_prom
 from agents.tools.reads import (answer_customer_query, check_permissible_policy,
                                 get_account_overview, list_cards, list_waivable_transactions)
 from agents.tools.registry import REGISTRY, tools_for
-from agents.tools.requests import (SENSITIVE_SR_CODES, log_complaint_or_dispute,
+from agents.tools.requests import (log_complaint_or_dispute,
                                    log_service_request)
 from agents.tools.session import escalate_to_human_agent, handoff_to_human, verify_caller
 
@@ -35,7 +35,7 @@ __all__ = [
     "CURRENT_TURN_ID", "CURRENT_VOICE_SESSION_ID",
     "get_account_overview", "answer_customer_query", "list_waivable_transactions",
     "check_permissible_policy", "list_cards",
-    "log_service_request", "log_complaint_or_dispute", "SENSITIVE_SR_CODES",
+    "log_service_request", "log_complaint_or_dispute",
     "verify_caller", "handoff_to_human", "escalate_to_human_agent",
     "record_promise_to_pay", "capture_beneficiary_bank_details", "submit_dispute_form",
 ]

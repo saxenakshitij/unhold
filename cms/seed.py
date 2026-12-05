@@ -1391,11 +1391,20 @@ def seed_voice_platform(session) -> dict:
     """The inbound voice roster from docs/agents, each with a bootstrap ACTIVE v1,
     plus the published tool contracts. Idempotent."""
     from agents.config import ADK_TEXT_MODEL
-    from cms.services.agent_registry import seed_agents_from_sheets, sync_tool_contracts
+    from cms.services.agent_registry import (seed_agents_from_sheets, sync_request_specs,
+                                             sync_tool_contracts)
+
+    from cms.models import VoiceAgent
 
     contracts = sync_tool_contracts(session)
     agents = seed_agents_from_sheets(session, model=ADK_TEXT_MODEL)
-    return {"tool_contracts": contracts, "agents": [a.agent_code for a in agents]}
+    # the single-tree inbound agent these replace stays in the roster, retired, so the
+    # calls it handled keep their history
+    legacy = session.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == "adk.inbound"))
+    if legacy is not None and legacy.agent_status != "RETIRED":
+        legacy.agent_status = "RETIRED"
+    return {"tool_contracts": contracts, "agents": [a.agent_code for a in agents],
+            "request_specs": sync_request_specs(session)}
 
 
 def main() -> None:

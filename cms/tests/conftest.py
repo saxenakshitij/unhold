@@ -94,3 +94,14 @@ def client(db_ready):
 @pytest.fixture()
 def programs():
     return {"card": PROGRAM_CC, "line": PROGRAM_CL}
+
+
+@pytest.fixture()
+def outbound_agent():
+    """Run the tool functions the way the outbound campaign agents do (legacy mode, which
+    the checkpoint allows only for those four agents)."""
+    from agents.tools import CURRENT_AGENT_CODE
+
+    token = CURRENT_AGENT_CODE.set("outbound.predue")
+    yield "outbound.predue"
+    CURRENT_AGENT_CODE.reset(token)

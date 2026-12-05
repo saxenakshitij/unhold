@@ -19,12 +19,14 @@ from typing import Any, Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from agents.harness import locale
 from agents.tool_contracts import BY_NAME, TOOL_CONTRACTS
 from cms.core.ids import new
 from cms.domain.agent_sheets import AgentSheet, load_sheets
 from cms.domain.catalogue import BY_CODE
 from cms.models import VoiceAgent
-from cms.models_agent import AgentVersion, ToolContract
+from cms.domain import request_specs
+from cms.models_agent import AgentVersion, RequestSpec, ToolContract
 
 CONFIG_SCHEMA = 1
 DEFAULT_TEMPERATURE = 0.2
@@ -47,6 +49,11 @@ def config_from_sheet(sheet: AgentSheet, *, model: str,
         "requires_verification": sheet.requires_verification,
         "max_turns_per_task": sheet.max_turns_per_task,
         "languages": list(sheet.languages),
+        #: language -> hash of its locale pack (wording, names, numbers), pinned like the
+        #: prompt components: a pack edit reaches callers only through a new version.
+        "locales": {lang: locale.pack_hash(lang) for lang in sheet.languages},
+        #: request code -> hash of its specification (specs/requests), pinned the same way.
+        "specs": request_specs.hashes(sheet.owns_codes),
         #: type -> {language mode -> exact prompt_component id}, resolved once when the
         #: version is created and never re-resolved at runtime (shared ones included).
         "prompt_components": prompt_components or {},
@@ -88,6 +95,35 @@ def sync_tool_contracts(session: Session) -> dict[str, int]:
     return counts
 
 
+def sync_request_specs(session: Session) -> dict[str, int]:
+    """Publish ``specs/requests`` (one row per content hash; a changed file retires the
+    previous row for its code)."""
+    counts = {"created": 0, "unchanged": 0, "retired": 0}
+    now = datetime.now(timezone.utc)
+    rows = list(session.scalars(select(RequestSpec)))
+    published = {(r.code, r.content_hash): r for r in rows}
+    current = request_specs.load_all()
+    for code, spec in current.items():
+        if (code, spec.hash) in published:
+            row = published[(code, spec.hash)]
+            if row.status != "ACTIVE":
+                row.status = "ACTIVE"
+            counts["unchanged"] += 1
+            continue
+        session.add(RequestSpec(
+            request_spec_id=new("request_spec"), code=code, version=int(spec["version"]),
+            kind=spec.kind, status="ACTIVE", content=spec.data, content_hash=spec.hash,
+            synced_at=now))
+        counts["created"] += 1
+    for row in rows:
+        spec = current.get(row.code)
+        if row.status == "ACTIVE" and (spec is None or spec.hash != row.content_hash):
+            row.status = "RETIRED"
+            counts["retired"] += 1
+    session.flush()
+    return counts
+
+
 def seed_agents_from_sheets(session: Session, *, model: str,
                             sheets: Iterable[AgentSheet] | None = None) -> list[VoiceAgent]:
     """One agent per sheet, each with a bootstrap ACTIVE v1 that pins its prompt
@@ -114,6 +150,7 @@ def seed_agents_from_sheets(session: Session, *, model: str,
         agents.append(agent)
 
     prompt_components.load_bootstrap(session)
+    sync_request_specs(session)
     for sheet, agent in zip(sheet_list, agents):
         has_version = session.scalar(
             select(AgentVersion.agent_version_id)
@@ -184,6 +221,14 @@ def drift_problems(session: Session, *, sheets: Iterable[AgentSheet] | None = No
             problems.append(f"{sheet.agent_id}: owns_codes differ from the sheet")
         if sorted(active.config.get("tools", [])) != sorted(sheet.tools):
             problems.append(f"{sheet.agent_id}: tools differ from the sheet")
+        pinned_specs = active.config.get("specs") or {}
+        if pinned_specs != request_specs.hashes(sheet.owns_codes):
+            problems.append(f"{sheet.agent_id}: request specs differ from the ones the ACTIVE "
+                            f"version pinned")
+        for lang in active.config.get("languages", []):
+            if (active.config.get("locales") or {}).get(lang) != locale.pack_hash(lang):
+                problems.append(f"{sheet.agent_id}: locale pack {lang} differs from the one "
+                                f"the ACTIVE version pinned")
 
     for tool in {t for v in active_versions(session) for t in v.config.get("tools", [])}:
         row, code = contracts.get(tool), BY_NAME.get(tool)

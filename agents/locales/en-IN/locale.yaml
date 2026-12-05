@@ -1,0 +1,38 @@
+id: en-IN
+name: English (India)
+script: Latn
+fallback: null
+speech:
+  stt: en-IN
+  tts: en-IN
+numbers:
+  grouping: indian
+  rupee:
+  - rupee
+  - rupees
+  paise:
+  - paisa
+  - paise
+  and: and
+  percent: percent
+  digit_separator: ' '
+calendar:
+  date: '{day} {month}'
+  date_with_year: '{day} {month} {year}'
+  months:
+  - January
+  - February
+  - March
+  - April
+  - May
+  - June
+  - July
+  - August
+  - September
+  - October
+  - November
+  - December
+aliases:
+- en
+- en-in
+- english

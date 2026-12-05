@@ -1,0 +1,84 @@
+code: CARD_BLOCK
+kind: request
+version: 2
+intent: Stop a card from being used right away because it is lost, stolen or must not be used.
+journeys: [card.lost_card, card.stolen_card, card.unknown_card]
+preconditions:
+  verification: required
+  account:
+    - the card belongs to this account and is not already blocked
+  policy_checks: [disallow_open_duplicate]
+required:
+  - field: card_id
+    type: record_id
+    source: tool:list_cards
+    ask: Which card is it? You can tell me the last four digits.
+  - field: reason
+    target: reason
+    type: text
+    source: caller
+    infer: true
+  - field: mode
+    type: enum
+    values: [TEMPORARY, PERMANENT]
+    source: catalogue
+    optional: true
+workflow:
+  - step: identify_card
+    tool: list_cards
+    do: Find the card by its last four digits. If the caller does not know which, describe each active card by variant and last four digits and ask. Never ask for the full card number.
+  - step: raise_request
+    tool: log_service_request
+    do: Call log_service_request with CARD_BLOCK, the card_id from list_cards and the reason in the caller's own words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+  - step: confirm
+    who: harness
+    do: Reads the action back from the stored arguments and waits for a clear yes.
+  - step: execute
+    who: harness
+    do: Runs the confirmed block once and reports the outcome from the operation record.
+decision_rules:
+  - when: the caller says the card is lost or stolen
+    then: proceed
+    note: Block now; do not wait for anything else. Use their words as the reason.
+  - when: the caller only says they want the card blocked
+    then: proceed
+    note: Use their words as the reason. Do not ask why.
+  - when: the card is already blocked
+    then: explain
+    note: Nothing needs changing. Finish with status DENIED and tell the caller it is already blocked.
+  - when: the caller reports spends they do not recognise
+    then: offer
+    note: Put FRAUD in follow_up_intents so it is reported after the block.
+  - when: the card is lost, stolen or damaged
+    then: offer
+    note: Put CARD_REPLACEMENT in follow_up_intents so a replacement is offered after the block. Do not mention fees or delivery now.
+  - when: the caller only wants to stop using a card that still works
+    then: explain
+    note: That is a permanent block (PERM_CARD_BLOCK_UNBLOCK), not this one. Never put CARD_REPLACEMENT in follow_up_intents.
+  - when: the caller wants a pause they can undo
+    then: offer
+    note: Use TEMP_CARD_BLOCK_UNBLOCK instead.
+  - when: the card is lost or stolen
+    then: explain
+    note: The block is applied as a temporary block (mode TEMPORARY, the default) so it can be lifted if the card turns up. Never set mode yourself. A replacement card permanently retires the old one.
+confirmation:
+  template: CARD_BLOCK
+  args:
+    card: {field: card_id, render: card}
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CARD_BLOCK
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The card stops working immediately and stays blocked until it is unblocked or replaced; a replacement permanently retires it.
+examples:
+  valid:
+    - parameters: {card_id: "{card_id}"}
+  invalid:
+    - parameters: {}
+      error: CARD_REQUIRED

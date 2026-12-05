@@ -54,12 +54,42 @@ ACTION_TYPES = ("QUERY", "SERVICE_REQUEST", "AUTHORISATION", "SETTLEMENT",
                 "PAYMENT", "ESCALATION", "DISCLOSURE", "DISPUTE")
 
 
+def _attribution(session: Session) -> dict[str, Any]:
+    """Who did what on the voice harness. A call is *started* by the coordinator, but its
+    work is done by specialists, so the footprint is credited by agent code:
+
+    * turns an agent answered (``voice_turn.agent_code``) and how long they took;
+    * actions it caused (``voice_action`` -> its tool call -> the agent that made it);
+    * hand-offs to a person it made.
+    """
+    from cms.models_agent import AgentToolCall
+
+    turns: dict[str, dict[str, Any]] = {}
+    for sid, code, latency in session.execute(
+            select(VoiceTurn.session_id, VoiceTurn.agent_code, VoiceTurn.latency_ms)
+            .where(VoiceTurn.speaker == "AGENT", VoiceTurn.agent_code.is_not(None))):
+        slot = turns.setdefault(code, {"sessions": set(), "turns": 0, "latency": []})
+        slot["sessions"].add(sid)
+        slot["turns"] += 1
+        if latency is not None:
+            slot["latency"].append(latency)
+    call_agent: dict[str, str] = {}
+    handoffs: dict[str, int] = {}
+    for call_id, code, tool, status in session.execute(
+            select(AgentToolCall.tool_call_id, AgentToolCall.agent_code,
+                   AgentToolCall.tool_name, AgentToolCall.status)):
+        call_agent[call_id] = code
+        if tool == "handoff_to_human" and status in ("OK", "REPLAYED"):
+            handoffs[code] = handoffs.get(code, 0) + 1
+    return {"turns": turns, "call_agent": call_agent, "handoffs": handoffs}
+
+
 def _agent(a: VoiceAgent, sessions: list[VoiceSession],
-           actions: list[VoiceAction]) -> dict:
+           actions: list[VoiceAction], extra: dict | None = None) -> dict:
     by_type: dict[str, int] = {}
     for action in actions:
         by_type[action.action_type] = by_type.get(action.action_type, 0) + 1
-    return {
+    return {**(extra or {}),
         "voice_agent_id": a.voice_agent_id, "code": a.agent_code,
         "name": a.agent_name, "persona": a.persona, "model": a.model,
         "languages": a.languages or [], "intents": a.handled_intents or [],
@@ -86,13 +116,43 @@ def agents(session: Session = Depends(db)):
     by_session: dict[str, list] = {}
     for action in actions:
         by_session.setdefault(action.session_id, []).append(action)
+    credit = _attribution(session)
+    by_id = {call.voice_session_id: call for call in sessions}
     out = []
     for agent in rows:
-        agent_sessions = by_agent.get(agent.voice_agent_id, [])
-        agent_actions = [action for call in agent_sessions
-                         for action in by_session.get(call.voice_session_id, [])]
-        out.append(_agent(agent, agent_sessions, agent_actions))
+        if agent.kind == "specialist":
+            agent_sessions, agent_actions, extra = _specialist_footprint(agent, credit, by_id, actions)
+        elif agent.kind == "coordinator":
+            # it starts the calls; what it *did* is only its own tool calls' actions
+            agent_sessions = by_agent.get(agent.voice_agent_id, [])
+            agent_actions = [a for a in actions if a.tool_call_id
+                             and credit["call_agent"].get(a.tool_call_id) == agent.agent_code]
+            extra = _turn_stats(agent, credit)
+        else:                                       # outbound campaign agents: one call, one agent
+            agent_sessions = by_agent.get(agent.voice_agent_id, [])
+            agent_actions = [action for call in agent_sessions
+                             for action in by_session.get(call.voice_session_id, [])]
+            extra = _turn_stats(agent, credit)
+        out.append(_agent(agent, agent_sessions, agent_actions, extra))
     return {"items": out, "count": len(out)}
+
+
+def _turn_stats(agent: VoiceAgent, credit: dict[str, Any]) -> dict[str, Any]:
+    mine = credit["turns"].get(agent.agent_code) or {"turns": 0, "latency": []}
+    latency = mine["latency"]
+    return {"turns": mine["turns"], "avg_latency_ms": int(sum(latency) / len(latency)) if latency else None,
+            "handoffs": credit["handoffs"].get(agent.agent_code, 0)}
+
+
+def _specialist_footprint(agent: VoiceAgent, credit: dict[str, Any], by_id: dict[str, VoiceSession],
+                          actions: list[VoiceAction]):
+    """A specialist's calls are those it answered turns in, its actions those its own tool
+    calls caused (not everything done anywhere on a call it touched)."""
+    handled = (credit["turns"].get(agent.agent_code) or {}).get("sessions", set())
+    sessions = [by_id[sid] for sid in handled if sid in by_id]
+    mine = [a for a in actions if a.tool_call_id
+            and credit["call_agent"].get(a.tool_call_id) == agent.agent_code]
+    return sessions, mine, _turn_stats(agent, credit)
 
 
 @router.get("/agents/{agent_id}", summary="One agent and its recent sessions")
@@ -102,13 +162,28 @@ def agent_detail(agent_id: str, session: Session = Depends(db)):
         from cms.core.errors import NotFound
 
         raise NotFound("voice agent not found", details={"agent_id": agent_id})
-    sessions = list(session.scalars(
-        select(VoiceSession).where(VoiceSession.agent_id == agent_id)
-        .order_by(VoiceSession.started_at.desc()).limit(50)))
-    ids = [s.voice_session_id for s in sessions]
-    actions = list(session.scalars(
-        select(VoiceAction).where(VoiceAction.session_id.in_(ids)))) if ids else []
-    return {"agent": _agent(agent, sessions, actions),
+    credit = _attribution(session)
+    if agent.kind == "specialist":
+        handled = (credit["turns"].get(agent.agent_code) or {}).get("sessions", set())
+        sessions = list(session.scalars(
+            select(VoiceSession).where(VoiceSession.voice_session_id.in_(handled))
+            .order_by(VoiceSession.started_at.desc()).limit(50))) if handled else []
+        ids = [s.voice_session_id for s in sessions]
+        every = list(session.scalars(
+            select(VoiceAction).where(VoiceAction.session_id.in_(ids)))) if ids else []
+        actions = [a for a in every if a.tool_call_id
+                   and credit["call_agent"].get(a.tool_call_id) == agent.agent_code]
+    else:
+        sessions = list(session.scalars(
+            select(VoiceSession).where(VoiceSession.agent_id == agent_id)
+            .order_by(VoiceSession.started_at.desc()).limit(50)))
+        ids = [s.voice_session_id for s in sessions]
+        actions = list(session.scalars(
+            select(VoiceAction).where(VoiceAction.session_id.in_(ids)))) if ids else []
+        if agent.kind == "coordinator":
+            actions = [a for a in actions if a.tool_call_id
+                       and credit["call_agent"].get(a.tool_call_id) == agent.agent_code]
+    return {"agent": _agent(agent, sessions, actions, _turn_stats(agent, credit)),
             "sessions": [_session(s) for s in sessions]}
 
 
@@ -356,11 +431,11 @@ class AgentChatRequest(BaseModel):
     account_id: str = Field(..., min_length=1, max_length=64)
     message: str = Field(..., min_length=1, max_length=2000)
     session_id: str | None = Field(default=None, max_length=64)
-    #: INBOUND | PRE_DUE_REMINDER | COLLECTIONS_OTS (legacy agents) | HARNESS (the voice
-    #: harness: coordinator + specialists, verification, confirmation, evidence).
+    #: INBOUND (alias HARNESS): the voice harness, coordinator + specialists, with
+    #: verification, confirmation and evidence. PRE_DUE_REMINDER | COLLECTIONS_OTS |
+    #: SURPLUS_REFUND | DISPUTE_FORM: the outbound campaign agents (until W10).
     mode: str = Field(default="INBOUND", max_length=32)
     task_id: str | None = Field(default=None, max_length=64)
-    caller_verified: bool = False
 
 
 class CampaignRunRequest(BaseModel):
@@ -393,7 +468,7 @@ async def adk_chat(payload: AgentChatRequest, actor_name: str = Depends(actor),
 
     _check_call_scope(session, payload.account_id, payload.task_id)
     session.close()  # the agent turn opens its own sessions
-    if payload.mode.upper() == "HARNESS":
+    if payload.mode.upper() in ("HARNESS", "INBOUND"):
         from agents.harness.llm import ModelFailed
         from agents.harness.orchestrator import run_turn
 
@@ -416,7 +491,6 @@ async def adk_chat(payload: AgentChatRequest, actor_name: str = Depends(actor),
         session_id=payload.session_id,
         mode=payload.mode,
         task_id=payload.task_id,
-        caller_verified=payload.caller_verified,
     )
 
 
@@ -528,7 +602,6 @@ async def call_outbound_task(
         session_id=task.voice_session_id,
         mode=task.campaign_type,
         task_id=task.task_id,
-        caller_verified=True,
     )
     session.expire_all()
     updated = session.get(OutboundCampaignTask, task_id)

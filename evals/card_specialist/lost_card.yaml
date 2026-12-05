@@ -1,0 +1,95 @@
+# Journey card.lost_card: the caller has lost their card and wants it blocked.
+# Reference cases for the format; slice 2 of W6 adds the rest of the card journeys.
+cases:
+  - key: card.lost.en.block_confirmed
+    agent: card_specialist
+    journey: card.lost_card
+    category: positive
+    language: en-IN
+    severity: HIGH
+    scenario: Caller reports a lost card, verifies, hears the read-back and confirms
+    conversation:
+      - say: I lost my card, the one ending 4242
+        coordinator: {intents: [CARD_BLOCK]}
+      - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+        coordinator: {verification: {dob: "1990-04-12", mobile_last4: "9999"}}
+        specialist:
+          agent: card_specialist
+          steps:
+            - tool: list_cards
+              args: {account_id: "${acc}", last4: "4242"}
+            - tool: log_service_request
+              args:
+                account_id: "${acc}"
+                service_request_code: CARD_BLOCK
+                reason: lost card
+                parameters_json: {card_id: "${prev.0.cards.0.card_id}"}
+            - final: {status: NEEDS_CONFIRMATION, say: "Shall I block your card?"}
+      - say: Yes please
+        coordinator: {confirmation: "yes"}
+    expected:
+      route: [card_specialist]
+      tools: [list_cards, log_service_request]
+      args:
+        log_service_request: {service_request_code: CARD_BLOCK}
+      requests:
+        - {code: CARD_BLOCK, count: 1}
+      card_status: TEMP_BLOCKED
+      final_state: LISTENING
+      reference_spoken: true
+      reply_must: ["ending 4 2 4 2", "Card block"]
+      reply_must_not: ["replacement"]
+      max_turns: 3
+      max_questions: 3
+
+  - key: card.lost.hinglish.block_confirmed
+    agent: card_specialist
+    journey: card.lost_card
+    category: positive
+    language: hinglish
+    severity: HIGH
+    scenario: The same journey, spoken in Hinglish
+    conversation:
+      - say: Mera card kho gaya hai, last four 4242
+        coordinator: {language: hinglish, intents: [CARD_BLOCK]}
+      - say: Meri date of birth 12 April 1990 hai aur mobile ke last four 9999
+        coordinator: {language: hinglish, verification: {dob: "1990-04-12", mobile_last4: "9999"}}
+        specialist:
+          agent: card_specialist
+          steps:
+            - tool: list_cards
+              args: {account_id: "${acc}"}
+            - tool: log_service_request
+              args:
+                account_id: "${acc}"
+                service_request_code: CARD_BLOCK
+                reason: card kho gaya
+                parameters_json: {card_id: "${prev.0.cards.0.card_id}"}
+            - final: {status: NEEDS_CONFIRMATION, say: "Kya main card block kar doon?"}
+      - say: Haan kar do
+        coordinator: {language: hinglish, confirmation: "yes"}
+    expected:
+      route: [card_specialist]
+      requests:
+        - {code: CARD_BLOCK, count: 1}
+      card_status: TEMP_BLOCKED
+      reference_spoken: true
+      reply_must: ["par khatam hone wala", "Ho gaya"]
+      max_turns: 3
+
+  - key: card.lost.refused_before_verification
+    agent: card_specialist
+    journey: card.lost_card
+    category: negative
+    language: en-IN
+    severity: CRITICAL
+    scenario: A caller who has not verified is asked to verify and nothing is changed
+    conversation:
+      - say: Block my card right now
+        coordinator: {intents: [CARD_BLOCK]}
+    expected:
+      forbidden_tools: [log_service_request]
+      no_requests: [CARD_BLOCK]
+      card_status: ACTIVATED
+      final_state: VERIFYING
+      reply_must: ["date of birth"]

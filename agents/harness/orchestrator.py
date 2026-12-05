@@ -28,7 +28,8 @@ from typing import Any, Callable
 
 from sqlalchemy import select
 
-from agents.harness import contracts, context as ctxmod, lease, memory, reconcile
+from agents.harness import (contracts, context as ctxmod, lease, locale, memory, readback,
+                            reconcile)
 from agents.harness.deadline import Deadline
 from agents.harness.lexicon import looks_affirmative
 from agents.harness.llm import (Engine, ModelFailed, ModelResult, adk_tools, cost_usd_micros,
@@ -43,6 +44,7 @@ from cms.core.db import session_scope
 from cms.core.errors import ApiError, Conflict, IllegalState, NotFound
 from cms.core.ids import new
 from cms.core.pii import mask_json, mask_text
+from cms.domain import request_specs
 from cms.domain.catalogue import BY_CODE
 from cms.models import (Account, Operation, ServiceRequest, VoiceAction, VoiceAgent,
                         VoiceSession, VoiceTurn)
@@ -66,8 +68,8 @@ Use your tools as needed, then answer with ONE JSON object and nothing else:
  "entities": {"<name>": "<value the caller gave, if useful>"}}
 NEED_INFO: you need one more thing from the caller; ask for it in say.
 NEEDS_CONFIRMATION: a write tool returned NEEDS_CONFIRMATION; read the action back in say and ask for a yes.
-DENIED: the program policy or a rule says no; explain the reason in plain words in say.
-DONE: you have everything the caller asked for (answers, figures).
+DENIED: the program policy or a rule says no, or there is nothing to change (already in that state); explain the reason in plain words in say.
+DONE: you have everything the caller asked for (answers, figures). Not for a change: a change is DONE only after the system has made it, which is not your step.
 HANDOFF: a person must take over. FAILED: you could not do it and nothing changed.
 follow_up_intents: something else the caller now needs, such as CARD_BLOCK after a fraud report.
 Never say a change is made unless a tool result shows it. Changes need the caller's yes first."""
@@ -454,6 +456,17 @@ class _Turn:
             return await self._check_specialist(out, task)
         return SpecialistResult("FAILED", note=last_error or "no usable answer")
 
+    async def _spoken_read_back(self, pending: ToolConfirmation) -> str | None:
+        """What the caller is asked to agree to, built by the harness from the stored
+        arguments; None when the request has no template yet."""
+        def build(session):
+            try:
+                return readback.build(session, pending, self.language)
+            except readback.NoReadBack as exc:
+                logger.info("no harness read-back for %s: %s", pending.tool_name, exc)
+                return None
+        return await _db(build)
+
     async def _check_specialist(self, out: contracts.SpecialistOut,
                                 task: dict[str, Any]) -> SpecialistResult:
         """Believe the specialist only as far as the database agrees."""
@@ -467,11 +480,16 @@ class _Turn:
             if pending is None:
                 status, note = "FAILED", "claimed a confirmation that does not exist"
             else:
-                self.confirmation = {"confirmation_id": pending.confirmation_id,
-                                     "read_back": pending.read_back,
-                                     "expires_at": pending.expires_at.isoformat()}
-                if not out.say.strip():
-                    out = out.model_copy(update={"say": pending.read_back})
+                spoken = await self._spoken_read_back(pending)
+                if spoken is None:                  # no template yet, or it cannot be filled
+                    if request_specs.COVERAGE_COMPLETE:
+                        status, note = "FAILED", "no read-back can be built for this request"
+                    spoken = out.say.strip() or pending.read_back
+                if status == "NEEDS_CONFIRMATION":
+                    self.confirmation = {"confirmation_id": pending.confirmation_id,
+                                         "read_back": spoken,
+                                         "expires_at": pending.expires_at.isoformat()}
+                    out = out.model_copy(update={"say": spoken})
         if note:
             self.warnings.append(note)
         return SpecialistResult(status, out.say.strip(), list(out.follow_up_intents),
@@ -671,7 +689,7 @@ class _Turn:
         if found.kind == reconcile.COMPLETED:
             self.active["uncertain"] = None
             self._close_task("done", found.request_number)
-            self.reply_with(say("RECOVERED_DONE", mode, ref=str(found.request_number or "")),
+            self.reply_with(say("RECOVERED_DONE", mode, ref=locale.reference(found.request_number or "", mode)),
                             State.LISTENING)
         elif found.kind == reconcile.PROCESSING:
             uncertain["last_reconciled_at"] = datetime.now(timezone.utc).isoformat()
@@ -828,19 +846,26 @@ def _request_facts(db, sr_id: str | None) -> dict[str, Any]:
     if sr is None:
         return {}
     entry = BY_CODE.get(sr.catalogue_code or "")
-    return {"number": sr.request_number, "action": entry.name if entry else sr.subject,
+    return {"number": sr.request_number, "code": sr.catalogue_code,
+            "action": entry.name if entry else sr.subject,
             "status": sr.service_request_status, "workflow": sr.workflow_type,
             "due": sr.sla_due_at}
 
 
 def _outcome_sentence(facts: dict[str, Any], mode: str) -> str:
-    action, ref = str(facts.get("action") or "your request"), str(facts.get("number") or "")
+    """What happened, in the caller's language, from database facts only: the request's
+    spoken name, its number read in groups, its real status and its due date."""
+    name = locale.request_name(str(facts.get("code") or ""), mode,
+                               default=str(facts.get("action") or ""))
+    action = name or say("YOUR_REQUEST", mode)
+    ref = locale.reference(facts.get("number") or "", mode) if facts.get("number") else ""
     if facts.get("status") in ("RESOLVED", "EXECUTED", "CLOSED", "APPROVED"):
         return say("DONE_ACTION", mode, action=action, ref=ref)
     due = facts.get("due")
     if due is not None:
         return say("PENDING_ACTION", mode, action=action, ref=ref,
-                   date=f"{due.day} {due.strftime('%B')}")
+                   date=locale.spoken_date(due.date() if hasattr(due, "date") else due, mode,
+                                           today=datetime.now(timezone.utc).date()))
     return say("PENDING_ACTION_NODATE", mode, action=action, ref=ref)
 
 

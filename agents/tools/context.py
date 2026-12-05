@@ -1,14 +1,15 @@
 """Who is calling a tool, for which call, under which rules.
 
-One ``ToolContext`` per tool invocation. The voice harness (W5) sets it explicitly
-with ``use_context(harness_context(...))``: harness mode turns on every gate (allow-
-list, verification, confirmation). The current ``/chat`` runtime still sets the old
+One ``ToolContext`` per tool invocation. The voice harness sets it explicitly with
+``use_context(harness_context(...))``: harness mode turns on every gate (allow-list,
+verification, confirmation). The outbound campaign agents still set the old
 ``CURRENT_*`` context variables; ``current_context`` turns those into a legacy-mode
 context.
 
-Legacy mode is temporary. It ends for inbound in W6 (when the eight sheet agents
-replace ``adk.inbound`` on ``/chat``, together with ``CMS_REQUIRE_CALLER_VERIFICATION``)
-and for outbound in W10. A sheet agent is never allowed to run in legacy mode.
+Legacy mode is temporary and closed: it is allowed only for the four outbound agents
+(``LEGACY_AGENT_CODES``) until W10 moves them onto the harness. Inbound ended in W6.
+Any other agent code in legacy mode, including the retired ``adk.inbound`` and every
+sheet agent, is refused by the checkpoint.
 """
 from __future__ import annotations
 
@@ -19,6 +20,10 @@ from functools import lru_cache
 from typing import Iterator
 
 HARNESS, LEGACY = "harness", "legacy"
+
+#: The only agents that may still run without the harness gates (until W10).
+LEGACY_AGENT_CODES = frozenset({"outbound.predue", "outbound.collections",
+                                "outbound.surplus", "outbound.dispute"})
 
 
 @dataclass(frozen=True)
@@ -37,17 +42,13 @@ class ToolContext:
     #: The task the agent is working on, e.g. a catalogue code. Recorded on
     #: confirmations so a topic switch can cancel them.
     task_ref: str | None = None
-    #: Legacy only: the old trusted flag behind CMS_REQUIRE_CALLER_VERIFICATION.
-    caller_verified: bool = False
 
 
 # -- legacy context variables (set by agents/runtime.py today) --------------------
 CURRENT_VOICE_SESSION_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "CURRENT_VOICE_SESSION_ID", default=None)
 CURRENT_AGENT_CODE: contextvars.ContextVar[str] = contextvars.ContextVar(
-    "CURRENT_AGENT_CODE", default="adk.inbound")
-CURRENT_CALLER_VERIFIED: contextvars.ContextVar[bool] = contextvars.ContextVar(
-    "CURRENT_CALLER_VERIFIED", default=False)
+    "CURRENT_AGENT_CODE", default="")
 #: The account this call is about. Tools refuse any other: the model chooses the
 #: arguments, so a caller must not be able to talk it onto someone else's account.
 CURRENT_ACCOUNT_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar(
@@ -66,8 +67,7 @@ def current_context() -> ToolContext:
         return explicit
     return ToolContext(
         session_id=CURRENT_VOICE_SESSION_ID.get(), account_id=CURRENT_ACCOUNT_ID.get(),
-        agent_code=CURRENT_AGENT_CODE.get(), mode=LEGACY,
-        caller_verified=CURRENT_CALLER_VERIFIED.get(), turn_id=CURRENT_TURN_ID.get())
+        agent_code=CURRENT_AGENT_CODE.get(), mode=LEGACY, turn_id=CURRENT_TURN_ID.get())
 
 
 @contextmanager

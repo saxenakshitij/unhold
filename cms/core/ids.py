@@ -42,6 +42,8 @@ PREFIXES = {
     "sequence": "seq",
     "snapshot": "snp",
     "finance_charge": "fc",
+    "fc_entry": "fce",
+    "activity": "act",
     "late_charge": "lpc",
     "entry": "ent",
     "ledger_account": "led",

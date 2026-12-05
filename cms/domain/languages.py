@@ -84,7 +84,9 @@ _MARATHI = ("आहे", "नाही", "मला", "तुम्ही", "म
 _HARYANVI = ("सै", "कोनी", "थारा", "थारी", "थारे", "म्हारा", "म्हारी", "म्हारे", "म्हैं",
              "किसा", "करया", "बेरा")
 _DEVANAGARI_WORD = re.compile(r"[\u0900-\u097F]+")
-_ROMAN = {  # romanised marker words; two hits are needed
+# Romanised marker words; two different ones are needed. Words that are also
+# English banking terms (Telugu "emi" = "what", but EMI) are left out.
+_ROMAN = {
     "hinglish": ("kya", "hai", "hain", "nahi", "nahin", "mera", "meri", "mere", "aap", "aapka",
                  "kaise", "kab", "kitna", "kitne", "chahiye", "karna", "karo", "haan", "mujhe",
                  "paise", "kyun", "abhi", "batao", "bataiye", "theek"),
@@ -94,7 +96,7 @@ _ROMAN = {  # romanised marker words; two hits are needed
     "mr": ("mala", "tumhi", "aahe", "aahet", "pahije", "majha", "majhe", "tumcha", "kay zala"),
     "bn": ("ami", "tumi", "apni", "apnar", "kemon", "korbo", "korte", "taka", "bolun", "achhe"),
     "ta": ("enna", "vanakkam", "illai", "romba", "naan", "ungal", "enakku", "panam", "sollunga"),
-    "te": ("emi", "ledu", "nenu", "meeru", "cheppandi", "namaskaram", "kavali", "naaku", "dabbulu"),
+    "te": ("emiti", "enti", "ledu", "nenu", "meeru", "cheppandi", "namaskaram", "kavali", "naaku", "dabbulu"),
     "kn": ("naanu", "neevu", "yenu", "beku", "hegide", "namaskara", "nanage", "duddu", "maadi"),
 }
 _ROMAN_RE = {code: re.compile(r"\b(?:" + "|".join(re.escape(w) for w in words) + r")\b")
@@ -126,7 +128,7 @@ def detect(text: str | None) -> str | None:
     low = text.lower()
     best, hits = None, 0
     for code, rx in _ROMAN_RE.items():
-        n = len(rx.findall(low))
+        n = len(set(rx.findall(low)))
         if n > hits:
             best, hits = code, n
     return best if hits >= 2 else None

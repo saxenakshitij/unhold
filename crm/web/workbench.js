@@ -1274,9 +1274,20 @@ async function renderComms() {
     if (state.commQ) q.set("q", state.commQ);
     const data = await api(`${CMS}/communications?${q}`);
     const by = data.by_status || {};
+    const smtp = data.smtp || {};
     const canResend = canFeature("comms", "resend_statement");
     const tone = (s) => s === "BOUNCED" ? "bad" : s === "OPENED" || s === "DELIVERED" ? "ok" : "warn";
     body.innerHTML = `
+      <div class="card" style="margin-bottom:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:10px">
+          ${badge(smtp.configured ? "SMTP CONNECTED" : "PREVIEW MODE", smtp.configured ? "ok" : "info")}
+          <span class="muted" style="font-size:12.5px">
+            ${smtp.configured
+              ? `Sending branded HTML + PDF statements via <strong class="mono">${esc(smtp.host)}:${esc(String(smtp.port || 587))}</strong> from <strong class="mono">${esc(smtp.from_email)}</strong>${smtp.override_to ? ` (override → <strong class="mono">${esc(smtp.override_to)}</strong>)` : ""}`
+              : `Branded HTML + PDF statements are generated &amp; previewable. Set <span class="mono">SMTP_HOST</span>, <span class="mono">SMTP_USERNAME</span>, <span class="mono">SMTP_PASSWORD</span> in <span class="mono">.env</span> to send real e-mails.`}
+          </span>
+        </div>
+      </div>
       <div class="kpis">
         ${["", "DELIVERED", "OPENED", "BOUNCED"].map((k) => `<button class="kpi ${k === "BOUNCED" && by.BOUNCED ? "bad" : ""}" data-comm-status="${k}" aria-pressed="${(state.commStatus || "") === k}">
           <span class="l">${k ? esc(humanize(k)) : "All statement e-mails"}</span>
@@ -1300,6 +1311,7 @@ async function renderComms() {
               <td>${esc(humanize(c.trigger))}<div class="muted" style="font-size:11px">${esc(c.triggered_by || "")}</div></td>
               <td>${badge(c.delivery_status, tone(c.delivery_status))}${c.failure_reason ? `<div class="muted" style="font-size:11px">${esc(c.failure_reason)}</div>` : ""}</td>
               <td><div class="row-actions">
+                ${c.email_preview_url ? `<a class="btn btn-secondary btn-sm" href="${esc(c.email_preview_url)}" target="_blank" rel="noreferrer">Preview HTML</a>` : ""}
                 ${c.statement_pdf_url ? `<a class="btn btn-secondary btn-sm" href="${esc(c.statement_pdf_url)}" target="_blank" rel="noreferrer">PDF</a>` : ""}
                 ${canResend ? `<button class="btn btn-secondary btn-sm" data-resend-bill="${esc(c.bill_id)}">Re-send</button>` : ""}</div></td>
             </tr>`).join("") || `<tr><td colspan="7">${emptyCta({ icon: "mail", title: "No statement e-mails", text: "A statement is e-mailed to the customer every time a statement is generated." })}</td></tr>`}</tbody>

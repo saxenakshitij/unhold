@@ -52,7 +52,11 @@ def build_program_policy_brief(account_id: str) -> str:
             for fp in fee_policies:
                 r = fp.rules or {}
                 method = str(r.get("method") or r.get("calculation_method") or "").upper()
-                if method == "FLAT" or r.get("amount_paise") is not None or r.get("flat_amount_paise") is not None:
+                if r.get("mad_paid_percentage_bp") or r.get("mad_unpaid_percentage_bp"):
+                    mp = float(r.get("mad_paid_percentage_bp") or r.get("percentage_bp") or 0) / 100
+                    mu = float(r.get("mad_unpaid_percentage_bp") or r.get("percentage_bp") or 0) / 100
+                    desc = f"Revolving (MAD paid): {mp:.2f}% APR | Delinquent (MAD unpaid): {mu:.2f}% APR (excludes EMI Principal) + {gst_pct:.0f}% GST"
+                elif method == "FLAT" or r.get("amount_paise") is not None or r.get("flat_amount_paise") is not None:
                     amt = r.get("amount_paise") if r.get("amount_paise") is not None else r.get("flat_amount_paise", 0)
                     desc = f"Flat INR {int(amt) / 100:,.2f} + {gst_pct:.0f}% GST"
                 elif method == "PERCENTAGE" or r.get("rate_bp") is not None or r.get("percentage_bp") is not None:

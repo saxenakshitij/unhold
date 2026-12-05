@@ -188,7 +188,8 @@ care need) or by the voice agents, which also detect them in what the customer
 says. While a signal is open, reminder, collections, offer and activation calls are
 held. Each agent turn is scored for confidence; two low turns in a row
 (below `CMS_AGENT_MIN_CONFIDENCE`, default 60) or a care signal hands the call to
-a person.
+a person. A chat turn that gets no answer from the model within
+`CMS_AGENT_TURN_TIMEOUT_S` (default 90 seconds) returns `AGENT_TIMEOUT` (504).
 
 **Languages** — the agents speak English, Hindi, Hinglish, Punjabi, Haryanvi,
 Marathi, Bengali, Tamil, Kannada and Telugu (`cms/domain/languages.py`). Each turn

@@ -78,6 +78,205 @@ def list_transactions(account_id: str, limit: int = 100, session: Session = Depe
             "hold_count": len(holds), "posted_count": len(posted)}
 
 
+@router.get("/accounts/{account_id}/simulation-timeline",
+            summary="Account 360 daily entry accruals, EOD/SOD job statuses, and API/process log")
+def account_simulation_timeline(account_id: str, session: Session = Depends(db)):
+    from cms.models import (AccountActivityLog, BalanceSnapshot, DayRun,
+                            FinancialCharge, FinancialChargeEntry, JobRun,
+                            Simulation, SimulationAccount)
+
+    AccountService(session).get(account_id)
+
+    # 1. Simulation link (if account was simulated)
+    sim_link = session.scalar(
+        select(SimulationAccount)
+        .where(SimulationAccount.account_id == account_id)
+        .order_by(SimulationAccount.created_at.desc())
+        .limit(1)
+    )
+    sim_obj = session.get(Simulation, sim_link.simulation_id) if sim_link else None
+    sim_meta = (
+        {
+            "simulation_id": sim_obj.simulation_id,
+            "simulation_name": sim_obj.simulation_name,
+            "start_date": sim_obj.start_date.isoformat(),
+            "current_date": sim_obj.current_date.isoformat(),
+            "simulation_status": sim_obj.simulation_status,
+        }
+        if sim_obj
+        else None
+    )
+
+    # 2. Daily financial charge accruals with per-entry due amount breakdown
+    fc_rows = list(session.scalars(
+        select(FinancialCharge)
+        .where(FinancialCharge.account_id == account_id)
+        .order_by(FinancialCharge.accrual_date.desc())
+    ))
+    fce_rows = list(session.scalars(
+        select(FinancialChargeEntry)
+        .where(FinancialChargeEntry.account_id == account_id)
+        .order_by(FinancialChargeEntry.accrual_date.desc(),
+                  FinancialChargeEntry.value_date.asc(),
+                  FinancialChargeEntry.entry_id.asc())
+    ))
+    entries_by_fc: dict[str, list[dict]] = {}
+    for fe in fce_rows:
+        entries_by_fc.setdefault(fe.financial_charge_id, []).append({
+            "entry_accrual_id": fe.entry_accrual_id,
+            "entry_id": fe.entry_id,
+            "transaction_number": fe.transaction_number,
+            "accrual_date": fe.accrual_date.isoformat(),
+            "ledger_code": fe.ledger_code,
+            "narrative": fe.narrative,
+            "merchant_name": fe.merchant_name,
+            "value_date": fe.value_date.isoformat() if fe.value_date else None,
+            "original_amount_paise": fe.original_amount_paise,
+            "due_amount_paise": fe.due_amount_paise,
+            "rate_bp": fe.rate_bp,
+            "tier": fe.tier,
+            "accrued_amount_paise": fe.accrued_amount_paise,
+            "charge_state": fe.charge_state,
+        })
+
+    daily_accruals = []
+    for fc in fc_rows:
+        ent_list = entries_by_fc.get(fc.financial_charge_id, [])
+        tier = ent_list[0]["tier"] if ent_list else None
+        daily_accruals.append({
+            "financial_charge_id": fc.financial_charge_id,
+            "accrual_date": fc.accrual_date.isoformat(),
+            "basis_paise": fc.basis_paise,
+            "rate_bp": fc.rate_bp,
+            "tier": tier,
+            "amount_paise": fc.amount_paise,
+            "charge_state": fc.charge_state,
+            "liquidated_on": fc.liquidated_on.isoformat() if fc.liquidated_on else None,
+            "voucher_id": fc.voucher_id,
+            "fee_charge_id": fc.fee_charge_id,
+            "entry_count": len(ent_list),
+            "entries": ent_list,
+        })
+
+    # 3. Daily EOD/SOD batch processes for this account's simulation (or snapshot dates)
+    if sim_obj:
+        day_runs = list(session.scalars(
+            select(DayRun)
+            .where(DayRun.simulation_id == sim_obj.simulation_id)
+            .order_by(DayRun.business_date.desc())
+        ))
+    else:
+        snap_dates = list(session.scalars(
+            select(BalanceSnapshot.business_date)
+            .where(BalanceSnapshot.account_id == account_id)
+        ))
+        day_runs = (
+            list(session.scalars(
+                select(DayRun)
+                .where(DayRun.simulation_id == "", DayRun.business_date.in_(snap_dates))
+                .order_by(DayRun.business_date.desc())
+            ))
+            if snap_dates
+            else []
+        )
+
+    day_run_ids = [d.day_run_id for d in day_runs]
+    jobs_by_day: dict[str, list[JobRun]] = {}
+    if day_run_ids:
+        for jr in session.scalars(
+            select(JobRun)
+            .where(JobRun.day_run_id.in_(day_run_ids))
+            .order_by(JobRun.job_phase.asc(), JobRun.sequence_no.asc())
+        ):
+            jobs_by_day.setdefault(jr.day_run_id, []).append(jr)
+
+    daily_processes = []
+    activity_items: list[dict] = []
+
+    for d in day_runs:
+        j_list = jobs_by_day.get(d.day_run_id, [])
+        jobs_payload = []
+        for j in j_list:
+            jobs_payload.append({
+                "job_run_id": j.job_run_id,
+                "job_code": j.job_code,
+                "job_phase": j.job_phase,
+                "sequence_no": j.sequence_no,
+                "job_run_status": j.job_run_status,
+                "started_at": j.started_at.isoformat() if j.started_at else None,
+                "finished_at": j.finished_at.isoformat() if j.finished_at else None,
+                "result": j.result,
+                "error": j.error,
+            })
+            ts = j.finished_at or j.started_at or j.created_at
+            activity_items.append({
+                "id": j.job_run_id,
+                "simulation_date": d.business_date.isoformat(),
+                "executed_at": ts.isoformat() if ts else None,
+                "activity_kind": f"{j.job_phase}_JOB",
+                "action_name": j.job_code,
+                "status": j.job_run_status,
+                "actor": d.triggered_by or "scheduler",
+                "day_type": d.day_type,
+                "details": j.result or ({"error": j.error} if j.error else {}),
+            })
+        daily_processes.append({
+            "day_run_id": d.day_run_id,
+            "business_date": d.business_date.isoformat(),
+            "day_type": d.day_type,
+            "day_run_status": d.day_run_status,
+            "eod_started_at": d.eod_started_at.isoformat() if d.eod_started_at else None,
+            "eod_completed_at": d.eod_completed_at.isoformat() if d.eod_completed_at else None,
+            "sod_started_at": d.sod_started_at.isoformat() if d.sod_started_at else None,
+            "sod_completed_at": d.sod_completed_at.isoformat() if d.sod_completed_at else None,
+            "triggered_by": d.triggered_by,
+            "jobs": jobs_payload,
+        })
+
+    # 4. API & process activity logs recorded for this account
+    act_rows = list(session.scalars(
+        select(AccountActivityLog)
+        .where(AccountActivityLog.account_id == account_id)
+        .order_by(AccountActivityLog.simulation_date.desc(),
+                  AccountActivityLog.executed_at.desc())
+    ))
+    for a in act_rows:
+        activity_items.append({
+            "id": a.activity_id,
+            "simulation_date": a.simulation_date.isoformat() if a.simulation_date else None,
+            "executed_at": a.executed_at.isoformat() if a.executed_at else None,
+            "activity_kind": a.activity_kind,
+            "action_name": a.action_name,
+            "status": a.status,
+            "actor": a.actor,
+            "day_type": None,
+            "details": a.details or {},
+        })
+
+    # Sort combined activity timeline by (simulation_date desc, executed_at desc)
+    activity_items.sort(
+        key=lambda x: (x.get("simulation_date") or "", x.get("executed_at") or ""),
+        reverse=True,
+    )
+
+    return {
+        "account_id": account_id,
+        "simulation": sim_meta,
+        "summary": {
+            "days_simulated": len(daily_processes),
+            "accrual_days": len(daily_accruals),
+            "entry_accrual_rows": len(fce_rows),
+            "total_accrued_paise": sum(x["amount_paise"] for x in daily_accruals if x["charge_state"] == "ACCRUED"),
+            "total_liquidated_paise": sum(x["amount_paise"] for x in daily_accruals if x["charge_state"] == "LIQUIDATED"),
+            "total_waived_paise": sum(x["amount_paise"] for x in daily_accruals if x["charge_state"] == "WAIVED"),
+            "activity_count": len(activity_items),
+        },
+        "daily_accruals": daily_accruals,
+        "daily_processes": daily_processes,
+        "activity_log": activity_items,
+    }
+
+
 # ---- limits ---------------------------------------------------------------
 @router.get("/accounts/{account_id}/form-factors",
             summary="Cards and UPI handles on the account")

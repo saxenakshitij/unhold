@@ -350,16 +350,14 @@ document.querySelectorAll(".nav-item").forEach((btn) => {
 
 function canModule(modKey) {
   const p = state.access?.permissions;
-  if (!p) return true;
-  // A module the permission table has never heard of (a dashboard added after the
-  // role was saved) is not restricted by it.
-  if (!(modKey in p)) return true;
+  if (!p) return false;
+  if (!(modKey in p)) return false;
   return Boolean(p[modKey]?.enabled);
 }
 
 function canFeature(modKey, featKey) {
   const p = state.access?.permissions;
-  if (!p) return true;
+  if (!p) return false;
   return Boolean(p[modKey]?.enabled && p[modKey]?.features?.[featKey]);
 }
 
@@ -370,9 +368,25 @@ async function loadActorAccess() {
       const mod = btn.dataset.view;
       btn.hidden = !canModule(mod);
     });
-    if (!canModule(state.view)) {
-      const firstVisible = Array.from(document.querySelectorAll(".nav-item")).find((b) => !b.hidden);
-      if (firstVisible) setView(firstVisible.dataset.view);
+    const firstVisible = Array.from(document.querySelectorAll(".nav-item")).find((b) => !b.hidden);
+    if (!firstVisible) {
+      document.querySelectorAll(".view").forEach((v) => { v.hidden = true; });
+      let banner = document.getElementById("no-access-banner");
+      if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "no-access-banner";
+        banner.className = "card";
+        banner.style.margin = "32px auto";
+        banner.style.maxWidth = "540px";
+        banner.innerHTML = `<h2>No Access Assigned</h2>
+          <p class="hint">Your user account currently has no role or permissions assigned. Contact your Platform Admin to assign a role or team.</p>`;
+        document.querySelector("main")?.appendChild(banner);
+      }
+      banner.hidden = false;
+    } else {
+      const banner = document.getElementById("no-access-banner");
+      if (banner) banner.hidden = true;
+      if (!canModule(state.view)) setView(firstVisible.dataset.view);
     }
     syncOperatorSelect();
   } catch (e) {
@@ -747,6 +761,26 @@ document.addEventListener("click", async (e) => {
     state.openRepayments = state.openRepayments || {};
     const id = repay.dataset.repaymentToggle;
     state.openRepayments[id] = !state.openRepayments[id];
+    renderAccountPanel();
+    return;
+  }
+  const simSub = e.target.closest("[data-sim-subtab]");
+  if (simSub) {
+    state.simSubTab = simSub.dataset.simSubtab;
+    renderAccountPanel();
+    return;
+  }
+  const simActFilter = e.target.closest("[data-sim-act-filter]");
+  if (simActFilter) {
+    state.simActFilter = simActFilter.dataset.simActFilter;
+    renderAccountPanel();
+    return;
+  }
+  const simDayToggle = e.target.closest("[data-sim-day-toggle]");
+  if (simDayToggle) {
+    state.openSimDays = state.openSimDays || {};
+    const id = simDayToggle.dataset.simDayToggle;
+    state.openSimDays[id] = !state.openSimDays[id];
     renderAccountPanel();
     return;
   }
@@ -1299,7 +1333,7 @@ const ACCOUNT_TABS = [
   ["transactions", "Transactions"], ["apportionment", "Apportionment"],
   ["delinquency", "Delinquency"], ["bills", "Bills"], ["loans", "Loans"],
   ["form-factors", "Form factors"], ["channels", "Channels"],
-  ["requests", "Requests"],
+  ["requests", "Requests"], ["simulation", "Accruals & EOD Log"],
 ];
 
 function accountTabBar() {
@@ -1336,6 +1370,7 @@ async function renderAccountPanel() {
       case "form-factors": return await renderFormFactorsTab(panel, c);
       case "channels": return await renderChannelsTab(panel, c);
       case "requests": return await renderRequestsTab(panel, c);
+      case "simulation": return await renderSimulationTimelineTab(panel, c);
       default: return renderOverviewTab(panel, c);
     }
   } catch (e) {
@@ -1347,6 +1382,210 @@ function renderCustomerProfileTab(panel, c) {
   panel.innerHTML = renderCustomerProfileCard(
     c.customer, c.relationship, c.addresses || state.profile?.addresses, c.ovds || state.profile?.ovds
   );
+}
+
+async function renderSimulationTimelineTab(panel, c) {
+  const accId = c.account.account_id;
+  if (!state.simTimelineCache || state.simTimelineCache.account_id !== accId) {
+    panel.innerHTML = `<div class="card"><p class="hint">Loading daily accruals, EOD processes, and activity log…</p></div>`;
+    const fetched = await api(`${CMS}/accounts/${accId}/simulation-timeline`);
+    state.simTimelineCache = fetched;
+  }
+  const data = state.simTimelineCache;
+  const sim = data.simulation;
+  const sum = data.summary || {};
+  const sub = state.simSubTab || "all";
+  const actFilter = state.simActFilter || "ALL";
+
+  const ratePct = (bp) => bp ? `${(bp / 100).toFixed(2)}% APR` : "—";
+  const tierLabel = (t) => {
+    if (t === "MAD_UNPAID") return "MAD Unpaid (Delinquent)";
+    if (t === "MAD_PAID") return "MAD Paid (Revolving)";
+    if (t === "PRE_BILL") return "Pre-Bill";
+    return t || "—";
+  };
+  const fmtDetails = (d) => {
+    if (!d || typeof d !== "object") return "—";
+    const pairs = [];
+    for (const [k, v] of Object.entries(d)) {
+      if (v === null || v === undefined || v === "" || k === "payload") continue;
+      if (k.endsWith("_paise") && typeof v === "number") {
+        pairs.push(`${humanize(k.replace(/_paise$/, ""))}: ${money(v)}`);
+      } else if (Array.isArray(v)) {
+        if (v.length) pairs.push(`${humanize(k)}: ${v.length}`);
+      } else if (typeof v === "object") {
+        continue;
+      } else {
+        pairs.push(`${humanize(k)}: ${String(v)}`);
+      }
+      if (pairs.length >= 4) break;
+    }
+    return pairs.join(" · ") || "—";
+  };
+
+  // Flatten per-entry accruals for immediate visibility
+  const entryAccrualRows = [];
+  for (const day of (data.daily_accruals || [])) {
+    if (day.entries && day.entries.length) {
+      for (const e of day.entries) {
+        entryAccrualRows.push({ ...e, day_basis_paise: day.basis_paise, day_total_paise: day.amount_paise });
+      }
+    } else {
+      entryAccrualRows.push({
+        accrual_date: day.accrual_date,
+        transaction_number: null,
+        entry_id: day.financial_charge_id,
+        narrative: "Account-level principal balance",
+        merchant_name: null,
+        ledger_code: "PRINCIPAL",
+        original_amount_paise: day.basis_paise,
+        due_amount_paise: day.basis_paise,
+        rate_bp: day.rate_bp,
+        tier: day.tier,
+        accrued_amount_paise: day.amount_paise,
+        charge_state: day.charge_state,
+      });
+    }
+  }
+
+  const accrualsHtml = `<div class="card" style="margin-bottom:16px">
+    <div class="card-head">
+      <div>
+        <h2>Daily Accruals by Entry</h2>
+        <div class="muted" style="font-size:12px;margin-top:2px">Per-entry EOD unpaid due amount and daily financial charge accrued (excludes EMI Principal)</div>
+      </div>
+      <span class="muted mono">${entryAccrualRows.length} entry-day rows across ${sum.accrual_days || 0} days</span>
+    </div>
+    ${entryAccrualRows.length ? `<div class="table-wrap"><table class="data">
+      <thead><tr>
+        <th>Accrual Date</th><th>Entry</th><th>Merchant / Narrative</th><th>Ledger</th>
+        <th class="num">Original</th><th class="num">EOD Due Amt</th>
+        <th>Rate Tier</th><th class="num">Daily Accrual</th><th>State</th>
+      </tr></thead>
+      <tbody>${entryAccrualRows.map((r) => `<tr>
+        <td class="mono">${shortDate(r.accrual_date)}</td>
+        <td class="mono">${r.transaction_number ? `#${esc(String(r.transaction_number))}` : esc((r.entry_id || "").slice(0, 12))}</td>
+        <td><div class="strong">${esc(r.merchant_name || r.narrative || "—")}</div>
+            ${r.merchant_name && r.narrative ? `<div class="muted" style="font-size:11px">${esc(r.narrative)}</div>` : ""}</td>
+        <td class="mono">${esc(r.ledger_code || "—")}</td>
+        <td class="num">${money(r.original_amount_paise || 0)}</td>
+        <td class="num strong">${money(r.due_amount_paise || 0)}</td>
+        <td><div>${esc(ratePct(r.rate_bp))}</div><div class="muted" style="font-size:11px">${esc(tierLabel(r.tier))}</div></td>
+        <td class="num strong">${money(r.accrued_amount_paise || 0)}</td>
+        <td>${badge(r.charge_state, r.charge_state === "WAIVED" ? "ok" : (r.charge_state === "LIQUIDATED" ? "warn" : "info"))}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>` : `<p class="hint">No financial charge accruals recorded for this account (e.g. Personal Loan / EMI Principal only or zero unpaid principal).</p>`}
+  </div>`;
+
+  const openDays = state.openSimDays || {};
+  const processesHtml = `<div class="card" style="margin-bottom:16px">
+    <div class="card-head">
+      <div>
+        <h2>Daily EOD / SOD Process Status</h2>
+        <div class="muted" style="font-size:12px;margin-top:2px">Every batch process executed at end-of-day and start-of-day across simulated dates</div>
+      </div>
+      <span class="muted mono">${(data.daily_processes || []).length} simulated day${(data.daily_processes || []).length === 1 ? "" : "s"}</span>
+    </div>
+    ${(data.daily_processes || []).length ? `<div class="table-wrap"><table class="data">
+      <thead><tr>
+        <th style="width:28px"></th><th>Business Date</th><th>Day Type</th><th>Batch Status</th>
+        <th>EOD Completed</th><th>Processes Executed</th>
+      </tr></thead>
+      <tbody>${(data.daily_processes || []).map((d) => {
+        const isOpen = Boolean(openDays[d.day_run_id]);
+        const jobs = d.jobs || [];
+        return `
+          <tr class="row-link" data-sim-day-toggle="${esc(d.day_run_id)}">
+            <td class="mono strong" style="text-align:center">${isOpen ? "−" : "+"}</td>
+            <td class="mono strong">${shortDate(d.business_date)}</td>
+            <td>${badge(d.day_type, d.day_type === "NORMAL" ? "info" : "warn")}</td>
+            <td>${badge(d.day_run_status, d.day_run_status === "COMPLETED" ? "ok" : (d.day_run_status === "FAILED" ? "danger" : "warn"))}</td>
+            <td class="mono muted">${d.eod_completed_at ? shortDateTime(d.eod_completed_at) : "—"}</td>
+            <td><div style="display:flex;flex-wrap:wrap;gap:4px">${jobs.map((j) =>
+              `<span class="badge ${j.job_run_status === "COMPLETED" ? "ok" : (j.job_run_status === "FAILED" ? "danger" : "warn")}" style="font-size:10px">${esc(j.job_phase)}:${esc(j.job_code)}</span>`
+            ).join("")}</div></td>
+          </tr>
+          ${isOpen ? `<tr><td></td><td colspan="5" style="padding:0 0 12px 0">
+            <table class="data" style="margin:0">
+              <thead><tr><th>Seq</th><th>Phase</th><th>Process</th><th>Status</th><th>Started</th><th>Finished</th><th>Outcome</th></tr></thead>
+              <tbody>${jobs.map((j) => `<tr>
+                <td class="mono">${j.sequence_no}</td>
+                <td class="mono">${esc(j.job_phase)}</td>
+                <td class="strong mono">${esc(j.job_code)}</td>
+                <td>${badge(j.job_run_status, j.job_run_status === "COMPLETED" ? "ok" : (j.job_run_status === "FAILED" ? "danger" : "warn"))}</td>
+                <td class="mono muted">${j.started_at ? shortDateTime(j.started_at) : "—"}</td>
+                <td class="mono muted">${j.finished_at ? shortDateTime(j.finished_at) : "—"}</td>
+                <td class="muted">${esc(j.error || fmtDetails(j.result))}</td>
+              </tr>`).join("")}</tbody>
+            </table>
+          </td></tr>` : ""}`;
+      }).join("")}</tbody>
+    </table></div>` : `<p class="hint">No EOD/SOD batch runs recorded for this account yet.</p>`}
+  </div>`;
+
+  const allActivities = data.activity_log || [];
+  const filteredActivities = actFilter === "ALL"
+    ? allActivities
+    : allActivities.filter((a) => a.activity_kind === actFilter);
+  const activityHtml = `<div class="card">
+    <div class="card-head">
+      <div>
+        <h2>API &amp; Process Execution Log</h2>
+        <div class="muted" style="font-size:12px;margin-top:2px">Every API called and process executed on this account with its simulation date and execution timestamp</div>
+      </div>
+      <div class="btn-row">
+        ${[["ALL", "All"], ["API", "APIs"], ["PROCESS", "Processes"], ["EOD_JOB", "EOD Jobs"], ["SOD_JOB", "SOD Jobs"]].map(([k, lbl]) =>
+          `<button class="pill ${actFilter === k ? "is-active" : ""}" data-sim-act-filter="${k}">${lbl}</button>`
+        ).join("")}
+      </div>
+    </div>
+    ${filteredActivities.length ? `<div class="table-wrap"><table class="data">
+      <thead><tr>
+        <th>Simulation Date</th><th>Executed Timestamp</th><th>Kind</th>
+        <th>API / Process</th><th>Status</th><th>Actor</th><th>Details</th>
+      </tr></thead>
+      <tbody>${filteredActivities.map((a) => `<tr>
+        <td class="mono strong">${a.simulation_date ? shortDate(a.simulation_date) : "—"}</td>
+        <td class="mono muted">${a.executed_at ? shortDateTime(a.executed_at) : "—"}</td>
+        <td>${badge(a.activity_kind, a.activity_kind === "API" ? "info" : (a.activity_kind === "PROCESS" ? "warn" : "ok"))}</td>
+        <td class="mono strong">${esc(a.action_name)}${a.day_type ? ` <span class="muted" style="font-weight:400">(${esc(a.day_type)})</span>` : ""}</td>
+        <td>${badge(a.status, a.status === "COMPLETED" ? "ok" : (a.status === "FAILED" ? "danger" : "warn"))}</td>
+        <td class="mono muted">${esc(a.actor || "—")}</td>
+        <td class="muted">${esc(fmtDetails(a.details))}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>` : `<p class="hint">No matching API calls or processes found.</p>`}
+  </div>`;
+
+  panel.innerHTML = `
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-head">
+        <div>
+          <h2>${sim ? `Simulation: ${esc(sim.simulation_name)}` : "Account Simulation &amp; EOD Timeline"}</h2>
+          <div class="muted mono" style="font-size:12px;margin-top:2px">
+            ${sim ? `ID: ${esc(sim.simulation_id)} · Window: ${shortDate(sim.start_date)} → ${shortDate(sim.current_date)}` : "Live / non-simulated account"}
+          </div>
+        </div>
+        ${sim ? badge(sim.simulation_status, "ok") : badge("LIVE", "info")}
+      </div>
+      <div class="grid grid-4" style="margin-top:8px">
+        <div class="stat"><div class="stat-label">Simulated Days</div><div class="stat-value">${sum.days_simulated || 0}</div></div>
+        <div class="stat"><div class="stat-label">Accrued / Liquidated FC</div><div class="stat-value">${money((sum.total_accrued_paise || 0) + (sum.total_liquidated_paise || 0))}</div></div>
+        <div class="stat"><div class="stat-label">Waived FC (Grace)</div><div class="stat-value">${money(sum.total_waived_paise || 0)}</div></div>
+        <div class="stat"><div class="stat-label">APIs &amp; Processes Logged</div><div class="stat-value">${sum.activity_count || 0}</div></div>
+      </div>
+      <div class="btn-row" style="margin-top:12px">
+        ${[
+          ["all", "Show All"],
+          ["accruals", `Daily Accruals (${entryAccrualRows.length})`],
+          ["processes", `EOD / SOD Processes (${(data.daily_processes || []).length})`],
+          ["activity", `API & Process Log (${allActivities.length})`],
+        ].map(([k, lbl]) => `<button class="pill ${sub === k ? "is-active" : ""}" data-sim-subtab="${k}">${lbl}</button>`).join("")}
+      </div>
+    </div>
+    ${sub === "all" || sub === "accruals" ? accrualsHtml : ""}
+    ${sub === "all" || sub === "processes" ? processesHtml : ""}
+    ${sub === "all" || sub === "activity" ? activityHtml : ""}
+  `;
 }
 
 function renderOverviewTab(panel, c) {
@@ -2037,6 +2276,7 @@ async function renderDrill(panel, drill) {
       <div class="btn-row" style="margin-top:12px">
         ${badge(bill.bill_status)}
         ${bill.statement_pdf_url ? `<a class="btn btn-secondary btn-sm" href="${esc(bill.statement_pdf_url)}" target="_blank" rel="noopener">Statement PDF</a>` : ""}
+        <a class="btn btn-secondary btn-sm" href="${CMS}/bills/${esc(bill.bill_id)}/statement-email.html" target="_blank" rel="noopener">Preview Email</a>
       </div></div>
       <div class="card"><div class="card-head"><h2>Lines</h2><span class="muted mono">${lines.items.length}</span></div>
       <div class="table-wrap"><table class="data">
@@ -3992,10 +4232,38 @@ async function renderFootprint() {
 /* ---------------- simulator ---------------- */
 
 async function renderSimulator() {
-  const programs = await api(`${CMS}/programs`).catch(() => ({ items: [] }));
-  const clients = await api(`${CMS}/clients`).catch(() => ({ items: [] }));
+  if (!window._simWfWired) {
+    window._simWfWired = true;
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-sim-wf-run]");
+      if (!btn) return;
+      const code = btn.dataset.simWfRun;
+      const cleanFirst = btn.dataset.simWfClean === "1";
+      const origText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = cleanFirst ? "Cleaning & running all workflows…" : "Running…";
+      try {
+        const out = await api(`${CMS}/simulations/workflows/run`, {
+          method: "POST",
+          body: { workflow_code: code, clean_first: cleanFirst },
+        });
+        toast(`Executed ${out.workflows_run} simulator workflow(s) successfully.`, "ok");
+        renderSimulator();
+      } catch (err) {
+        toast(err.message || "Workflow execution failed.", "error");
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    });
+  }
+  const [programs, clients, wfResp] = await Promise.all([
+    api(`${CMS}/programs`).catch(() => ({ items: [] })),
+    api(`${CMS}/clients`).catch(() => ({ items: [] })),
+    api(`${CMS}/simulations/workflows`).catch(() => ({ items: [] })),
+  ]);
   state.programs = programs.items || [];
   state.clients = clients.items || [];
+  state.seededWorkflows = wfResp.items || [];
   state.simulation = state.simulation || null;
 
   const policyCounts = {};
@@ -4006,6 +4274,34 @@ async function renderSimulator() {
   }));
 
   $("#sim-body").innerHTML = `
+    <div class="card" style="margin-bottom:16px;padding:0;overflow:hidden;border:1.5px solid var(--brand)">
+      <div class="card-head" style="padding:14px 16px 12px;margin:0;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:10px">
+        <div>
+          <h2 style="margin:0">Seeded Simulator Workflows</h2>
+          <p class="hint">Generate 100% consistent dummy data through the real Simulator engine &amp; EOD/SOD batch (preserving Programs &amp; Policies) to test every calling agent, query, SR, fee, loan, dispute, and delinquency bucket.</p>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sm" type="button" data-sim-wf-run="ALL" data-sim-wf-clean="1">Clean Data &amp; Run All ${state.seededWorkflows.length} Workflows</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="data">
+        <thead><tr>
+          <th>Workflow</th>
+          <th style="white-space:nowrap">Test Customer &amp; Mobile</th>
+          <th style="white-space:nowrap">KBA Details</th>
+          <th>Covered Queries, SRs &amp; Scenarios</th>
+          <th style="white-space:nowrap">Action</th>
+        </tr></thead>
+        <tbody>${state.seededWorkflows.map((w) => `<tr>
+          <td><div class="strong">${esc(w.name)}</div><div class="muted" style="font-size:11.5px">${esc(w.description)}</div></td>
+          <td style="white-space:nowrap"><div class="strong">${esc(w.customer_name)}</div><div class="mono muted" style="font-size:11.5px">${esc(w.mobile)} · ${esc(w.program_code)}</div></td>
+          <td style="white-space:nowrap;font-size:11.5px"><div>F: ${esc(w.father_name)}</div><div>M: ${esc(w.mother_name)}</div><div class="mono muted">PIN: ${esc(w.permanent_pincode)} / ${esc(w.delivery_pincode)}</div></td>
+          <td style="min-width:200px">${(w.coverage || []).slice(0, 6).map((c) => badge(humanize(c), "plain")).join(" ")}${(w.coverage || []).length > 6 ? ` <span class="muted">+${w.coverage.length - 6}</span>` : ""}</td>
+          <td style="white-space:nowrap"><button class="btn btn-secondary btn-sm" type="button" data-sim-wf-run="${esc(w.code)}">Run</button></td>
+        </tr>`).join("")}</tbody>
+      </table></div>
+    </div>
+
     <div class="card" style="margin-bottom:16px">
       <div class="card-head"><h2>Programs</h2>
         <span class="muted mono">${state.programs.length} configured</span></div>
@@ -6205,6 +6501,26 @@ document.addEventListener("click", async (e) => {
     state.openRepayments = state.openRepayments || {};
     const id = repay.dataset.repaymentToggle;
     state.openRepayments[id] = !state.openRepayments[id];
+    renderAccountPanel();
+    return;
+  }
+  const simSub = e.target.closest("[data-sim-subtab]");
+  if (simSub) {
+    state.simSubTab = simSub.dataset.simSubtab;
+    renderAccountPanel();
+    return;
+  }
+  const simActFilter = e.target.closest("[data-sim-act-filter]");
+  if (simActFilter) {
+    state.simActFilter = simActFilter.dataset.simActFilter;
+    renderAccountPanel();
+    return;
+  }
+  const simDayToggle = e.target.closest("[data-sim-day-toggle]");
+  if (simDayToggle) {
+    state.openSimDays = state.openSimDays || {};
+    const id = simDayToggle.dataset.simDayToggle;
+    state.openSimDays[id] = !state.openSimDays[id];
     renderAccountPanel();
     return;
   }

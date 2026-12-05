@@ -21,6 +21,7 @@ from cms.core.ids import new
 from cms.models import (Account, Client, Customer, Product, Program, Simulation,
                         SimulationAccount)
 from cms.services.accounts import AccountService
+from cms.services.activity import log_account_activity
 from cms.services.authorisations import AuthorisationService, SettlementService
 from cms.services.billing import BillingService
 from cms.services.customers import CustomerService
@@ -96,6 +97,21 @@ class SimulatorService:
         self.session.add(SimulationAccount(
             link_id=new("sim_link"), simulation_id=simulation_id,
             account_id=account.account_id, program_id=program_id))
+        log_account_activity(
+            self.session,
+            account_id=account.account_id,
+            simulation_id=simulation_id,
+            simulation_date=simulation.current_date,
+            activity_kind="PROCESS",
+            action_name="ACCOUNT_CREATE",
+            actor=simulation.created_by or "simulator",
+            details={
+                "program_id": program_id,
+                "allocated_limit_paise": allocated_limit_paise,
+                "cash_limit_paise": cash_limit_paise,
+                "customer_name": name,
+            },
+        )
         self.session.flush()
         return account
 
@@ -110,6 +126,23 @@ class SimulatorService:
                 merchant_name=merchant)
             settlement = SettlementService(self.session).settle(auth.authorisation_id)
             entries = self.ledger.entries_of(settlement.voucher_id)
+            log_account_activity(
+                self.session,
+                account_id=account_id,
+                simulation_id=simulation_id,
+                simulation_date=simulation.current_date,
+                activity_kind="API",
+                action_name="AUTHORISE_AND_SETTLE",
+                actor=simulation.created_by or "simulator",
+                details={
+                    "merchant": merchant,
+                    "channel": channel,
+                    "amount_paise": amount_paise,
+                    "authorisation_id": auth.authorisation_id,
+                    "settlement_id": settlement.settlement_id,
+                    "voucher_id": settlement.voucher_id,
+                },
+            )
         return {"authorisation_id": auth.authorisation_id,
                 "settlement_id": settlement.settlement_id,
                 "amount_paise": amount_paise,
@@ -126,6 +159,22 @@ class SimulatorService:
                                                 tenure_months=tenure_months)
             loan = self.loans.convert(account_id, quote_id=quote.quote_id,
                                       consent_ref=consent_ref)
+            log_account_activity(
+                self.session,
+                account_id=account_id,
+                simulation_id=simulation_id,
+                simulation_date=simulation.current_date,
+                activity_kind="API",
+                action_name="LOAN_CONVERT",
+                actor=simulation.created_by or "simulator",
+                details={
+                    "loan_id": loan.loan_id,
+                    "entry_id": entry_id,
+                    "tenure_months": tenure_months,
+                    "principal_paise": loan.principal_paise,
+                    "emi_amount_paise": loan.emi_amount_paise,
+                },
+            )
         return {"loan_id": loan.loan_id, "principal_paise": loan.principal_paise,
                 "emi_amount_paise": loan.emi_amount_paise,
                 "installments": len(self.loans.schedule(loan.loan_id))}

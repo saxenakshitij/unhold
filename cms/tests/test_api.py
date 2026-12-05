@@ -139,7 +139,9 @@ def test_idempotent_settlement(client):
     assert second.json()["replayed"] is True
 
     ledger = client.get(f"/api/cms/v1/accounts/{ids['account']}/ledger").json()
-    assert ledger["count"] == 2  # one debit and one credit, not four
+    # One purchase pair and one reward-earn pair, not two of each.
+    codes = sorted(e["ledger_code"] for e in ledger["items"])
+    assert codes == ["MERCHANT_PAYABLE", "PRINCIPAL", "REWARDS_EXPENSE", "REWARDS_LIABILITY"]
 
 
 def test_fee_charge_and_gst_split_over_the_api(client):

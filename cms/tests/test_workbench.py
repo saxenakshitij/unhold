@@ -95,17 +95,64 @@ def test_audit_records_mutations_with_payload(client, demo):
     assert summary["total"] >= 1 and "Collections" in summary["by_group"]
 
 
-def test_statement_emails_are_logged_and_resendable(client, demo):
+def test_statement_emails_are_logged_and_resendable(client, demo, monkeypatch):
     log = client.get(f"{API}/communications", headers=H()).json()
     assert log["items"], "statement run should e-mail the statement"
+    assert "smtp" in log
     assert all(i["template"].startswith("STATEMENT") or "statement" in i["template"].lower()
                for i in log["items"])
     bill_id = log["items"][0]["bill_id"]
-    r = client.post(f"{API}/bills/{bill_id}/email", headers=H(key="e1"))
+    comm_id = log["items"][0]["communication_id"]
+
+    # Branded HTML preview works for both communication and bill
+    prev = client.get(f"{API}/communications/{comm_id}/preview", headers=H())
+    assert prev.status_code == 200 and "UNHOLD" in prev.text and "Total Amount Due" in prev.text
+    bill_prev = client.get(f"{API}/bills/{bill_id}/statement-email.html", headers=H())
+    assert bill_prev.status_code == 200 and "UNHOLD" in bill_prev.text
+
+    # Mock SMTP to verify real transport sends branded HTML + PDF attachment on retrigger
+    sent: list[dict] = []
+
+    class _FakeSMTP:
+        def __init__(self, host, port, timeout=15):
+            self.host, self.port = host, port
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def ehlo(self):
+            pass
+        def starttls(self):
+            pass
+        def login(self, u, p):
+            pass
+        def sendmail(self, frm, to, raw):
+            sent.append({"from": frm, "to": to, "raw": raw})
+
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("SMTP_PORT", "587")
+    monkeypatch.setenv("SMTP_USERNAME", "statements@unhold.in")
+    monkeypatch.setenv("SMTP_PASSWORD", "secret")
+    monkeypatch.setattr("smtplib.SMTP", _FakeSMTP)
+
+    r = client.post(
+        f"{API}/bills/{bill_id}/email",
+        json={"recipient_email": "customer@example.com", "trigger": "RETRIGGER"},
+        headers=H(key="e1"),
+    )
     assert r.status_code == 201, r.text
+    assert len(sent) == 1
+    assert sent[0]["to"] == ["customer@example.com"]
+    import email
+    parsed = email.message_from_string(sent[0]["raw"])
+    html_parts = [p.get_payload(decode=True).decode("utf-8") for p in parsed.walk() if p.get_content_type() == "text/html"]
+    pdf_parts = [p for p in parsed.walk() if p.get_content_type() == "application/pdf"]
+    assert html_parts and "CUSTOMER SUPPORT COPY" in html_parts[0] and "UNHOLD" in html_parts[0]
+    assert len(pdf_parts) == 1
+
     after = client.get(f"{API}/communications", headers=H()).json()
     assert len(after["items"]) == len(log["items"]) + 1
-    assert any(i["trigger"] == "RESEND" for i in after["items"])
+    assert any(i["trigger"] == "RETRIGGER" for i in after["items"])
 
 
 def _first_request(client, status):

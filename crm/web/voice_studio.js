@@ -250,6 +250,7 @@
     const wsUrl = `${proto}//${window.location.host}/api/cms/v1/unhold/live?caller_phone=${encodeURIComponent(callerPhone)}&mode=${encodeURIComponent(mode)}&actor=${actor}`
       + (document.getElementById("vs-language")?.value ? `&language=${encodeURIComponent(document.getElementById("vs-language").value)}` : "");
 
+    studio.failed = false;
     const ws = new WebSocket(wsUrl);
     studio.ws = ws;
 
@@ -263,6 +264,7 @@
       let msg;
       try { msg = JSON.parse(ev.data); } catch (_) { return; }
       if (msg.type === "error") {
+        studio.failed = true;
         setStatus(`Call Rejected · ${msg.code || "Error"}`, "danger");
         appendTranscript("SYSTEM", msg.message || "Unable to connect call.");
         stopMic();
@@ -310,14 +312,18 @@
     };
 
     ws.onerror = () => {
-      setStatus("Connection error", "danger");
+      studio.failed = true;
+      setStatus("Connection error · check that the server is running and try again", "danger");
     };
 
     ws.onclose = () => {
       studio.connected = false;
       stopMic();
       updateButtons();
-      setStatus(studio.sessionId ? `Call Ended · Saved (${studio.sessionId})` : "Disconnected", "plain");
+      // Keep a rejection or connection error on screen instead of a bare "Disconnected".
+      if (!studio.failed || studio.sessionId) {
+        setStatus(studio.sessionId ? `Call Ended · Saved (${studio.sessionId})` : "Disconnected", "plain");
+      }
       if (studio.sessionId) {
         appendTranscript("SYSTEM", `Call ended and saved to VoiceSession ${studio.sessionId}. Click "Inspect Saved Call" to view full stored issues.`);
       }

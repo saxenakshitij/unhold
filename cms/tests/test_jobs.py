@@ -131,7 +131,9 @@ def test_snapshot_freezes_balances(account, session):
     assert "PRINCIPAL" in (snapshot.books or {})
 
 
-def test_finance_charge_accrual_and_liquidation(account, session):
+def test_finance_charge_is_waived_while_no_bill_is_overdue(account, session):
+    """Interest accrues daily but is only charged once a bill is left unpaid past
+    its real due date; in the first cycle there is no such bill, so it is waived."""
     acc = account["account"].account_id
     _settle(session, acc, 1_000_000)
     service = JobService(session)
@@ -144,11 +146,36 @@ def test_finance_charge_accrual_and_liquidation(account, session):
     assert accrual.basis_paise == 1_000_000
     assert accrual.amount_paise == 1_000_000 * 3600 // (10_000 * 365)
 
-    # next cycle end liquidates whatever is accrued
     cycle = CycleService(session).current(account["account"])
     run = service.run_eod(cycle.period_end, day_type="BILLING_CYCLE_END")
     assert run.day_run_status == "EOD_COMPLETED"
 
+    session.refresh(accrual)
+    assert accrual.charge_state == "WAIVED"
+    assert accrual.voucher_id is None
+    books = {b["ledger_code"]: b for b in LedgerService(session).books(acc)}
+    assert books.get("CHARGE", {}).get("credit_total_paise", 0) == 0
+
+
+def test_finance_charge_liquidates_once_a_bill_is_unpaid_past_due(account, session):
+    acc = account["account"].account_id
+    _settle(session, acc, 1_000_000)
+    service = JobService(session)
+    first = CycleService(session).current(account["account"])
+    service.run_eod(first.period_end, day_type="BILLING_CYCLE_END")
+    bill = session.query(Bill).filter_by(account_id=acc).one()
+    assert bill.amount_paid_paise == 0
+
+    # Accrue in the next cycle, after the unpaid bill's real due date.
+    nxt = CycleService(session).current(account["account"], on=first.period_end + timedelta(days=1))
+    day = nxt.period_end - timedelta(days=1)
+    assert day > bill.payment_due_date + timedelta(days=3)
+    service.run_eod(day, day_type="NORMAL")
+    accrual = session.query(FinancialCharge).filter_by(account_id=acc, accrual_date=day).one()
+    assert accrual.charge_state == "ACCRUED" and accrual.amount_paise > 0
+
+    run = service.run_eod(nxt.period_end, day_type="BILLING_CYCLE_END")
+    assert run.day_run_status == "EOD_COMPLETED"
     session.refresh(accrual)
     assert accrual.charge_state == "LIQUIDATED"
     assert accrual.voucher_id

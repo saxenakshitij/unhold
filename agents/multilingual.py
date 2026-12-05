@@ -28,9 +28,8 @@ _CARE_PHRASES: dict[str, list[tuple[str, str, tuple[str, ...]]]] = {
     "hi": [
         ("SELF_HARM", "HIGH", ("आत्महत्या", "जान दे दूं", "जान दे दूँ", "मर जाना चाहत",
                                "जीना नहीं चाहत", "खुद को खत्म")),
-        ("BEREAVEMENT", "HIGH", ("गुज़र गए", "गुजर गए", "गुज़र गई", "गुजर गई", "गुजर गये",
-                                 "देहांत", "निधन", "स्वर्गवास", "नहीं रहे", "नहीं रहीं",
-                                 "मौत हो गई", "अंतिम संस्कार", "चल बसे")),
+        ("BEREAVEMENT", "HIGH", ("देहांत", "निधन", "स्वर्गवास", "मौत हो गई", "अंतिम संस्कार",
+                                 "चल बसे")),
         ("THIRD_PARTY_PRESSURE", "HIGH", ("ज़बरदस्ती", "जबरदस्ती", "धमकी", "मजबूर कर",
                                           "दबाव डाल")),
         ("HARDSHIP", "MEDIUM", ("नौकरी चली गई", "नौकरी चली गयी", "नौकरी छूट", "पैसे नहीं हैं",
@@ -38,16 +37,13 @@ _CARE_PHRASES: dict[str, list[tuple[str, str, tuple[str, ...]]]] = {
         ("VULNERABILITY", "MEDIUM", ("अस्पताल में", "कैंसर", "इलाज चल")),
     ],
     "bgc": [
-        ("BEREAVEMENT", "HIGH", ("गुजर गे", "ना रहे", "पूरे हो गे")),
         ("HARDSHIP", "MEDIUM", ("नौकरी छूटगी", "पीस्से कोनी", "पैसे कोनी")),
     ],
     "hinglish": [
         ("SELF_HARM", "HIGH", ("aatmahatya", "atmahatya", "mar jaana chahta", "mar jana chahta",
                                "jeena nahi chahta", "jeena nahi chahti", "jaan de dunga",
                                "jaan de dungi")),
-        ("BEREAVEMENT", "HIGH", ("guzar gaye", "gujar gaye", "guzar gayi", "gujar gayi",
-                                 "nahi rahe", "dehant", "nidhan", "swargwas", "expire ho gaye",
-                                 "expire ho gayi", "poore ho gaye", "chal base")),
+        ("BEREAVEMENT", "HIGH", ("dehant", "nidhan", "swargwas", "chal base")),
         ("THIRD_PARTY_PRESSURE", "HIGH", ("zabardasti", "jabardasti", "dhamki", "majboor kar")),
         ("HARDSHIP", "MEDIUM", ("naukri chali gayi", "job chali gayi", "job chali gai",
                                 "paise nahi hai", "salary nahi aayi", "salary nahi aai")),
@@ -56,8 +52,7 @@ _CARE_PHRASES: dict[str, list[tuple[str, str, tuple[str, ...]]]] = {
     "pa": [
         ("SELF_HARM", "HIGH", ("ਖੁਦਕੁਸ਼ੀ", "ਖ਼ੁਦਕੁਸ਼ੀ", "ਆਤਮ ਹੱਤਿਆ", "ਜੀਣਾ ਨਹੀਂ ਚਾਹੁੰਦ",
                                "ਮਰ ਜਾਣਾ ਚਾਹੁੰਦ")),
-        ("BEREAVEMENT", "HIGH", ("ਗੁਜ਼ਰ ਗਏ", "ਗੁਜਰ ਗਏ", "ਗੁਜ਼ਰ ਗਈ", "ਪੂਰੇ ਹੋ ਗਏ", "ਚੜ੍ਹਾਈ ਕਰ ਗਏ",
-                                 "ਮੌਤ ਹੋ ਗਈ", "ਦੇਹਾਂਤ", "ਅੰਤਿਮ ਸੰਸਕਾਰ", "ਨਹੀਂ ਰਹੇ")),
+        ("BEREAVEMENT", "HIGH", ("ਚੜ੍ਹਾਈ ਕਰ ਗਏ", "ਮੌਤ ਹੋ ਗਈ", "ਦੇਹਾਂਤ", "ਅੰਤਿਮ ਸੰਸਕਾਰ")),
         ("THIRD_PARTY_PRESSURE", "HIGH", ("ਜ਼ਬਰਦਸਤੀ", "ਜਬਰਦਸਤੀ", "ਧਮਕੀ", "ਮਜਬੂਰ ਕਰ")),
         ("HARDSHIP", "MEDIUM", ("ਨੌਕਰੀ ਚਲੀ ਗਈ", "ਨੌਕਰੀ ਛੁੱਟ", "ਪੈਸੇ ਨਹੀਂ ਹਨ", "ਤਨਖਾਹ ਨਹੀਂ")),
         ("VULNERABILITY", "MEDIUM", ("ਹਸਪਤਾਲ ਵਿੱਚ", "ਹਸਪਤਾਲ ਵਿਚ", "ਕੈਂਸਰ")),
@@ -115,10 +110,37 @@ _CARE_PHRASES: dict[str, list[tuple[str, str, tuple[str, ...]]]] = {
                                 "kelasa hoyitu", "duddu illa")),
     ],
 }
+# "Is no more", "passed", "completed" and "expired" are everyday words too: "पैसे
+# नहीं रहे" is "no money left", "due date guzar gayi" is "the due date passed",
+# "EMI poore ho gaye" is "the EMIs are done". They mean a death only when a family
+# member is named just before, so they are matched only in that position.
+_KIN = ("पापा", "पापाजी", "पिताजी", "पिता", "बाबूजी", "बापू", "माँ", "मां", "माता", "माताजी",
+        "मम्मी", "अम्मा", "पति", "पत्नी", "बीवी", "घरवाली", "घरवाला", "भाई", "भैया", "बहन",
+        "दीदी", "बेटा", "बेटी", "दादा", "दादी", "नाना", "नानी", "ससुर", "सास", "चाचा", "चाची",
+        "मामा", "मामी", "ताऊ", "ताई", "जीजा", "हसबैंड", "वाइफ",
+        "ਪਿਤਾ", "ਪਾਪਾ", "ਬਾਪੂ", "ਮਾਂ", "ਮਾਤਾ", "ਮੰਮੀ", "ਬੇਬੇ", "ਪਤੀ", "ਪਤਨੀ", "ਘਰਵਾਲੀ",
+        "ਘਰਵਾਲਾ", "ਭਰਾ", "ਭੈਣ", "ਪੁੱਤ", "ਪੁੱਤਰ", "ਧੀ", "ਦਾਦਾ", "ਦਾਦੀ", "ਨਾਨਾ", "ਨਾਨੀ",
+        "ਸਹੁਰਾ", "ਸੱਸ", "ਚਾਚਾ", "ਚਾਚੀ", "ਮਾਮਾ",
+        "papa", "pitaji", "pita", "babuji", "bapu", "maa", "mummy", "mumma", "mom", "mother",
+        "father", "dad", "daddy", "amma", "pati", "patni", "biwi", "husband", "wife", "bhai",
+        "bhaiya", "behen", "behan", "didi", "beta", "beti", "son", "daughter", "dada", "dadi",
+        "nana", "nani", "sasur", "saas", "chacha", "chachi", "mama", "mami", "brother",
+        "sister", "gharwali", "gharwala", "bebe")
+_PASSED = ("गुज़र गए", "गुजर गए", "गुज़र गई", "गुजर गई", "गुजर गये", "गुज़र गये", "नहीं रहे",
+           "नहीं रहीं", "गुजर गे", "ना रहे", "पूरे हो गे", "पूरे हो गए",
+           "ਗੁਜ਼ਰ ਗਏ", "ਗੁਜਰ ਗਏ", "ਗੁਜ਼ਰ ਗਈ", "ਪੂਰੇ ਹੋ ਗਏ", "ਨਹੀਂ ਰਹੇ",
+           "guzar gaye", "gujar gaye", "guzar gayi", "gujar gayi", "guzar gaye hain",
+           "nahi rahe", "nahin rahe", "expire ho gaye", "expire ho gayi", "poore ho gaye",
+           "pure ho gaye")
+_KIN_PASSED = re.compile(
+    r"(?:^|[\s,.!?।])(?:" + "|".join(re.escape(k) for k in sorted(_KIN, key=len, reverse=True))
+    + r")(?:\s+जी|\s+ji|\s+ਜੀ)?(?:\s+[^\s,.!?।]+){0,4}?\s+(?:"
+    + "|".join(re.escape(p) for p in _PASSED) + ")", re.IGNORECASE)
+
 SIGNAL_PATTERNS: list[tuple[str, str, re.Pattern]] = [
     (sig, sev, re.compile("|".join(re.escape(p) for p in phrases), re.IGNORECASE))
     for groups in _CARE_PHRASES.values() for sig, sev, phrases in groups
-]
+] + [("BEREAVEMENT", "HIGH", _KIN_PASSED)]
 
 # ---- confidence words ------------------------------------------------------------
 _UNSURE = ("पता नहीं", "शायद", "मालूम नहीं", "याद नहीं", "बेरा कोनी", "बेरा नी",

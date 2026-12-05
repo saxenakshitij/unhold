@@ -213,6 +213,15 @@ MODULES: list[dict[str, Any]] = [
         "features": [{"key": "view_footprint", "label": "View Footprint"}],
     },
     {
+        "key": "agent-policies", "dashboard": "monitor", "label": "Agent Policies",
+        "description": "Support policies and voice agent instructions tagged to deterministic policies",
+        "features": [
+            {"key": "view_agent_policies", "label": "View Agent Policies"},
+            {"key": "create_agent_policy", "label": "Maker: Draft Agent Policy"},
+            {"key": "activate_agent_policy", "label": "Checker: Approve & Activate Agent Policy"},
+        ],
+    },
+    {
         "key": "simulator",
         "dashboard": "sandbox",
         "label": "Simulator",
@@ -275,23 +284,27 @@ DEFAULT_ROLES: list[tuple[str, str, str, dict[str, Any]]] = [
               "offers": {"generate_offers", "run_offer_campaign"}})),
     ("APPROVER", "Operations Approver", "Client-wide NSTP approvals, chargebacks, and direct postings",
      _preset({"home", "support", "operations", "blocks", "batch", "simulator", "requests",
-              "disputes", "audit", "comms", "policies", "programs", "offers"},
-             {"blocks": {"apply_perm_block"}, "policies": {"create_policy"}})),
+              "disputes", "audit", "comms", "policies", "agent-policies", "programs", "offers"},
+             {"blocks": {"apply_perm_block"}, "policies": {"create_policy"},
+              "agent-policies": {"create_agent_policy"}})),
     ("RISK_LEAD", "Risk & Fraud Lead", "Permanent blocks, fraud controls, and chargeback governance",
      _preset({"home", "support", "operations", "blocks", "requests", "disputes", "audit",
-              "collections", "policies", "programs"},
+              "collections", "policies", "agent-policies", "programs"},
              {"operations": {"create_settlement", "post_fee", "record_repayment"},
-              "collections": {"write_off", "offer_ots"}})),
+              "collections": {"write_off", "offer_ots"},
+              "agent-policies": {"create_agent_policy", "activate_agent_policy"}})),
     ("COLLECTIONS", "Collections Manager", "Delinquency, ageing, OTS, and collections operations",
      _preset({"home", "support", "operations", "batch", "requests", "collections",
               "disputes", "comms", "agents", "calls"},
              {"operations": {"create_settlement"}, "disputes": {"manage_disputes"}})),
     ("PRODUCT_MAKER", "Program & Policy Maker", "Drafts new programs and new deterministic/support policy versions",
-     _preset({"home", "programs", "policies", "block-defs"},
-             {"programs": {"activate_program"}, "policies": {"activate_policy"}})),
+     _preset({"home", "programs", "policies", "agent-policies", "block-defs"},
+             {"programs": {"activate_program"}, "policies": {"activate_policy"},
+              "agent-policies": {"activate_agent_policy"}})),
     ("PRODUCT_CHECKER", "Program & Policy Checker", "Reviews and activates drafted programs and policy versions",
-     _preset({"home", "programs", "policies", "block-defs"},
-             {"programs": {"create_program"}, "policies": {"create_policy"}})),
+     _preset({"home", "programs", "policies", "agent-policies", "block-defs"},
+             {"programs": {"create_program"}, "policies": {"create_policy"},
+              "agent-policies": {"create_agent_policy"}})),
 ]
 
 DEFAULT_TEAMS: list[tuple[str, str, str, str]] = [
@@ -437,18 +450,19 @@ class RbacService:
             })
         return out
 
-    def create_team(self, *, team_code: str, team_name: str, role_id: str,
+    def create_team(self, *, team_code: str, team_name: str, role_id: str | None = None,
                     description: str | None = None,
                     member_user_ids: list[str] | None = None) -> AccessTeam:
         self.ensure_defaults()
         code = team_code.strip().upper().replace(" ", "_")
         if self.session.scalar(select(AccessTeam).where(AccessTeam.team_code == code)):
             raise Conflict("team code already exists", code="DUPLICATE_TEAM")
-        if not self.session.get(AccessRole, role_id):
-            raise NotFound("role not found", details={"role_id": role_id})
+        clean_role_id = (role_id or "").strip() or None
+        if clean_role_id and not self.session.get(AccessRole, clean_role_id):
+            raise NotFound("role not found", details={"role_id": clean_role_id})
         team = AccessTeam(access_team_id=new("access_team"), team_code=code,
                           team_name=team_name.strip(), description=description,
-                          role_id=role_id)
+                          role_id=clean_role_id)
         self.session.add(team)
         self.session.flush()
         if member_user_ids:
@@ -456,7 +470,7 @@ class RbacService:
         return team
 
     def update_team(self, access_team_id: str, *, team_name: str | None = None,
-                    description: str | None = None, role_id: str | None = None,
+                    description: str | None = None, role_id: str | None = ...,
                     member_user_ids: list[str] | None = None) -> AccessTeam:
         self.ensure_defaults()
         team = self.session.get(AccessTeam, access_team_id)
@@ -466,10 +480,11 @@ class RbacService:
             team.team_name = team_name.strip()
         if description is not None:
             team.description = description
-        if role_id is not None:
-            if not self.session.get(AccessRole, role_id):
-                raise NotFound("role not found", details={"role_id": role_id})
-            team.role_id = role_id
+        if role_id is not ...:
+            clean_role_id = (role_id or "").strip() or None
+            if clean_role_id and not self.session.get(AccessRole, clean_role_id):
+                raise NotFound("role not found", details={"role_id": clean_role_id})
+            team.role_id = clean_role_id
         if member_user_ids is not None:
             self._set_team_members(access_team_id, member_user_ids)
         self.session.flush()
@@ -494,8 +509,9 @@ class RbacService:
     def _effective_role(self, user: AccessUser) -> AccessRole | None:
         if user.team_id:
             team = self.session.get(AccessTeam, user.team_id)
-            if team:
+            if team and team.role_id:
                 return self.session.get(AccessRole, team.role_id)
+            return None
         if user.direct_role_id:
             return self.session.get(AccessRole, user.direct_role_id)
         return None
@@ -521,7 +537,7 @@ class RbacService:
             "effective_role_code": role.role_code if role else None,
             "effective_role_name": role.role_name if role else None,
             "role": role.role_code if role else "NONE",
-            "permissions": role.permissions if role else _all_perms(False),
+            "permissions": normalize_permissions(role.permissions) if role else _all_perms(False),
         }
 
     def list_users(self) -> list[dict[str, Any]]:

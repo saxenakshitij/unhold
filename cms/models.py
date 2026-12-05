@@ -1135,6 +1135,51 @@ class FinancialCharge(Base, TimestampMixin):
     fee_charge_id: Mapped[str | None] = mapped_column(String(40))
 
 
+class FinancialChargeEntry(Base, TimestampMixin):
+    """Per-entry daily financial charge accrual snapshot with EOD unpaid due amount."""
+
+    __tablename__ = "financial_charge_entry"
+    __table_args__ = (UniqueConstraint("account_id", "entry_id", "accrual_date"),)
+
+    entry_accrual_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    financial_charge_id: Mapped[str] = mapped_column(
+        ForeignKey("financial_charge.financial_charge_id"),
+        nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("account.account_id"),
+                                            nullable=False, index=True)
+    entry_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    transaction_number: Mapped[int | None] = mapped_column(BigInteger)
+    accrual_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    ledger_code: Mapped[str] = mapped_column(String(24), nullable=False)
+    narrative: Mapped[str | None] = mapped_column(String(240))
+    merchant_name: Mapped[str | None] = mapped_column(String(120))
+    value_date: Mapped[date | None] = mapped_column(Date)
+    original_amount_paise: Mapped[int] = mapped_column(BigPaise, nullable=False)
+    due_amount_paise: Mapped[int] = mapped_column(BigPaise, nullable=False)
+    rate_bp: Mapped[int] = mapped_column(Integer, nullable=False)
+    tier: Mapped[str] = mapped_column(String(16), default="MAD_PAID")
+    accrued_amount_paise: Mapped[int] = mapped_column(BigPaise, nullable=False)
+    charge_state: Mapped[str] = mapped_column(String(12), default="ACCRUED")
+
+
+class AccountActivityLog(Base, TimestampMixin):
+    """Chronological log of every API call or process executed on an account,
+    tagged with its simulated business date and wall-clock timestamp."""
+
+    __tablename__ = "account_activity_log"
+
+    activity_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    account_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    simulation_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    simulation_date: Mapped[date | None] = mapped_column(Date, index=True)
+    activity_kind: Mapped[str] = mapped_column(String(16), nullable=False)  # API | PROCESS
+    action_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="COMPLETED", nullable=False)
+    actor: Mapped[str | None] = mapped_column(String(80))
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    executed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+
+
 class LatePaymentCharge(Base, TimestampMixin):
     """A late payment charge accrued on a missed due date, then liquidated."""
 
@@ -1534,7 +1579,7 @@ class AccessTeam(Base, TimestampMixin):
     team_code: Mapped[str] = mapped_column(String(48), unique=True, nullable=False, index=True)
     team_name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(String(240))
-    role_id: Mapped[str] = mapped_column(ForeignKey("access_role.role_id"), nullable=False, index=True)
+    role_id: Mapped[str | None] = mapped_column(ForeignKey("access_role.role_id"), nullable=True, index=True)
 
 
 class AccessUser(Base, TimestampMixin):

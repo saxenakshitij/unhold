@@ -41,7 +41,7 @@ class TeamCreateAdmin(BaseModel):
     team_code: str = Field(min_length=2, max_length=48)
     team_name: str = Field(min_length=2, max_length=120)
     description: str | None = None
-    role_id: str
+    role_id: str | None = None
     member_user_ids: list[str] = Field(default_factory=list)
 
 

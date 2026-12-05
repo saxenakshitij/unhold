@@ -6,6 +6,7 @@ they changed in the core.
 """
 from __future__ import annotations
 
+import os
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -134,6 +135,21 @@ def _inferred_specialist_code(a: VoiceAction) -> str:
     return "adk.inbound"
 
 
+def _action_owners(session: Session, actions: list[VoiceAction],
+                   sessions_by_id: dict[str, VoiceSession]) -> dict[str, str]:
+    """Agent code each action belongs to. An action on a coordinator call is
+    credited to the specialist that handled it; any other call's actions belong
+    to the agent that ran that call (fraud, activation, offer calls and so on)."""
+    code_by_agent = {a.voice_agent_id: a.agent_code for a in session.scalars(select(VoiceAgent))}
+    owners = {}
+    for a in actions:
+        call = sessions_by_id.get(a.session_id)
+        code = code_by_agent.get(call.agent_id) if call else None
+        owners[a.voice_action_id] = (_inferred_specialist_code(a)
+                                     if code in (None, "adk.inbound") else code)
+    return owners
+
+
 def _agent_role(code: str) -> str:
     if code == "adk.inbound":
         return "COORDINATOR"
@@ -192,8 +208,9 @@ def agents(session: Session = Depends(db)):
     # Delegated actions & sessions per specialist_agent_code
     actions_by_code: dict[str, list[VoiceAction]] = {}
     sess_ids_by_code: dict[str, set[str]] = {}
+    owners = _action_owners(session, all_actions, sess_by_id)
     for act in all_actions:
-        code = _inferred_specialist_code(act)
+        code = owners[act.voice_action_id]
         actions_by_code.setdefault(code, []).append(act)
         sess_ids_by_code.setdefault(code, set()).add(act.session_id)
 
@@ -233,7 +250,8 @@ def agent_detail(agent_id: str, session: Session = Depends(db)):
         sids = {s.voice_session_id for s in agent_sessions}
         agent_actions = [a for a in all_actions if a.session_id in sids]
     else:
-        agent_actions = [a for a in all_actions if _inferred_specialist_code(a) == agent.agent_code]
+        owners = _action_owners(session, all_actions, sess_by_id)
+        agent_actions = [a for a in all_actions if owners[a.voice_action_id] == agent.agent_code]
         sids = {a.session_id for a in agent_actions} | {s.voice_session_id for s in all_sessions if s.agent_id == agent_id}
         agent_sessions = [sess_by_id[sid] for sid in sids if sid in sess_by_id]
         agent_sessions.sort(key=lambda s: s.started_at, reverse=True)
@@ -250,7 +268,8 @@ def agent_detail(agent_id: str, session: Session = Depends(db)):
             "description": a.description,
             "amount_paise": a.amount_paise,
             "confidence_pct": a.confidence_pct,
-            "specialist_agent_code": _inferred_specialist_code(a),
+            "specialist_agent_code": owners.get(a.voice_action_id, agent.agent_code)
+            if agent.agent_code != "adk.inbound" else _inferred_specialist_code(a),
             "acted_at": a.acted_at.isoformat(),
         } for a in agent_actions[:80]],
     }
@@ -365,6 +384,7 @@ def session_detail(session_id: str, db_session: Session = Depends(db)):
     actions = list(db_session.scalars(
         select(VoiceAction).where(VoiceAction.session_id == session_id)
         .order_by(VoiceAction.acted_at)))
+    owners = _action_owners(db_session, actions, {s.voice_session_id: s})
     turns = list(db_session.scalars(
         select(VoiceTurn).where(VoiceTurn.session_id == session_id)
         .order_by(VoiceTurn.sequence_no)))
@@ -396,7 +416,7 @@ def session_detail(session_id: str, db_session: Session = Depends(db)):
                          "amount_paise": a.amount_paise,
                          "operation_id": _operation_for(db_session, a),
                          "confidence_pct": a.confidence_pct,
-                         "specialist_agent_code": _inferred_specialist_code(a),
+                         "specialist_agent_code": owners[a.voice_action_id],
                          "acted_at": a.acted_at.isoformat()} for a in actions],
             "issues": issues,
             "issue_counts": issue_counts,
@@ -716,6 +736,9 @@ def _language_or_400(value: str | None) -> str | None:
     return code
 
 
+_CHAT_TURN_TIMEOUT_S = float(os.getenv("CMS_AGENT_TURN_TIMEOUT_S", "90"))
+
+
 class AgentChatRequest(BaseModel):
     account_id: str = Field(..., min_length=1, max_length=64)
     message: str = Field(..., min_length=1, max_length=2000)
@@ -755,17 +778,27 @@ async def adk_chat(payload: AgentChatRequest, actor_name: str = Depends(actor),
                    session: Session = Depends(db)):
     from agents.runtime import run_agent_turn
 
+    import asyncio
+
     _check_call_scope(session, payload.account_id, payload.task_id)
+    language = _language_or_400(payload.language)
     session.close()  # the agent turn opens its own sessions
-    return await run_agent_turn(
-        payload.account_id,
-        payload.message,
-        session_id=payload.session_id,
-        mode=payload.mode,
-        task_id=payload.task_id,
-        caller_verified=payload.caller_verified,
-        language=_language_or_400(payload.language),
-    )
+    try:
+        # A stalled model call must not hold the request (and the operator's
+        # Send button) open forever.
+        return await asyncio.wait_for(run_agent_turn(
+            payload.account_id,
+            payload.message,
+            session_id=payload.session_id,
+            mode=payload.mode,
+            task_id=payload.task_id,
+            caller_verified=payload.caller_verified,
+            language=language,
+        ), timeout=_CHAT_TURN_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        raise ApiError("The agent took too long to answer. Send the message again.",
+                       code="AGENT_TIMEOUT", status_code=504,
+                       details={"timeout_seconds": _CHAT_TURN_TIMEOUT_S}) from None
 
 
 @router.websocket("/live")

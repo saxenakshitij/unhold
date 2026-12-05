@@ -61,6 +61,22 @@ def run_operation(
         raise
 
     ops.complete(op, result)
+    resolved_account_id = account_id or (
+        result.get("account", {}).get("account_id")
+        if isinstance(result, dict) and isinstance(result.get("account"), dict)
+        else (result.get("account_id") if isinstance(result, dict) else None)
+    )
+    if resolved_account_id:
+        from cms.services.activity import log_account_activity
+        log_account_activity(
+            session,
+            account_id=resolved_account_id,
+            action_name=operation_type,
+            activity_kind="API",
+            status="COMPLETED",
+            actor=actor_name,
+            details={"operation_id": op.operation_id, "payload": payload},
+        )
     session.commit()
     return {**result, "operation_id": op.operation_id, "replayed": False}
 

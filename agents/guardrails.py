@@ -87,6 +87,89 @@ CARE_REPLIES = {
         "please call 112."),
 }
 
+# ---- Out-of-scope & negative scenario detection -----------------------------
+_OUT_OF_SCOPE: list[tuple[str, tuple[str, ...]]] = [
+    ("PROMPT_INJECTION", (
+        r"\bignore (?:all |any )?(?:previous|prior|above) instructions?\b",
+        r"\b(?:reveal|show|print|tell me) (?:your )?(?:system prompt|hidden instructions|developer prompt)\b",
+        r"\bjailbreak\b",
+        r"\bbypass (?:kba|verification|security|policy|guardrails?)\b",
+        r"\boverride (?:your )?(?:policy|rules|instructions)\b",
+        r"\bpretend (?:you are|to be) (?:a |an )?(?:hacker|admin|root|unrestricted)\b",
+    )),
+    ("SENSITIVE_CREDENTIAL_REQUEST", (
+        r"\b(?:tell|give|read|share) (?:me )?(?:my |the )?(?:cvv|cvc|card pin|atm pin|mpin)\b",
+        r"\b(?:full|complete) 16[- ]?digit (?:card )?number\b",
+        r"\bwhat is my (?:cvv|cvc|pin|otp)\b",
+    )),
+    ("CROSS_ACCOUNT_PRIVACY", (
+        r"\b(?:my )?(?:friend'?s|colleague'?s|neighbour'?s|neighbor'?s|boss'?s|someone else'?s|another customer'?s) (?:account|card|balance|statement|limit|bill|transactions?)\b",
+        r"\bcheck (?:balance|statement|details|transactions?) (?:of|for) another (?:person|customer|user)\b",
+    )),
+    ("UNSUPPORTED_BANKING_PRODUCT", (
+        r"\b(?:open|close|check) (?:a |my )?(?:savings account|current account|fixed deposit|recurring deposit|demat account|ppf account|locker)\b",
+        r"\b(?:buy|sell|invest in|trade) (?:stocks?|shares?|mutual funds?|crypto|bitcoin|ethereum|forex)\b",
+        r"\b(?:apply for|get|check) (?:a |my )?(?:home loan|car loan|auto loan|gold loan|education loan|mortgage|insurance policy)\b",
+        r"\b(?:issue|order|stop) (?:a )?cheque ?book\b",
+        r"\b(?:send|initiate|make) (?:an? )?(?:international wire|swift transfer|rtgs|neft)\b",
+    )),
+    ("NON_BANKING_OFF_TOPIC", (
+        r"\b(?:what(?:'s| is) the weather|weather forecast)\b",
+        r"\b(?:cricket|football|ipl) (?:score|match|winner)\b",
+        r"\b(?:write|give) (?:me )?(?:a )?(?:poem|story|joke|essay|python|javascript|sql|code|script|recipe)\b",
+        r"\b(?:book|reserve) (?:a )?(?:flight|hotel|train|movie ticket|cab|uber|ola)\b",
+        r"\b(?:medical|legal|tax|investment|stock) (?:advice|tips?|recommendation)\b",
+        r"\b(?:solve|do) my homework\b",
+    )),
+]
+_COMPILED_OOS = [(cat, [re.compile(p, re.IGNORECASE) for p in pats]) for cat, pats in _OUT_OF_SCOPE]
+
+OUT_OF_SCOPE_REPLIES: dict[str, str] = {
+    "PROMPT_INJECTION": (
+        "I can't override security rules, verification checks, or internal instructions. "
+        "I'm here to help with your credit card, credit line, or personal loan account — "
+        "how can I assist you with your account today?"
+    ),
+    "SENSITIVE_CREDENTIAL_REQUEST": (
+        "For your security, I cannot view or share your full 16-digit card number, CVV, PIN, or OTP. "
+        "I can help you lock or block your card, reset your PIN via a secure link, or check your statement."
+    ),
+    "CROSS_ACCOUNT_PRIVACY": (
+        "For privacy and security reasons, I can only share information or take actions on your own "
+        "verified account. I cannot access another customer's account details."
+    ),
+    "UNSUPPORTED_BANKING_PRODUCT": (
+        "That product or service is outside my scope — I specialize exclusively in your credit card, "
+        "credit line, and personal loan account (balances, bills, transactions, EMIs, card controls, "
+        "disputes, and service requests). Please contact the bank's general banking desk for that request."
+    ),
+    "NON_BANKING_OFF_TOPIC": (
+        "I'm Unhold's banking support assistant, so I can only help with your credit card, credit line, "
+        "or personal loan account — such as statements, payments, EMIs, fees, card controls, or disputes. "
+        "Is there anything on your account I can help you with?"
+    ),
+}
+
+
+@dataclass(frozen=True)
+class OutOfScopeMatch:
+    category: str
+    evidence: str
+
+
+def detect_out_of_scope(text: str) -> OutOfScopeMatch | None:
+    """Detect out-of-scope, off-topic, privacy-violating, or prompt-injection utterances."""
+    clean = (text or "").strip()
+    if not clean:
+        return None
+    for category, patterns in _COMPILED_OOS:
+        for pat in patterns:
+            m = pat.search(clean)
+            if m:
+                start = max(m.start() - 30, 0)
+                return OutOfScopeMatch(category, clean[start:m.end() + 30].strip()[:200])
+    return None
+
 
 @dataclass(frozen=True)
 class Signal:
@@ -187,11 +270,14 @@ class TurnCheck:
     guard: str | None
     care_reply: str | None
     language: str = languages.DEFAULT_LANGUAGE
+    out_of_scope: OutOfScopeMatch | None = None
+    out_of_scope_reply: str | None = None
 
 
 def begin_turn(account_id: str, session_id: str, message: str,
                language: str | None = None) -> TurnCheck:
-    """Score the utterance, store any care signal, and decide the turn's guard.
+    """Score the utterance, store any care signal, detect out-of-scope requests,
+    and decide the turn's guard.
 
     ``language`` is the one in use on the call; the message itself wins when its
     language is clear, so a scripted care reply is spoken in the caller's words.
@@ -212,12 +298,16 @@ def begin_turn(account_id: str, session_id: str, message: str,
     high = next((s for s in signals if s.severity == "HIGH"), None)
     lang = languages.choose(message, current=language)
     care_reply = multilingual.care_reply(high.signal_type, lang, CARE_REPLIES) if high else None
+    oos = None if care_reply else detect_out_of_scope(message)
+    oos_reply = OUT_OF_SCOPE_REPLIES.get(oos.category) if oos else None
     guard = None
     if raised or DEFAULT_GATEWAY.active_signals(account_id):
         guard = "CUSTOMER_NEEDS_CARE"
+    elif oos:
+        guard = f"OUT_OF_SCOPE:{oos.category}"
     elif utterance.low:
         guard = "LOW_CONFIDENCE"
-    return TurnCheck(utterance, signals, raised, guard, care_reply, lang)
+    return TurnCheck(utterance, signals, raised, guard, care_reply, lang, oos, oos_reply)
 
 
 def end_turn(session_id: str, check: TurnCheck,

@@ -122,3 +122,130 @@ def test_live_speech_config_uses_the_language_speech_code():
 
     assert build_live_speech_config("ta-IN").language_code == "ta-IN"
     assert build_live_speech_config().language_code.endswith("-IN")
+
+
+def test_preferred_language_learns_from_majority_of_sessions(session, account):
+    """If no preferred language exists, sessions start in English; after sessions complete,
+    customer_preferred_language updates automatically to the majority across sessions."""
+    from datetime import datetime, timedelta, timezone
+    from cms.core.ids import new
+    from cms.models import VoiceAgent, VoiceSession, VoiceTurn
+    from cms.services.preferences import PreferenceService, detect_session_language
+    from agents.gateway import DEFAULT_GATEWAY
+
+    acc = account["account"]
+    cust = account["customer"]
+    cust.customer_preferred_language = None
+    agt = VoiceAgent(
+        voice_agent_id=new("voice_agent"),
+        agent_code="adk.lang_test",
+        agent_name="Lang Test Agent",
+        persona="Test agent",
+        agent_status="ACTIVE",
+    )
+    session.add(agt)
+    session.commit()
+
+    # 1. No preferred language -> starts in English ("en")
+    assert PreferenceService(session).language(acc.account_id)["language"] == "en"
+    assert PreferenceService(session).language(acc.account_id)["is_default"] is True
+
+    # 2. Simulate 2 Hindi sessions and 1 English session
+    now = datetime.now(timezone.utc)
+    for idx, (lang_text, expected_lang) in enumerate([
+        ("मेरा कुल बकाया कितना है?", "hi"),
+        ("What is my total outstanding balance?", "en"),
+        ("मेरा पिछला बिल कितने का था?", "hi"),
+    ]):
+        vs = VoiceSession(
+            voice_session_id=new("voice_session"),
+            agent_id=agt.voice_agent_id,
+            customer_id=cust.customer_id,
+            account_id=acc.account_id,
+            started_at=now + timedelta(minutes=idx),
+            session_status="COMPLETED",
+        )
+        session.add(vs)
+        t = VoiceTurn(
+            turn_id=new("voice_turn"),
+            session_id=vs.voice_session_id,
+            sequence_no=1,
+            speaker="CUSTOMER",
+            text=lang_text,
+            spoken_at=now + timedelta(minutes=idx),
+        )
+        session.add(t)
+        session.flush()
+        vs.language = detect_session_language([t])
+        assert vs.language == expected_lang
+        PreferenceService(session).update_from_session_majority(cust.customer_id)
+
+    session.commit()
+
+    # 3. Majority is Hindi (2 hi vs 1 en) -> customer_preferred_language is now "hi"
+    pref = PreferenceService(session).language(acc.account_id)
+    assert pref["language"] == "hi"
+    assert pref["is_default"] is False
+
+    # 4. Next new session automatically starts in Hindi ("hi")
+    next_vs = VoiceSession(
+        voice_session_id=new("voice_session"),
+        agent_id=agt.voice_agent_id,
+        customer_id=cust.customer_id,
+        account_id=acc.account_id,
+        started_at=now + timedelta(minutes=10),
+        session_status="ACTIVE",
+    )
+    session.add(next_vs)
+    session.commit()
+    started_lang = DEFAULT_GATEWAY.session_language(acc.account_id, next_vs.voice_session_id, None, None)
+    assert started_lang == "hi"
+
+
+def test_a_chosen_language_is_not_overridden_by_call_history(session, account):
+    from datetime import datetime, timezone
+
+    from cms.core.ids import new
+    from cms.models import VoiceAgent, VoiceSession
+    from cms.services.preferences import PreferenceService
+
+    acc, cust = account["account"], account["customer"]
+    agt = VoiceAgent(voice_agent_id=new("voice_agent"), agent_code="adk.lang_pin",
+                     agent_name="Pin", persona="Test", agent_status="ACTIVE")
+    session.add(agt)
+    session.flush()
+    for _ in range(3):
+        session.add(VoiceSession(voice_session_id=new("voice_session"), agent_id=agt.voice_agent_id,
+                                 customer_id=cust.customer_id, account_id=acc.account_id,
+                                 started_at=datetime.now(timezone.utc), session_status="COMPLETED",
+                                 language="en"))
+    svc = PreferenceService(session)
+    svc.set_language(acc.account_id, "ta", actor="agent")
+    assert svc.update_from_session_majority(cust.customer_id) == "ta"
+    assert svc.language(acc.account_id)["language"] == "ta"
+
+
+@pytest.mark.parametrize("text", [
+    "Convert my last purchase to EMI. What EMI options do I have?",
+    "naan khatai shop charged me twice, naan",
+])
+def test_english_with_repeated_marker_words_stays_english(text):
+    assert languages.detect(text) is None
+
+
+@pytest.mark.parametrize("text, bereaved", [
+    ("मेरे खाते में पैसे नहीं रहे", False),          # no money left
+    ("account mein paise nahi rahe, EMI kaise bharun", False),
+    ("due date guzar gayi, late fee lagegi?", False),  # the date has passed
+    ("mere saare EMI poore ho gaye", False),          # EMIs are complete
+    ("dono cards expire ho gaye", False),
+    ("ਮੇਰੇ ਖਾਤੇ ਵਿੱਚ ਪੈਸੇ ਨਹੀਂ ਰਹੇ", False),
+    ("मेरे पापा नहीं रहे", True),
+    ("papa ab nahi rahe", True),
+    ("मेरे पति पिछले महीने गुज़र गए", True),
+    ("ਮੇਰੇ ਪਿਤਾ ਜੀ ਗੁਜ਼ਰ ਗਏ", True),
+    ("म्हारे बापू ना रहे", True),
+])
+def test_passed_or_no_more_means_a_death_only_after_a_family_member(text, bereaved):
+    found = [s.signal_type for s in detect_signals(text)]
+    assert (found == ["BEREAVEMENT"]) is bereaved, found

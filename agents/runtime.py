@@ -628,8 +628,14 @@ def _close_voice_session_sync(vs_id: str) -> None:
             )
         )
         from agents.session_eval import assess_session
+        from cms.services.preferences import PreferenceService, detect_session_language
 
         assess_session(vs, actions, turns)
+        detected_lang = detect_session_language(turns)
+        if detected_lang:
+            vs.language = detected_lang
+        if vs.customer_id:
+            PreferenceService(db).update_from_session_majority(vs.customer_id)
 
 
 async def _set_session_state(adk_session, delta: dict[str, Any]) -> None:
@@ -689,6 +695,11 @@ async def run_agent_turn(
             # A high-severity care signal: no automation on this turn.
             engine_used = "care_handoff"
             reply_text = check.care_reply
+        elif check.out_of_scope_reply:
+            # Out-of-scope, off-topic, privacy-violating, or prompt-injection turn:
+            # politely refuse without invoking any tools or mutating account state.
+            engine_used = "out_of_scope_guard"
+            reply_text = check.out_of_scope_reply
         elif has_gemini_api_key():
             agent = _build_agent(mode_u, live=False)
             runner = Runner(

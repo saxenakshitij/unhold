@@ -30,8 +30,8 @@ from cms.core.ids import new
 from cms.domain import jobs as catalog
 from cms.domain.enums import JobPhase
 from cms.models import (Account, BalanceSnapshot, Bill, DayRun, FinancialCharge,
-                        JobDefinition, JobRun, JobSequence, LatePaymentCharge,
-                        Program)
+                        FinancialChargeEntry, JobDefinition, JobRun, JobSequence,
+                        LatePaymentCharge, LedgerEntry, Program)
 from cms.services.billing import BillingService
 from cms.services.delinquency import DelinquencyService
 from cms.services.fees import FeeService
@@ -296,31 +296,163 @@ class JobService:
                 "surplus_paise": sum(t.amount_due_paise for t in tasks),
                 "accounts": [t.account_id for t in tasks]}
 
+    def _product_type(self, account: Account) -> str:
+        from cms.models import Product
+
+        prog = self.session.get(Program, account.program_id)
+        prod = self.session.get(Product, prog.product_id) if prog else None
+        return (prod.product_type if prod else "CREDIT_CARD").upper()
+
+    def _financial_charge_tier(self, account: Account, as_of: date) -> str:
+        """Determine the financial charge rate tier for a credit card / credit line:
+        - 'NONE': Personal Loan (EMI principal only) or current bill paid in full (TAD paid).
+        - 'MAD_UNPAID': Current bill has unpaid Minimum Amount Due (higher delinquent rate).
+        - 'MAD_PAID': Current bill has MAD paid but TAD unpaid (standard revolving rate).
+        - 'PRE_BILL': No statement generated yet (accrues at revolving rate; waived if TAD paid on time).
+        """
+        if self._product_type(account) == "PERSONAL_LOAN":
+            return "NONE"
+        current_bill = self.billing.current(account.account_id)
+        if not current_bill:
+            return "PRE_BILL"
+        if current_bill.bill_status in ("TOTAL_PAID", "OVERDUE_TOTAL_PAID"):
+            return "NONE"
+        if current_bill.amount_paid_paise >= current_bill.total_amount_due_paise:
+            return "NONE"
+        if (current_bill.minimum_amount_due_paise > 0
+                and current_bill.amount_paid_paise < current_bill.minimum_amount_due_paise):
+            return "MAD_UNPAID"
+        return "MAD_PAID"
+
+    def _is_eligible_for_fc_liquidation(self, account: Account, as_of: date) -> bool:
+        """True at BILLING_CYCLE_END if a Credit Card / Credit Line account has an unpaid
+        bill past its REAL_DUE_DATE (either MAD unpaid -> delinquent, or MAD paid < TAD -> revolver)."""
+        if self._product_type(account) == "PERSONAL_LOAN":
+            return False
+        program = self.session.get(Program, account.program_id)
+        grace_days = int(program.grace_days or 0) if program else 0
+        bills = list(self.session.scalars(
+            select(Bill).where(
+                Bill.account_id == account.account_id,
+                Bill.bill_status.in_(
+                    ["UNPAID", "MINIMUM_PAID", "OVERDUE", "OVERDUE_MINIMUM_PAID",
+                     "CARRY_FORWARD", "GENERATED", "PARTIALLY_PAID", "TOTAL_PAID",
+                     "OVERDUE_TOTAL_PAID"]
+                ),
+            )
+        ))
+        for b in bills:
+            real_due = b.payment_due_date + timedelta(days=grace_days)
+            if real_due > as_of:
+                continue
+            if b.amount_paid_paise < b.total_amount_due_paise:
+                return True
+            lpc = self.session.scalar(
+                select(LatePaymentCharge).where(
+                    LatePaymentCharge.bill_id == b.bill_id,
+                    LatePaymentCharge.charge_state == "LIQUIDATED",
+                )
+            )
+            if lpc:
+                return True
+        return False
+
+    def _per_day_interest_amount(
+        self, basis_paise: int, policy, *, tier: str = "MAD_PAID"
+    ) -> tuple[int, int]:
+        """Compute one day's interest from the FINANCIAL_CHARGE policy using the
+        tier-specific rate (`mad_unpaid_percentage_bp` vs `mad_paid_percentage_bp`)."""
+        rules = policy.rules or {}
+        if tier == "MAD_UNPAID":
+            if rules.get("mad_unpaid_per_day_bp") is not None:
+                pdb = float(rules["mad_unpaid_per_day_bp"])
+                return int(round(basis_paise * pdb / 10_000.0)), int(round(pdb * 365))
+            rate_bp = int(
+                rules.get("mad_unpaid_percentage_bp")
+                or rules.get("delinquent_apr_bp")
+                or rules.get("percentage_bp")
+                or rules.get("apr_bp")
+                or 0
+            )
+        else:
+            if rules.get("mad_paid_per_day_bp") is not None:
+                pdb = float(rules["mad_paid_per_day_bp"])
+                return int(round(basis_paise * pdb / 10_000.0)), int(round(pdb * 365))
+            rate_bp = int(
+                rules.get("mad_paid_percentage_bp")
+                or rules.get("revolving_apr_bp")
+                or rules.get("percentage_bp")
+                or rules.get("apr_bp")
+                or 0
+            )
+        if rate_bp <= 0 and rules.get("monthly_rate_bp"):
+            rate_bp = int(round(float(rules["monthly_rate_bp"]) * 12))
+        amount = basis_paise * rate_bp // (10_000 * 365)
+        return amount, rate_bp
+
+    def _unpaid_principal_entries(self, account_id: str) -> list[tuple[LedgerEntry, int]]:
+        """Return FIFO unpaid debit LedgerEntries on PRINCIPAL and CASH_PRINCIPAL
+        with their exact EOD remaining due_amount_paise (excludes EMI_PRINCIPAL)."""
+        out: list[tuple[LedgerEntry, int]] = []
+        for code in ("PRINCIPAL", "CASH_PRINCIPAL"):
+            entries = list(self.session.scalars(
+                select(LedgerEntry).where(
+                    LedgerEntry.account_id == account_id,
+                    LedgerEntry.ledger_code == code,
+                ).order_by(
+                    LedgerEntry.value_date.asc(),
+                    LedgerEntry.created_at.asc(),
+                    LedgerEntry.entry_id.asc(),
+                )
+            ))
+            if not entries:
+                continue
+            credits_pool = sum(-e.due_amount_paise for e in entries if e.due_amount_paise < 0)
+            for e in entries:
+                if e.due_amount_paise <= 0:
+                    continue
+                paid = min(e.due_amount_paise, credits_pool)
+                credits_pool -= paid
+                unpaid_due = e.due_amount_paise - paid
+                if unpaid_due > 0:
+                    out.append((e, unpaid_due))
+        return out
+
     def _accrue_finance_charge(self, as_of: date) -> dict:
         from cms.services.blockcodes import BlockCodeService
 
         accrued = 0
+        entries_accrued = 0
         total = 0
         bc = BlockCodeService(self.session)
         # NPA accounts do not accrue standard income (non-accrual / interest suspense).
         for account in self._accounts(statuses=("ACTIVE", "DELINQUENT")):
             if not bc.check_action(account.account_id, "INTEREST_ACCRUAL")["allowed"]:
                 continue
-            # PRINCIPAL now holds retail purchases only; add CASH_PRINCIPAL.
-            principal_only = max(0, self.ledger.code_balance(account.account_id, "PRINCIPAL"))
-            cash_bal = max(0, self.ledger.code_balance(account.account_id, "CASH_PRINCIPAL"))
-            basis = principal_only + cash_bal
+            tier = self._financial_charge_tier(account, as_of)
+            if tier == "NONE":
+                continue
+            # Strictly exclude EMI_PRINCIPAL, fees, and GST: accrue only on unpaid
+            # retail PRINCIPAL + CASH_PRINCIPAL entries.
+            unpaid_entries = self._unpaid_principal_entries(account.account_id)
+            basis = sum(due for _, due in unpaid_entries)
             if basis <= 0:
                 continue
             try:
                 policy = self.fees.fee_policy(account.program_id, "FINANCIAL_CHARGE")
             except NotFound:
-                # No finance-charge policy on this program: nothing to accrue.
                 logger.debug("no FINANCIAL_CHARGE policy for %s", account.program_id)
                 continue
-            rate = int(policy.rules.get("percentage_bp") or policy.rules.get("apr_bp") or 0)
-            amount = basis * rate // (10_000 * 365)
-            if amount <= 0:
+            entry_rows: list[tuple[LedgerEntry, int, int, int]] = []
+            total_amount = 0
+            rate = 0
+            for ent, unpaid_due in unpaid_entries:
+                e_amt, e_rate = self._per_day_interest_amount(unpaid_due, policy, tier=tier)
+                rate = e_rate
+                if e_amt > 0:
+                    entry_rows.append((ent, unpaid_due, e_rate, e_amt))
+                    total_amount += e_amt
+            if total_amount <= 0:
                 continue
             existing = self.session.scalar(
                 select(FinancialCharge).where(
@@ -331,18 +463,56 @@ class JobService:
                     continue
                 existing.basis_paise = basis
                 existing.rate_bp = rate
-                existing.amount_paise = amount
-                continue
-            self.session.add(FinancialCharge(
-                financial_charge_id=new("finance_charge"),
-                account_id=account.account_id, accrual_date=as_of,
-                basis_paise=basis, rate_bp=rate, amount_paise=amount,
-                charge_state="ACCRUED"))
-            accrued += 1
-            total += amount
+                existing.amount_paise = total_amount
+                fc_row = existing
+            else:
+                fc_row = FinancialCharge(
+                    financial_charge_id=new("finance_charge"),
+                    account_id=account.account_id, accrual_date=as_of,
+                    basis_paise=basis, rate_bp=rate, amount_paise=total_amount,
+                    charge_state="ACCRUED")
+                self.session.add(fc_row)
+                self.session.flush()
+                accrued += 1
+                total += total_amount
+
+            for ent, unpaid_due, e_rate, e_amt in entry_rows:
+                existing_ent = self.session.scalar(
+                    select(FinancialChargeEntry).where(
+                        FinancialChargeEntry.account_id == account.account_id,
+                        FinancialChargeEntry.entry_id == ent.entry_id,
+                        FinancialChargeEntry.accrual_date == as_of,
+                    )
+                )
+                if existing_ent:
+                    existing_ent.due_amount_paise = unpaid_due
+                    existing_ent.rate_bp = e_rate
+                    existing_ent.tier = tier
+                    existing_ent.accrued_amount_paise = e_amt
+                else:
+                    self.session.add(FinancialChargeEntry(
+                        entry_accrual_id=new("fc_entry"),
+                        financial_charge_id=fc_row.financial_charge_id,
+                        account_id=account.account_id,
+                        entry_id=ent.entry_id,
+                        transaction_number=ent.transaction_number,
+                        accrual_date=as_of,
+                        ledger_code=ent.ledger_code,
+                        narrative=ent.narrative,
+                        merchant_name=ent.merchant_name,
+                        value_date=ent.value_date,
+                        original_amount_paise=ent.billing_amount_paise,
+                        due_amount_paise=unpaid_due,
+                        rate_bp=e_rate,
+                        tier=tier,
+                        accrued_amount_paise=e_amt,
+                        charge_state="ACCRUED",
+                    ))
+                    entries_accrued += 1
         self.session.flush()
         return {"business_date": as_of.isoformat(), "accounts_accrued": accrued,
-                "accrued_paise": total, "basis": "PRINCIPAL + CASH_PRINCIPAL (excl. fees/GST)"}
+                "entries_accrued": entries_accrued, "accrued_paise": total,
+                "basis": "Per-entry unpaid Non-EMI EOD principal (PRINCIPAL + CASH_PRINCIPAL; excludes EMI_PRINCIPAL) x tier daily rate"}
 
     def _liquidate_finance_charge(self, as_of: date) -> dict:
         from cms.services.cycles import CycleService
@@ -359,6 +529,7 @@ class JobService:
             by_account.setdefault(row.account_id, []).append(row)
 
         liquidated = 0
+        waived_interest_free = 0
         total = 0
         cycles = CycleService(self.session)
         for account_id, entries in by_account.items():
@@ -374,6 +545,20 @@ class JobService:
                 logger.debug("no open billing cycle for %s on %s",
                              account.account_id, as_of)
                 continue
+            # Financial charge is ONLY levied at billing cycle end for Credit Card / Credit Line
+            # accounts that revolved or missed payment beyond REAL_DUE_DATE.
+            if not self._is_eligible_for_fc_liquidation(account, as_of):
+                fc_ids = [entry.financial_charge_id for entry in entries]
+                for entry in entries:
+                    entry.charge_state = "WAIVED"
+                for fe in self.session.scalars(
+                    select(FinancialChargeEntry).where(
+                        FinancialChargeEntry.financial_charge_id.in_(fc_ids)
+                    )
+                ):
+                    fe.charge_state = "WAIVED"
+                waived_interest_free += 1
+                continue
             amount = sum(e.amount_paise for e in entries)
             if amount <= 0:
                 continue
@@ -382,16 +567,23 @@ class JobService:
                 base_amount_paise=sum(e.basis_paise for e in entries),
                 reference=f"FC accrual to {as_of.isoformat()}",
                 narrative=f"financial charge liquidation {as_of.isoformat()}")
+            fc_ids = [entry.financial_charge_id for entry in entries]
             for entry in entries:
                 entry.charge_state = "LIQUIDATED"
                 entry.liquidated_on = as_of
                 entry.voucher_id = charge.voucher_id
                 entry.fee_charge_id = charge.fee_charge_id
+            for fe in self.session.scalars(
+                select(FinancialChargeEntry).where(
+                    FinancialChargeEntry.financial_charge_id.in_(fc_ids)
+                )
+            ):
+                fe.charge_state = "LIQUIDATED"
             liquidated += 1
             total += amount
         self.session.flush()
         return {"business_date": as_of.isoformat(), "accounts_liquidated": liquidated,
-                "liquidated_paise": total}
+                "waived_interest_free": waived_interest_free, "liquidated_paise": total}
 
     def _generate_bills(self, as_of: date) -> dict:
         billed, skipped, failed = [], [], []
@@ -496,6 +688,10 @@ class JobService:
 
     def _liquidate_late_payment(self, as_of: date) -> dict:
         from cms.services import breakdown
+
+        # Ensure any confirmed-delinquent bill past its real due date has an accrual ready
+        # even if PAYMENT_DUE_DATE collided with another day type.
+        self._accrue_late_payment(as_of)
 
         stmt = select(LatePaymentCharge).where(
             LatePaymentCharge.charge_state == "ACCRUED")

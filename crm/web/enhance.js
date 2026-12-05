@@ -1219,10 +1219,19 @@ function refEntityLink(refType, refId, label) {
   return `<span class="mono">${esc(text)}</span>`;
 }
 
+// The original page still renders the agent chat, the outbound call queue and the
+// request check; the agents table below replaces only its agent cards.
+const _renderAgentsLegacy = renderAgents;
 renderAgents = async function renderAgentsWB() {
   const body = $("#agents-body");
   if (!body) return;
   body.innerHTML = skeleton("table", 6);
+  let kept = [];
+  try {
+    await _renderAgentsLegacy();
+    kept = [...body.children].filter((el) => el.id === "outbound-queue"
+      || el.querySelector('[data-form="adk-agent-chat"], [data-form="voice-policy-check"]'));
+  } catch (err) { console.error("agent tools failed to render", err); }
   const data = await api(`${CMS}/unhold/agents`).catch(() => ({ items: [] }));
   const items = data.items || [];
   const roleTone = (r) => (r === "COORDINATOR" ? "info" : (r === "SPECIALIST" ? "ok" : "warn"));
@@ -1263,6 +1272,7 @@ renderAgents = async function renderAgentsWB() {
           || `<tr><td colspan="9" class="muted" style="padding:16px">No voice agents configured.</td></tr>`}</tbody>
       </table></div>
     </div>`;
+  kept.forEach((el) => body.appendChild(el));
 };
 
 async function showAgentDetail(agentId) {

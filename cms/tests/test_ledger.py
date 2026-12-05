@@ -14,7 +14,7 @@ def _auth(session, account_id, amount):
 
 def test_chart_is_balanced_by_construction():
     codes = [d.code.value for d in CHART]
-    assert len(codes) == len(set(codes)) == 18
+    assert len(codes) == len(set(codes)) == 20  # 18 + rewards liability and expense
     assert "PRINCIPAL" in codes and "GST_CGST" in codes and "SURPLUS" in codes
     # assets debit-first, income and liabilities credit-first
     from cms.domain.chart import BY_CODE

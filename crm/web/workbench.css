@@ -345,3 +345,5 @@ table.data.compact td, table.data.compact th { padding: 5px 8px; }
 .lang-chip:disabled { cursor: default; opacity: .8; }
 .lang-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--brand-soft); font-size: 11px; }
 @media (max-width: 600px) { .lang-chip { min-height: 44px; margin: 6px 0 0; } }
+/* breadcrumb back link is the main way back on a phone: give it a full tap target */
+@media (max-width: 600px) { .crumbs a { display: inline-flex; align-items: center; min-height: 44px; } }

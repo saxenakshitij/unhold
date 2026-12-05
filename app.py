@@ -103,29 +103,53 @@ async def _auth_middleware(request, call_next):
 
 
 def _authorise(method: str, path: str, actor: str) -> None:
-    """Every write needs a role permission from cms.core.permissions."""
+    """Enforce server-side RBAC when CMS_ENFORCE_RBAC=1.
+
+    - Public health/webhooks and self-access lookup (`GET /admin/access/{actor}`) are allowed.
+    - A user with NO role or an empty role (zero enabled permissions) is refused on
+      EVERY other read and write endpoint.
+    - Every write needs a matching permission in `cms.core.permissions`; guarded reads
+      check `read_rule_for`.
+    """
     from cms.core import permissions as perms
     from cms.core.db import SessionLocal
     from cms.core.security import Forbidden, permissions_for
 
+    api_path = path[len("/api"):]
+    if perms.is_public_or_self_access(method, api_path, actor):
+        return
+
     try:
-        pairs = perms.rule_for(method, path[len("/api"):])
+        pairs = perms.rule_for(method, api_path)
     except perms.Unmapped:
         logger.warning("no permission rule for %s %s; refusing", method, path)
         raise Forbidden("This action is not available to any role yet",
                         details={"method": method, "path": path}) from None
-    if not pairs:
-        return
+
     session = SessionLocal()
     try:
         granted = permissions_for(session, actor)
         session.commit()
     finally:
         session.close()
-    if not perms.allowed(granted, pairs):
-        raise Forbidden("Your role does not allow this action",
-                        details={"actor": actor,
-                                 "needs_any_of": [f"{m}.{f}" for m, f in pairs]})
+
+    if not perms.has_any_permission(granted):
+        raise Forbidden(
+            "Your account has no role or permissions assigned",
+            details={"actor": actor, "method": method, "path": path},
+        )
+
+    if pairs:
+        if not perms.allowed(granted, pairs):
+            raise Forbidden("Your role does not allow this action",
+                            details={"actor": actor,
+                                     "needs_any_of": [f"{m}.{f}" for m, f in pairs]})
+    elif method.upper() == "GET":
+        read_pairs = perms.read_rule_for(api_path)
+        if read_pairs and not perms.allowed(granted, read_pairs):
+            raise Forbidden("Your role does not allow viewing this resource",
+                            details={"actor": actor,
+                                     "needs_any_of": [f"{m}.{f}" for m, f in read_pairs]})
 
 
 async def _alias_middleware(request, call_next):

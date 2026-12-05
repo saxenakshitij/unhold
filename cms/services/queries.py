@@ -286,6 +286,13 @@ class QueryService:
         if method == "FLAT" or r.get("amount_paise") is not None or r.get("flat_amount_paise") is not None:
             amt = r.get("amount_paise") if r.get("amount_paise") is not None else r.get("flat_amount_paise", 0)
             parts.append(f"Flat INR {int(amt) / 100:,.2f}")
+        elif r.get("mad_paid_percentage_bp") or r.get("mad_unpaid_percentage_bp"):
+            mp = r.get("mad_paid_percentage_bp") or r.get("percentage_bp") or 0
+            mu = r.get("mad_unpaid_percentage_bp") or r.get("percentage_bp") or 0
+            parts.append(
+                f"Revolving (MAD paid, < TAD): {float(mp) / 100:.2f}% APR | "
+                f"Delinquent (MAD unpaid): {float(mu) / 100:.2f}% APR (excludes EMI Principal)"
+            )
         elif method == "PERCENTAGE" or r.get("rate_bp") is not None or r.get("percentage_bp") is not None:
             bp = r.get("rate_bp") if r.get("rate_bp") is not None else r.get("percentage_bp", 0)
             parts.append(f"{float(bp) / 100:.2f}% of transaction/balance")

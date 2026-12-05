@@ -3711,6 +3711,7 @@ async function renderAgents() {
       </div>
       <div class="field"><label>Agent Mode</label>
         <select name="mode">
+          <option value="HARNESS">Voice harness: coordinator + specialists (verifies, confirms, remembers the call)</option>
           <option value="INBOUND">Inbound Support Coordinator (Queries / Requests / Disputes)</option>
           <option value="PRE_DUE_REMINDER">Outbound: Pre-Due Payment Reminder</option>
           <option value="COLLECTIONS_OTS">Outbound: Delinquency Collections &amp; OTS</option>
@@ -3723,7 +3724,9 @@ async function renderAgents() {
       </div>
       <div class="full btn-row">
         <button class="btn" type="submit">Send to ADK Agent</button>
+        <button class="btn btn-secondary" type="button" data-harness-new-call="1">New call (voice harness)</button>
       </div>
+      <p class="hint full">The voice harness keeps one call going per account. It asks for your date of birth and the last four digits of your card or registered mobile together, then routes the request, confirms before changing anything, and shows the state of the call.</p>
     </form>
     <div id="adk-chat-output" style="margin-top:14px"></div>
   </div>
@@ -4071,14 +4074,28 @@ document.addEventListener("submit", async (e) => {
   if (kind === "adk-agent-chat") {
     const out = document.getElementById("adk-chat-output");
     try {
+      const harness = (data.mode || "INBOUND") === "HARNESS";
+      state.harnessSessions = state.harnessSessions || {};
       const res = await api(`${CMS}/unhold/chat`, {
         method: "POST",
         body: {
           account_id: data.account_id,
           mode: data.mode || "INBOUND",
           message: data.message,
+          ...(harness && state.harnessSessions[data.account_id]
+            ? { session_id: state.harnessSessions[data.account_id] } : {}),
         },
       });
+      if (harness) state.harnessSessions[data.account_id] = res.session_id;
+      const harnessInfo = harness ? `
+            <div class="btn-row" style="margin-bottom:8px">
+              ${badge(res.state, res.state === "ESCALATED" ? "danger" : "info")}
+              ${badge(res.agent, "plain")}
+              ${badge(res.language, "plain")}
+              <span class="muted mono" style="font-size:11px">${esc(String(res.usage?.input_tokens ?? 0))} in / ${esc(String(res.usage?.output_tokens ?? 0))} out tokens · about $${esc(((res.usage?.cost_usd_micros ?? 0) / 1e6).toFixed(5))} (estimate) · ${esc(String(res.usage?.latency_ms ?? 0))} ms</span>
+            </div>
+            ${res.confirmation ? `<div class="hint" style="margin-bottom:8px">Waiting for the caller's answer: ${esc(res.confirmation.read_back || "")}</div>` : ""}
+            ${res.warnings?.length ? `<div class="hint" style="margin-bottom:8px">${esc(res.warnings.join(" · "))}</div>` : ""}` : "";
       if (out) {
         out.innerHTML = `
           <div class="kv" style="background:var(--paper);border:1px solid var(--line-strong);padding:14px 16px">
@@ -4089,6 +4106,7 @@ document.addEventListener("submit", async (e) => {
                 ${badge(`Session: ${res.session_id.slice(0, 12)}…`, "plain")}
               </div>
             </div>
+            ${harnessInfo}
             <div style="white-space:pre-wrap;line-height:1.5">${esc(res.reply)}</div>
             ${res.logged_actions?.length ? `
               <div class="table-wrap" style="margin-top:12px"><table class="data">
@@ -6609,3 +6627,15 @@ document.addEventListener("submit", async (e) => {
     toast(`${err.code || "ERROR"}: ${err.message}`, "error");
   }
 }, true);
+
+/* voice harness: start a fresh call */
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-harness-new-call]");
+  if (!btn) return;
+  const form = btn.closest("form");
+  const account = form?.elements?.account_id?.value;
+  if (account && state.harnessSessions) delete state.harnessSessions[account];
+  const out = document.getElementById("adk-chat-output");
+  if (out) out.innerHTML = "";
+  toast("Started a new call. The next message begins a fresh session.", "ok");
+});

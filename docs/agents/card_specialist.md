@@ -163,5 +163,8 @@ The shared triggers apply. In addition:
   (maker-checker), and existing tests rely on that. Until decided, the agent must
   say "I've raised the request; it takes effect once approved", never "it's off now".
   Should a customer turning a channel *off* be immediate? Owner: product.
+- **Lost card.** The prompt now says a lost or stolen card is `CARD_BLOCK` (immediate), not
+  `PERM_CARD_BLOCK_UNBLOCK` (needs team approval), unless the caller asks for a permanent
+  block by name. Confirm this is the intended policy. Owner: product.
 - Should the agent offer CARD_REPLACEMENT automatically after a permanent block,
   or only when asked? Default: offer once. Owner: product.

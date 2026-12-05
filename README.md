@@ -176,6 +176,38 @@ database and the catalogue agree.
 > **Upgrading:** the voice tables gained columns and there are no migrations yet. Run
 > `make reset` (it drops and re-seeds the demo database).
 
+**Voice harness** (`agents/harness`, `POST /unhold/chat` with `mode: HARNESS`) runs a call turn
+by turn: a coordinator model classifies what the caller said, the harness decides, a specialist
+model with its allow-listed tools does the work, and the harness checks the result against the
+database before anything is said. The models choose intent and wording; the harness owns every
+decision with consequences:
+
+* **Routing** comes from the owned codes of the ACTIVE agent versions, never from a model-named
+  agent. The coordinator is told the vocabulary (built from who owns what); each specialist is
+  told its own exact codes.
+* **Verification** is enforced by the harness: nothing is routed until the caller has given their
+  date of birth and the last four digits of a card or their registered mobile *together*. The
+  utterance that carried them is replaced in storage; nothing is held between turns.
+* **Confirmation**: a change is read back, and only the one pending confirmation can be answered
+  with a yes, by id. The caller's own words must contain an affirmative (English, Hindi,
+  Hinglish), whatever the model says. The *harness* then runs the confirmed write with the exact
+  arguments stored with the confirmation. The request is checked (code, waiver parent, program
+  policy, required fields) *before* the caller is asked to confirm.
+* **Success is believed only when an `operation` row says COMPLETED.** The outcome of a change is
+  stated in fixed words built from the database (what it was, its number, done or waiting for
+  approval); a model never words it.
+* **One shared deadline per turn** (15 s) bounds every step; a retry only starts if time remains.
+  A write that outlives the turn is reconciled against the operation record on the next turn
+  (completed, still processing, failed and safe to retry under the same key, or uncertain and
+  handed to a person), never retried blindly.
+* **Turns are serialised by the database** (a lease and a session version), so several workers
+  cannot process the same call at once.
+
+`python scripts/harness_smoke.py` plays five short conversations against the real model (needs
+`GEMINI_API_KEY` in `.env`; it costs a few cents) and prints routing, tools, real token counts
+and estimated cost per turn. The tests use a scripted model through the real ADK runner, real
+tools and the real checkpoint, so they need no key.
+
 ## Console
 
 Grouped rail (Work / Configure / Monitor / Sandbox) with hash routes

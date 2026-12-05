@@ -53,6 +53,13 @@ caller speaks → STT → Coordinator ──(not verified)──▶ verification
 
 ---
 
+## How the harness enforces this
+The sheets say what each agent is for. The harness (`agents/harness`) is what enforces it:
+routing from owned codes, verification before any account request, a confirmation before any
+change, and success only when the operation record says so. A lost or stolen card is blocked
+first and reported second (`CARD_BLOCK` before `FRAUD`), since stopping further use is the
+urgent step.
+
 ## Shared defaults
 
 These apply to every agent unless its sheet says otherwise.

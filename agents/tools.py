@@ -999,6 +999,17 @@ def record_promise_to_pay(
         return {"ok": False, "message": str(exc)}
 
 
+def end_voice_call(reason: str = "COMPLETED") -> dict[str, Any]:
+    """Disconnect the live voice call from the agent side once the caller's request is
+    fully resolved and they confirm they have no further questions (or say goodbye).
+    Always speak a brief warm farewell in the caller's language before or alongside calling this."""
+    return {
+        "ok": True,
+        "action": "END_CALL",
+        "reason": (reason or "COMPLETED").strip().upper(),
+    }
+
+
 def escalate_to_human_agent(reason: str) -> dict[str, Any]:
     """Escalate the active session to a human specialist and mark the session escalated."""
     sid = CURRENT_VOICE_SESSION_ID.get()

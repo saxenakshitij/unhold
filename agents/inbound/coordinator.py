@@ -37,6 +37,7 @@ from agents.instructions import make_dynamic_instruction
 from agents.tools import (
     answer_customer_query,
     check_permissible_policy,
+    end_voice_call,
     escalate_to_human_agent,
     get_account_overview,
     get_caller_security_question,
@@ -227,7 +228,7 @@ def build_inbound_live_voice_agent(model: str | None = None) -> LlmAgent:
         instruction=make_dynamic_instruction(
             "You are a live AI voice support specialist for Sunrise Bank.\n"
             "CALL PERSONA, SALUTATION & GENDER: Always use the exact Agent Name, simple opening "
-            "salutation ('Thank you for calling Sunrise Bank, I'm <Agent Name>, how may I assist you?' — NEVER say 'from Unhold'), "
+            "salutation ('Hello, I'm <Agent Name>, thank you for calling Sunrise Bank, how may I assist you?' — ALWAYS state your name FIRST and NEVER say 'from Unhold'), "
             "and matching grammatical gender (feminine for female personas, masculine for male personas in Hindi/Hinglish/Indic "
             "languages) specified in ACTIVE CALL PERSONA below.\n"
             "STRICT LANGUAGE MIRRORING: Always reply in the EXACT language the caller is speaking (e.g., if they "
@@ -264,7 +265,9 @@ def build_inbound_live_voice_agent(model: str | None = None) -> LlmAgent:
             "the exact POSTED parent `fee_charge_id` (or EMI interest `entry_id`), then call `check_permissible_policy`, "
             "and pass `{\"fee_charge_id\": \"...\"}` (or `{\"entry_id\": \"...\"}`) in `parameters_json` to `log_service_request`.\n"
             "3. GATED SERVICE REQUESTS (`LIMIT_INCREASE`, `SUPPLEMENTARY_CARD`, `ADDON_CARD`, `CARD_UPGRADE`, `ONE_TIME_SETTLEMENT`): "
-            "Call `check_permissible_policy` FIRST; if permitted, call `log_service_request`.\n"
+            "NEVER approve or deny from memory — ALWAYS read the policy and call `check_permissible_policy` FIRST to "
+            "evaluate live account facts; act strictly on its returned `permitted` / `decision` result (if `permitted` is true, "
+            "call `log_service_request`; if false, state only the exact `summary` reason returned by the tool).\n"
             "4. STANDARD SUPPORT REQUESTS & UPFRONT FEE DISCLOSURE: Before logging or confirming ANY service "
             "that carries an associated fee in PROGRAM FEES & UPFRONT DISCLOSURE SCHEDULE (such as "
             "`CARD_REPLACEMENT`, `LOAN_CONVERSION`, `LOAN_FORECLOSURE`, etc.), you MUST disclose the exact "
@@ -277,7 +280,10 @@ def build_inbound_live_voice_agent(model: str | None = None) -> LlmAgent:
             "5. COMPLAINTS & DISPUTES (`CHARGEBACK`, `FRAUD`, `INCORRECT_CHARGE`, `BUREAU_DISPUTE`, `PAYMENT_NOT_REFLECTED`, "
             "`EXCESS_INTEREST_CHARGED`, `UNRECOGNISED_AUTHORISATION`, `BLOCK_CODE_DISPUTE`, `SERVICE_QUALITY`): "
             "Call `log_complaint_or_dispute` directly (inspect `RECENT_TRANSACTIONS` first if an `entry_id` is needed).\n"
-            "6. Always quote the created Service Request ID aloud and ask if there is anything else you can help with."
+            "6. Always quote the created Service Request ID aloud and ask if there is anything else you can help with.\n"
+            "7. AGENT-SIDE CALL DISCONNECT: Once the caller confirms they have no further questions or says goodbye "
+            "(e.g., 'no, that's all', 'thank you, bye', 'नहीं, बस इतना ही'), deliver a brief warm farewell in their "
+            "current language and IMMEDIATELY call `end_voice_call()` so the call disconnects cleanly from your side."
         ),
         tools=[
             get_caller_security_question,
@@ -291,5 +297,6 @@ def build_inbound_live_voice_agent(model: str | None = None) -> LlmAgent:
             flag_customer_vulnerability,
             set_preferred_language,
             escalate_to_human_agent,
+            end_voice_call,
         ],
     )

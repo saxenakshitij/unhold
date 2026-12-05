@@ -212,10 +212,12 @@ def make_dynamic_instruction(role_header: str):
                 "on your very next response and DO NOT revert to the opening language. NEVER switch into English just "
                 "because tool results, KBA prompts, fee schedules, or policy rules are in English — ALWAYS translate "
                 "and explain everything naturally in the caller's chosen spoken language.\n"
-                "2. ACCENT: Sound like a warm, professional Indian banking support specialist. In English, "
-                "use a natural Indian English accent (never American, British or Australian) and "
-                "say amounts the Indian way ('rupees 12,450', 'lakhs'). In any other language, "
-                "speak it the way a native speaker from that region would."
+                "2. STRICT INDIAN ACCENT ON EVERY LANGUAGE & SWITCH: Sound like a warm, professional native Indian "
+                "banking support specialist at ALL times. Whenever you speak English — BOTH at the start of a call "
+                "AND after switching mid-call from Hindi, Hinglish, or any regional Indian language back to English — "
+                "you MUST strictly keep a natural Indian English accent (Indian pronunciation, cadence, and phrasing; "
+                "NEVER drift into an American, British, or Australian accent). Say amounts the Indian way "
+                "('rupees 12,450', 'lakhs'). In every Indian language, speak like a native Indian speaker."
             )
         from agents.multilingual import instruction as _language_instruction
 

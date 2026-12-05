@@ -894,17 +894,18 @@ async def run_live_voice_session(
         # without waiting for VAD silence or an extra tool round-trip.
         gender_word = "feminine" if persona.gender == "FEMALE" else "masculine"
         kickoff = (
-            f"The call has just connected. Immediately open simply with: "
-            f"'Thank you for calling Sunrise Bank, I'm {persona.name}, how may I assist you?' "
+            f"The call has just connected. Immediately open with your name FIRST: "
+            f"'Hello, I'm {persona.name}, thank you for calling Sunrise Bank, how may I assist you?' "
             f"(or its exact {gender_word} equivalent in the caller's language; NEVER say 'from Unhold') "
             "and ask the pre-selected first security question from your instructions right away."
             if init_kba
-            else f"The call has just connected. Immediately open simply with: "
-            f"'Thank you for calling Sunrise Bank, I'm {persona.name}, how may I assist you?' "
+            else f"The call has just connected. Immediately open with your name FIRST: "
+            f"'Hello, I'm {persona.name}, thank you for calling Sunrise Bank, how may I assist you?' "
             f"(or its exact {gender_word} equivalent in the caller's language; NEVER say 'from Unhold')."
         ) + (
-            f" Open in {speech.label} using {gender_word} first-person grammar, and immediately "
-            "switch to whatever language the caller speaks or requests."
+            f" Open in {speech.label} using {gender_word} first-person grammar, keep a strictly Indian "
+            "accent in every language (including if switching back to English), and immediately adapt "
+            "to whatever language the caller speaks or requests."
         )
         active_queue[0].send_content(types.Content(role="user", parts=[types.Part(text=kickoff)]))
 
@@ -1002,6 +1003,7 @@ async def run_live_voice_session(
             consecutive_failures = 0
             max_outer_reconnects = 6
             needs_reconnected_notice = False
+            agent_hangup_requested = False
 
             while not client_closed:
                 in_buf: list[str] = []
@@ -1108,6 +1110,8 @@ async def run_live_voice_session(
                                         break
                                     summary_txt = f"[TOOL {fr.name}]" + (f" created {sr_alias}" if sr_alias else "")
                                     _safe_turn("SYSTEM", summary_txt)
+                                    if fr.name == "end_voice_call" and resp_obj.get("ok"):
+                                        agent_hangup_requested = True
 
                         if getattr(event, "turn_complete", False):
                             if in_buf:
@@ -1121,6 +1125,13 @@ async def run_live_voice_session(
                                 if full_out:
                                     _safe_turn("AGENT", full_out)
                             if not await _ws_send({"type": "turn_complete"}):
+                                break
+                            if agent_hangup_requested:
+                                await _ws_send({"type": "agent_hangup", "reason": "COMPLETED"})
+                                # Brief pause so final audio frames flush cleanly before closing
+                                await asyncio.sleep(1.2)
+                                client_closed = True
+                                active_queue[0].close()
                                 break
                 except asyncio.CancelledError:
                     raise

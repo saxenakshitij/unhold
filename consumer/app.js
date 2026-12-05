@@ -1567,6 +1567,10 @@ const liveCall = {
       } else if (msg.type === "turn_complete") {
         if (this.inDraft.trim()) { this._addCaption("customer", this.inDraft); this.inDraft = ""; }
         if (this.outDraft.trim()) { this._addCaption("agent", this.outDraft); this.outDraft = ""; }
+      } else if (msg.type === "agent_hangup") {
+        this._setState("Call ended");
+        const waitMs = this.playCtx ? Math.max(400, Math.min(4000, Math.round((this.nextPlayTime - this.playCtx.currentTime) * 1000) + 250)) : 500;
+        setTimeout(() => { if (this.active) this.end(false); }, waitMs);
       } else if (msg.type === "error") {
         toast(msg.message || "Call could not connect.", "error");
         this.end(true);

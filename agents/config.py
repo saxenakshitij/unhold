@@ -58,7 +58,7 @@ def persona_instruction_block(persona: VoicePersona) -> str:
             "NEVER use masculine verbs ('बोल रहा हूँ', 'कर सकता हूँ', 'देख रहा हूँ', 'बताता हूँ', 'करूँगा')."
         )
         hi_greeting = (
-            f"सनराइज़ बैंक में कॉल करने के लिए धन्यवाद, मैं {persona.name} बोल रही हूँ, "
+            f"नमस्ते, मैं {persona.name} बोल रही हूँ, सनराइज़ बैंक में कॉल करने के लिए धन्यवाद, "
             "मैं आपकी किस प्रकार सहायता कर सकती हूँ?"
         )
     else:
@@ -70,19 +70,22 @@ def persona_instruction_block(persona: VoicePersona) -> str:
             "NEVER use feminine verbs ('बोल रही हूँ', 'कर सकती हूँ', 'देख रही हूँ', 'बताती हूँ', 'करूँगी')."
         )
         hi_greeting = (
-            f"सनराइज़ बैंक में कॉल करने के लिए धन्यवाद, मैं {persona.name} बोल रहा हूँ, "
+            f"नमस्ते, मैं {persona.name} बोल रहा हूँ, सनराइज़ बैंक में कॉल करने के लिए धन्यवाद, "
             "मैं आपकी किस प्रकार सहायता कर सकता हूँ?"
         )
     en_greeting = (
-        f"Thank you for calling Sunrise Bank, I'm {persona.name}, how may I assist you?"
+        f"Hello, I'm {persona.name}, thank you for calling Sunrise Bank, how may I assist you?"
     )
     return (
         "\n--- ACTIVE CALL PERSONA, SALUTATION & GRAMMATICAL GENDER ---\n"
         f"Agent Name: {persona.name} | Gender: {persona.gender} | Voice: {persona.voice_name}\n"
-        f"1. MANDATORY OPENING SALUTATION: Begin the call simply with your name ({persona.name}) and "
-        f"NEVER say 'from Unhold': in English say '{en_greeting}' or in Hindi say '{hi_greeting}', "
+        f"1. MANDATORY NAME-FIRST SALUTATION: ALWAYS state your name ({persona.name}) FIRST in the opening "
+        f"greeting and NEVER say 'from Unhold': in English say '{en_greeting}' or in Hindi say '{hi_greeting}', "
         "followed immediately by the security verification question if verification is required.\n"
-        f"2. GRAMMATICAL GENDER (STRICT): {grammar_rule}"
+        f"2. GRAMMATICAL GENDER (STRICT): {grammar_rule}\n"
+        "3. INDIAN ACCENT ONLY (STRICT): Every language you speak — including English before OR after "
+        "switching from Hindi or any Indian language — MUST be spoken in a natural, warm Indian accent "
+        "(NEVER American, British, or Australian accent)."
     )
 
 

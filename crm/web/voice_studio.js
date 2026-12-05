@@ -280,6 +280,12 @@
         setStatus(studio.muted ? "LIVE · Mic Muted" : "LIVE · Mic Streaming (16kHz PCM)", studio.muted ? "warn" : "ok");
         return;
       }
+      if (msg.type === "agent_hangup") {
+        setStatus("Call Ended by Agent", "plain");
+        const waitMs = studio.playCtx ? Math.max(400, Math.min(4000, Math.round((studio.nextPlayTime - studio.playCtx.currentTime) * 1000) + 250)) : 500;
+        setTimeout(() => { if (studio.connected) stopCall(); }, waitMs);
+        return;
+      }
       if (msg.type === "error") {
         studio.failed = true;
         setStatus(`Call Rejected · ${msg.code || "Error"}`, "danger");

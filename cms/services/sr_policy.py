@@ -148,7 +148,12 @@ class ServiceRequestPolicyService:
             or delinq_status not in ("CURRENT", None, "")
         )
 
-        # Historic max DPD across current delinquency, bucket balances, and audit log
+        # Historic max delinquent DPD across current delinquency, bucket balances, and audit log.
+        # Days within the program's grace period (dpd <= grace_days) are NOT delinquency.
+        from cms.models import Program
+        prog = self.session.get(Program, account.program_id)
+        grace_days = int(prog.grace_days or 0) if prog else 0
+
         max_audit_dpd = self.session.scalar(
             select(func.coalesce(func.max(BucketBalanceAudit.dpd), 0)).where(
                 BucketBalanceAudit.account_id == account.account_id
@@ -159,7 +164,8 @@ class ServiceRequestPolicyService:
                 BucketBalance.account_id == account.account_id
             )
         ) or 0
-        max_historic_dpd = max(current_dpd, int(max_audit_dpd), int(max_bucket_dpd))
+        raw_max_dpd = max(current_dpd, int(max_audit_dpd), int(max_bucket_dpd))
+        max_historic_dpd = raw_max_dpd if raw_max_dpd > grace_days else 0
 
         # Billing-cycle spend transactions (count & value)
         cycle_start = self._cycle_window_start(account.program_id, today)

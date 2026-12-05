@@ -1,0 +1,928 @@
+"""One conversation turn.
+
+    load session -> coordinator (classify) -> harness rules -> specialist (tools)
+        -> check the result against the database -> reply -> persist
+
+The model chooses intent and wording. The harness owns every decision with consequences:
+
+* **routing** comes from the ACTIVE versions' owned codes, never from a model-named agent;
+* **verification** is enforced here (the coordinator only extracts what the caller said);
+* **confirmation**: a "yes" applies to the one pending confirmation, by id, and the
+  *harness* then runs the confirmed write with the exact arguments stored with it;
+* **success** is believed only when an ``operation`` row says COMPLETED.
+
+Correctness across workers comes from the database: a turn lease (one conditional UPDATE)
+serialises turns, and the final state write needs the lease owner and the session version.
+Every step shares one deadline; a write that outlives it is reconciled against the
+operation record on the next turn, never retried blindly.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from sqlalchemy import select
+
+from agents.harness import contracts, context as ctxmod, lease, memory, reconcile
+from agents.harness.deadline import Deadline
+from agents.harness.lexicon import looks_affirmative
+from agents.harness.llm import (Engine, ModelFailed, ModelResult, adk_tools, cost_usd_micros,
+                                get_engine, run_model)
+from agents.harness.phrases import say
+from agents.harness.states import RESTING, TERMINAL, IllegalTransition, Machine, State
+from agents.tools import REGISTRY, use_context
+from agents.tools.context import harness_context
+from agents.tools.registry import idempotency_key_for
+from cms.core.config import settings
+from cms.core.db import session_scope
+from cms.core.errors import ApiError, Conflict, IllegalState, NotFound
+from cms.core.ids import new
+from cms.core.pii import mask_json, mask_text
+from cms.domain.catalogue import BY_CODE
+from cms.models import (Account, Operation, ServiceRequest, VoiceAction, VoiceAgent,
+                        VoiceSession, VoiceTurn)
+from cms.models_agent import AgentToolCall, ToolConfirmation
+from cms.services.agent_registry import code_owners
+from cms.services.confirmations import ConfirmationService
+from cms.services.conversation_store import ConversationStore
+from cms.services.prompt_manager import assemble
+from cms.services.verification import VerificationService
+
+logger = logging.getLogger(__name__)
+
+COORDINATOR = "coordinator"
+SPECIALIST_CONTRACT = """
+
+## HOW TO FINISH
+Use your tools as needed, then answer with ONE JSON object and nothing else:
+{"status": "DONE" | "NEED_INFO" | "NEEDS_CONFIRMATION" | "DENIED" | "HANDOFF" | "FAILED",
+ "say": "<what to say to the caller: spoken, one or two short sentences, in their language>",
+ "follow_up_intents": [{"code": "<CODE>", "summary": "<a few words>"}],
+ "entities": {"<name>": "<value the caller gave, if useful>"}}
+NEED_INFO: you need one more thing from the caller; ask for it in say.
+NEEDS_CONFIRMATION: a write tool returned NEEDS_CONFIRMATION; read the action back in say and ask for a yes.
+DENIED: the program policy or a rule says no; explain the reason in plain words in say.
+DONE: you have everything the caller asked for (answers, figures).
+HANDOFF: a person must take over. FAILED: you could not do it and nothing changed.
+follow_up_intents: something else the caller now needs, such as CARD_BLOCK after a fraud report.
+Never say a change is made unless a tool result shows it. Changes need the caller's yes first."""
+#: Protect first, report second: stop further use of a card before filing the complaint.
+SAFETY_ORDER = ("CARD_BLOCK", "TEMP_CARD_BLOCK_UNBLOCK", "PERM_CARD_BLOCK_UNBLOCK",
+                "ACCOUNT_TEMP_BLOCK", "FRAUD")
+LOST_CARD_CODES = frozenset({"FRAUD", "CARD_BLOCK", "TEMP_CARD_BLOCK_UNBLOCK",
+                             "PERM_CARD_BLOCK_UNBLOCK"})
+#: A confirmed write that failed for a reason that may pass on a second try.
+RETRYABLE_ERRORS = frozenset({"TRACE_UNAVAILABLE", "INTERNAL_ERROR", "OPERATION_IN_PROGRESS"})
+MAX_MODEL_FAILURES = 2
+MAX_TASK_TURNS = 8
+WRITE_TOOLS = ("log_service_request", "log_complaint_or_dispute")
+RETRY_MIN_S = 2.5          # a model retry only starts with at least this much time left
+SPECIALIST_MIN_S = 3.0     # a specialist run only starts with at least this much time left
+COMPOSE_MIN_S = 1.5
+
+
+@dataclass
+class TurnResult:
+    session_id: str
+    reply: str
+    state: str
+    agent: str
+    language: str
+    route: str
+    confirmation: dict[str, Any] | None
+    tool_traces: list[dict[str, Any]]
+    logged_actions: list[dict[str, Any]]
+    engine: str
+    input_tokens: int
+    output_tokens: int
+    cost_usd_micros: int
+    latency_ms: int
+    prompt_hash: str | None
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SpecialistResult:
+    status: str                       # a SpecialistOut status, or UNCERTAIN / NO_TIME
+    say: str = ""
+    follow_ups: list[contracts.Intent] = field(default_factory=list)
+    entities: dict[str, Any] = field(default_factory=dict)
+    note: str = ""
+
+
+class _Done(Exception):
+    """The turn has its reply; stop processing."""
+
+
+# ---------------------------------------------------------------------------
+# small database helpers (each its own short transaction, run off the event loop)
+# ---------------------------------------------------------------------------
+async def _db(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    def run() -> Any:
+        with session_scope() as session:
+            return fn(session, *args, **kwargs)
+    return await asyncio.to_thread(run)
+
+
+def _call_tool(fn: Callable[..., Any], ctx: Any, *args: Any, **kwargs: Any) -> Any:
+    with use_context(ctx):
+        return fn(*args, **kwargs)
+
+
+def _ensure_session(db, account_id: str, session_id: str | None) -> str:
+    account = db.get(Account, account_id)
+    if account is None:
+        raise NotFound("account not found", details={"account_id": account_id})
+    if session_id:
+        existing = db.get(VoiceSession, session_id)
+        if existing is not None:
+            if existing.account_id != account_id:
+                raise IllegalState("this call is about a different account",
+                                   code="ACCOUNT_MISMATCH")
+            return existing.voice_session_id
+    agent = db.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == COORDINATOR))
+    if agent is None:
+        raise IllegalState("the voice agents are not seeded; run make reset",
+                           code="AGENTS_NOT_SEEDED")
+    vs = VoiceSession(
+        voice_session_id=session_id or new("voice_session"), agent_id=agent.voice_agent_id,
+        customer_id=account.customer_id, account_id=account_id, channel="CHAT",
+        direction="INBOUND", started_at=datetime.now(timezone.utc), session_status="ACTIVE",
+        intent="HARNESS", state=State.GREETING.value, active_agent=COORDINATOR)
+    db.add(vs)
+    db.flush()
+    return vs.voice_session_id
+
+
+def _snapshot(db, vs_id: str) -> dict[str, Any]:
+    """Everything the turn needs, as plain data."""
+    verification = VerificationService(db)
+    verification.resume(vs_id)
+    confirmations = ConfirmationService(db)
+    open_conf = confirmations.pending(vs_id)               # also expires stale rows
+    if open_conf is None:
+        open_conf = db.scalar(select(ToolConfirmation).where(
+            ToolConfirmation.session_id == vs_id, ToolConfirmation.status == "CONFIRMED",
+            ToolConfirmation.exec_args.is_not(None)).limit(1))
+    vs = db.get(VoiceSession, vs_id, populate_existing=True)
+    return {
+        "state": State(vs.state or State.GREETING.value), "version": vs.version,
+        "language": vs.language or "en-IN", "account_id": vs.account_id,
+        "customer_id": vs.customer_id,
+        "verified": verification.is_verified(vs_id, vs.account_id),
+        "locked": vs.verification_locked_at is not None,
+        "active": json.loads(json.dumps(vs.active_task or {})),
+        "queue": list(vs.pending_intents or []), "parked": list(vs.parked_tasks or []),
+        "entities": dict(vs.entities or {}), "summary": vs.context_summary or "",
+        "turn_count": vs.turn_count or 0, "started_at": vs.started_at,
+        "conf": None if open_conf is None else {
+            "id": open_conf.confirmation_id, "status": open_conf.status,
+            "tool": open_conf.tool_name, "agent": open_conf.agent_code,
+            "task_ref": open_conf.task_ref, "read_back": open_conf.read_back},
+    }
+
+
+# ---------------------------------------------------------------------------
+# the turn
+# ---------------------------------------------------------------------------
+class _Turn:
+    def __init__(self, engine: Engine, vs_id: str, account_id: str, message: str,
+                 token: str, snap: dict[str, Any], turn_id: str, turn_seq: int):
+        self.engine, self.vs_id, self.account_id, self.message = engine, vs_id, account_id, message
+        self.token, self.snap, self.turn_id, self.turn_seq = token, snap, turn_id, turn_seq
+        self.deadline = Deadline(settings.harness_turn_deadline_s, reserve_s=settings.harness_reserve_s)
+        self.started = time.monotonic()
+        self.machine = Machine(snap["state"])
+        self.language: str = snap["language"]
+        self.active: dict[str, Any] = snap["active"]
+        self.active.setdefault("failures", 0)
+        self.queue: list[dict[str, str]] = list(snap["queue"])
+        self.parked: list[dict[str, Any]] = list(snap["parked"])
+        self.entities: dict[str, Any] = dict(snap["entities"])
+        self.summary: str = snap["summary"]
+        self.verified: bool = snap["verified"]
+        self.reply = ""
+        self.agent = COORDINATOR
+        self.route_name = "self"
+        self.confirmation: dict[str, Any] | None = None
+        self.spans: list[dict[str, Any]] = []
+        self.in_tokens = self.out_tokens = self.cost = 0
+        self.coordinator_version_id: str | None = None
+        self.specialist_version_id: str | None = None
+        self.prompt_hash: str | None = None
+        self.warnings: list[str] = []
+        self.final_state: State | None = None
+        self.close_status: str | None = None
+        #: The caller spoke verification details this turn: the stored utterance is replaced
+        #: wholesale (a bare four-digit number cannot be found by pattern masking).
+        self.redact_customer_turn = False
+        self._owners: dict[str, list[str]] | None = None
+
+    # -- bookkeeping --------------------------------------------------------------
+    def move(self, to: State) -> None:
+        try:
+            self.machine.move(to)
+        except IllegalTransition as exc:           # a bug, not a crash: fail the turn safely
+            logger.error("illegal transition %s", exc)
+            self.warnings.append(str(exc))
+            self.machine.state = State.FAILED
+            self.machine.trail.append(State.FAILED.value)
+            raise _Done() from exc
+
+    def _span(self, name: str, kind: str, result: ModelResult | None, *, status: str = "OK",
+              version_id: str | None = None, prompt_hash: str | None = None,
+              policy_ids: list[str] | None = None, meta: dict[str, Any] | None = None) -> None:
+        tin = result.input_tokens if result else 0
+        tout = result.output_tokens if result else 0
+        cost = cost_usd_micros(self.engine.name, tin, tout)
+        self.in_tokens += tin
+        self.out_tokens += tout
+        self.cost += cost
+        self.spans.append({
+            "span_type": kind, "name": name, "model": self.engine.name,
+            "input_tokens": tin, "output_tokens": tout, "cost_usd_micros": cost,
+            "latency_ms": result.latency_ms if result else None, "status": status,
+            "agent_version_id": version_id, "prompt_hash": prompt_hash,
+            "policy_ids": policy_ids, "metadata": meta or {}})
+
+    async def owners(self) -> dict[str, list[str]]:
+        if self._owners is None:
+            self._owners = await _db(lambda s: code_owners(s))
+        return self._owners
+
+    def reply_with(self, text: str, state: State | None = None) -> None:
+        self.reply = text
+        if state is not None:
+            self.final_state = state
+
+    # -- model calls (one shared deadline) ----------------------------------------------
+    async def _model(self, *, role: str, agent: str, instruction: str, user_text: str,
+                     own_limit: float, minimum: float, tools: list | None = None,
+                     json_mode: bool = False, retries: int = 1) -> ModelResult | None:
+        """One call, retried once on a transient failure only if time remains. The overall
+        deadline beats the retry policy."""
+        attempts = 0
+        while True:
+            if not self.deadline.can_start(minimum if attempts == 0 else max(minimum, RETRY_MIN_S)):
+                self.warnings.append(f"{role}: no time to start")
+                return None
+            attempts += 1
+            try:
+                return await run_model(self.engine, role=role, agent_code=agent,
+                                       instruction=instruction, user_text=user_text, tools=tools,
+                                       timeout_s=self.deadline.budget(own_limit), json_mode=json_mode)
+            except ModelFailed as exc:
+                self.warnings.append(f"{role}: {exc}")
+                if not exc.transient or attempts > retries:
+                    return None
+
+    async def _prompt(self, agent: str, task_ref: str | None = None):
+        return await _db(lambda s: assemble(
+            s, agent_code=agent, account_id=self.account_id, session_id=self.vs_id,
+            language=self.language, task_ref=task_ref))
+
+    # -- 1. coordinator ----------------------------------------------------------------------
+    async def coordinate(self) -> contracts.CoordinatorOut | None:
+        prompt = await self._prompt(COORDINATOR, (self.active.get("task") or {}).get("code"))
+        self.coordinator_version_id = prompt.agent_version_id
+        history = await _db(lambda s: ctxmod.history_block(
+            s, self.vs_id, exclude_turn_id=self.turn_id, max_turns=ctxmod.COORDINATOR_TURNS))
+        task = self.active.get("task")
+        extra = []
+        if task:
+            extra.append(f"OPEN TASK: {task['code']} ({task['status']}) with {task['agent']}")
+        if self.snap["conf"]:
+            extra.append("A CONFIRMATION IS WAITING FOR THE CALLER'S ANSWER.")
+        if self.queue:
+            extra.append("QUEUED REQUESTS: " + ", ".join(i["code"] for i in self.queue))
+        user_text = ctxmod.user_message(history, self.message, *extra)
+        hint = "\n\nAnswer with ONE JSON object only."
+        for attempt in range(2):
+            # _model retries a *transient* failure once, only if time remains; a permanent
+            # error is never retried. This loop only repairs an unusable answer.
+            result = await self._model(role="coordinator", agent=COORDINATOR,
+                                       instruction=prompt.text + hint, user_text=user_text,
+                                       own_limit=settings.harness_coordinator_timeout_s,
+                                       minimum=1.5, json_mode=True, retries=1)
+            if result is None:
+                self._span("coordinator", "COORDINATOR", None, status="ERROR",
+                           version_id=prompt.agent_version_id, prompt_hash=prompt.prompt_hash)
+                return None
+            try:
+                out = contracts.parse(contracts.CoordinatorOut, result.text)
+            except contracts.ContractError as exc:
+                self._span("coordinator", "COORDINATOR", result, status="BAD_OUTPUT",
+                           version_id=prompt.agent_version_id, prompt_hash=prompt.prompt_hash,
+                           meta={"error": str(exc)})
+                if attempt == 0 and self.deadline.can_start(RETRY_MIN_S):
+                    hint = ("\n\nYour last answer was not valid. Answer with ONE JSON object "
+                            "matching the contract, nothing else.")
+                    continue
+                return None
+            # never keep what the caller spoke for verification
+            spoken = out.verification
+            if spoken and (spoken.dob or spoken.card_last4 or spoken.mobile_last4):
+                self.redact_customer_turn = True
+            kept = out.model_copy(update={"verification": None})
+            self._span("coordinator", "COORDINATOR", result, version_id=prompt.agent_version_id,
+                       prompt_hash=prompt.prompt_hash,
+                       meta={"intents": [i.code for i in kept.intents],
+                             "confirmation": kept.confirmation, "topic_switch": kept.topic_switch})
+            return out
+        return None
+
+    # -- 2. compose --------------------------------------------------------------------------
+    async def compose(self, facts: dict[str, Any], fallback: str) -> str:
+        prompt = await self._prompt(COORDINATOR)
+        instruction = (prompt.text + "\n\n## COMPOSE MODE\nDo not output JSON. Reply to the caller in "
+                       f"at most two short spoken sentences, language mode {self.language}, using "
+                       "only the facts given. Do not invent anything.")
+        result = await self._model(role="compose", agent=COORDINATOR, instruction=instruction,
+                                   user_text=json.dumps(facts, default=str),
+                                   own_limit=settings.harness_compose_timeout_s,
+                                   minimum=COMPOSE_MIN_S)
+        if result is None or not result.text.strip():
+            self._span("compose", "COORDINATOR", None, status="FALLBACK",
+                       version_id=prompt.agent_version_id)
+            return fallback
+        self._span("compose", "COORDINATOR", result, version_id=prompt.agent_version_id,
+                   prompt_hash=prompt.prompt_hash)
+        return result.text.strip()[:600]
+
+    # -- tools run by the harness itself -------------------------------------------------------
+    async def _ctx(self, agent: str, task_ref: str | None = None, intent_id: str | None = None):
+        return await asyncio.to_thread(
+            lambda: harness_context(session_id=self.vs_id, account_id=self.account_id,
+                                    agent_code=agent, turn_id=self.turn_id, task_ref=task_ref,
+                                    intent_id=intent_id))
+
+    async def handoff(self, reason: str, team: str = "") -> None:
+        ctx = await self._ctx(COORDINATOR)
+        await asyncio.to_thread(_call_tool, REGISTRY["handoff_to_human"].wrapped, ctx, reason, team)
+
+    async def escalate(self, reason: str, phrase: str = "HANDOFF", team: str = "") -> None:
+        await self.handoff(reason, team)
+        self.move(State.ESCALATED)
+        self.close_status = "ESCALATED"
+        self.active["task"] = None
+        self.reply_with(say(phrase, self.language), State.ESCALATED)
+        raise _Done()
+
+    async def verify(self, details: contracts.Verification) -> dict[str, Any]:
+        ctx = await self._ctx(COORDINATOR)
+        out = await asyncio.to_thread(
+            _call_tool, REGISTRY["verify_caller"].wrapped, ctx, details.dob or "",
+            details.card_last4 or "", details.mobile_last4 or "")
+        return out
+
+    # -- evidence -----------------------------------------------------------------------------
+    def _write_evidence(self, db) -> list[str]:
+        """Operation ids of this turn's writes that the operation table says COMPLETED."""
+        rows = db.scalars(select(AgentToolCall).where(
+            AgentToolCall.session_id == self.vs_id, AgentToolCall.turn_id == self.turn_id,
+            AgentToolCall.tool_name.in_(WRITE_TOOLS),
+            AgentToolCall.status.in_(("OK", "REPLAYED")), AgentToolCall.operation_id.is_not(None)))
+        return [r.operation_id for r in rows
+                if (op := db.get(Operation, r.operation_id)) is not None
+                and op.status == "COMPLETED"]
+
+    # -- 3. the specialist -----------------------------------------------------------------------
+    async def run_specialist(self, task: dict[str, Any]) -> SpecialistResult:
+        if not self.deadline.can_start(SPECIALIST_MIN_S):
+            self.warnings.append("specialist: no time to start")
+            return SpecialistResult("NO_TIME")
+        agent, code = task["agent"], task["code"]
+        prompt = await self._prompt(agent, code)
+        self.specialist_version_id, self.prompt_hash = prompt.agent_version_id, prompt.prompt_hash
+        history = await _db(lambda s: ctxmod.history_block(
+            s, self.vs_id, exclude_turn_id=self.turn_id, max_turns=ctxmod.SPECIALIST_TURNS,
+            since_seq=task.get("started_seq")))
+        user_text = ctxmod.user_message(
+            history, self.message, f"TASK: {code}" + (f" - {task['summary']}" if task.get("summary") else ""))
+        ctx = await self._ctx(agent, code, intent_id=task.get("retry_intent_id"))
+        tools = adk_tools(agent)
+        hint = SPECIALIST_CONTRACT
+        last_error = ""
+        for attempt in range(2):
+            with use_context(ctx):
+                result = await self._model(role="specialist", agent=agent,
+                                           instruction=prompt.text + hint, user_text=user_text,
+                                           own_limit=settings.harness_specialist_timeout_s,
+                                           minimum=SPECIALIST_MIN_S, tools=tools, retries=0)
+            in_flight = await _db(lambda s: s.scalars(select(AgentToolCall).where(
+                AgentToolCall.session_id == self.vs_id, AgentToolCall.turn_id == self.turn_id,
+                AgentToolCall.status == "IN_PROGRESS")).all())
+            if in_flight:
+                call = in_flight[-1]
+                self.active["uncertain"] = {
+                    "intent_id": call.intent_id, "tool_call_id": call.tool_call_id,
+                    "idempotency_key": call.idempotency_key, "operation_id": None,
+                    "status": "UNCERTAIN", "session_id": self.vs_id,
+                    "last_reconciled_at": datetime.now(timezone.utc).isoformat(),
+                    "task_code": code}
+                self._span(f"specialist:{agent}", "SPECIALIST", result, status="UNCERTAIN_WRITE",
+                           version_id=prompt.agent_version_id, prompt_hash=prompt.prompt_hash,
+                           policy_ids=prompt.policy_ids)
+                return SpecialistResult("UNCERTAIN")
+            if result is None:
+                self._span(f"specialist:{agent}", "SPECIALIST", None, status="ERROR",
+                           version_id=prompt.agent_version_id, prompt_hash=prompt.prompt_hash)
+                return SpecialistResult("FAILED", note="specialist unavailable")
+            try:
+                out = contracts.parse(contracts.SpecialistOut, result.text)
+            except contracts.ContractError as exc:
+                last_error = str(exc)
+                self._span(f"specialist:{agent}", "SPECIALIST", result, status="BAD_OUTPUT",
+                           version_id=prompt.agent_version_id, prompt_hash=prompt.prompt_hash,
+                           policy_ids=prompt.policy_ids, meta={"error": last_error})
+                # retried only because no write happened in the failed attempt (checked above)
+                if attempt == 0 and self.deadline.can_start(SPECIALIST_MIN_S):
+                    hint = ("\n\nYour last answer was not valid JSON for the contract. Answer "
+                            "with ONE JSON object only.")
+                    continue
+                return SpecialistResult("FAILED", note="bad specialist output")
+            self._span(f"specialist:{agent}", "SPECIALIST", result,
+                       version_id=prompt.agent_version_id, prompt_hash=prompt.prompt_hash,
+                       policy_ids=prompt.policy_ids,
+                       meta={"status": out.status,
+                             "tools": [r["name"] for r in result.tool_responses]})
+            return await self._check_specialist(out, task)
+        return SpecialistResult("FAILED", note=last_error or "no usable answer")
+
+    async def _check_specialist(self, out: contracts.SpecialistOut,
+                                task: dict[str, Any]) -> SpecialistResult:
+        """Believe the specialist only as far as the database agrees."""
+        status, note = out.status, ""
+        if status == "DONE" and BY_CODE.get(task["code"]) and BY_CODE[task["code"]].category in (
+                "REQUEST", "COMPLAINT"):
+            if not await _db(self._write_evidence):
+                status, note = "FAILED", "claimed DONE with no completed operation"
+        if status == "NEEDS_CONFIRMATION":
+            pending = await _db(lambda s: ConfirmationService(s).pending(self.vs_id))
+            if pending is None:
+                status, note = "FAILED", "claimed a confirmation that does not exist"
+            else:
+                self.confirmation = {"confirmation_id": pending.confirmation_id,
+                                     "read_back": pending.read_back,
+                                     "expires_at": pending.expires_at.isoformat()}
+                if not out.say.strip():
+                    out = out.model_copy(update={"say": pending.read_back})
+        if note:
+            self.warnings.append(note)
+        return SpecialistResult(status, out.say.strip(), list(out.follow_up_intents),
+                                dict(out.entities), note)
+
+    # -- routing ------------------------------------------------------------------------------------
+    @staticmethod
+    def _order(intents: list[dict[str, str]]) -> list[dict[str, str]]:
+        def rank(i: dict[str, str]) -> int:
+            return SAFETY_ORDER.index(i["code"]) if i["code"] in SAFETY_ORDER else len(SAFETY_ORDER)
+        return sorted(intents, key=rank)          # stable: same rank keeps the order spoken
+
+    def _merge_queue(self, new_items: list[contracts.Intent]) -> None:
+        have = {i["code"] for i in self.queue}
+        for item in new_items:
+            if item.code in BY_CODE and item.code not in have:
+                summary = "" if self.redact_customer_turn else mask_text(item.summary)
+                self.queue.append({"code": item.code, "summary": summary})
+                have.add(item.code)
+        self.queue = self._order(self.queue)
+
+    def _close_task(self, outcome: str, ref: Any = None) -> None:
+        task = self.active.get("task") or {}
+        if task:
+            line = f"{task['code']}: {outcome}" + (f" (request {ref})" if ref else "")
+            self.summary = memory.append_summary(self.summary, line)
+        self.active["task"] = None
+
+    def _park_task(self) -> None:
+        task = self.active.get("task")
+        if task and task.get("status") in ("NEED_INFO", "NEEDS_CONFIRMATION"):
+            self.parked.append({k: v for k, v in task.items() if k != "confirmation_id"})
+        self.active["task"] = None
+
+    async def route(self, target: dict[str, str], *, prefix: str = "", continuing: bool = False) -> None:
+        code = target["code"]
+        owner = (await self.owners()).get(code, [None])[0] if code in BY_CODE else None
+        if owner is None:
+            self.queue = [i for i in self.queue if i["code"] != code]
+            self.reply_with(say("CLARIFY", self.language), State.LISTENING)
+            raise _Done()
+        self.move(State.ROUTING)
+        if continuing and self.active.get("task"):
+            task = self.active["task"]
+            task["turns"] = int(task.get("turns", 0)) + 1
+        else:
+            task = {"code": code, "agent": owner, "summary": target.get("summary", ""),
+                    "status": "NEED_INFO", "started_seq": self.turn_seq, "turns": 1}
+            self.active["task"] = task
+        if task["turns"] > MAX_TASK_TURNS:
+            await self.escalate("too many turns on one request", "HANDOFF")
+        self.move(State.SPECIALIST_ACTIVE)
+        self.agent, self.route_name = owner, f"specialist:{owner}"
+        result = await self.run_specialist(task)
+        await self.after_specialist(result, task, prefix)
+
+    async def after_specialist(self, result: SpecialistResult, task: dict[str, Any],
+                               prefix: str) -> None:
+        mode = self.language
+        status = result.status
+        for key, value in result.entities.items():
+            self.entities[str(key)[:48]] = {
+                "value": mask_json(value), "source": "CONVERSATION", "authoritative": False,
+                "observed_at": datetime.now(timezone.utc).isoformat()}
+        self._merge_queue(result.follow_ups)
+        self.queue = [i for i in self.queue if i["code"] != task["code"]]
+
+        if status == "NO_TIME":
+            self.reply_with(say("STILL_WORKING", mode), State.SPECIALIST_ACTIVE)
+        elif status == "UNCERTAIN":
+            task["status"] = "UNCERTAIN"
+            self.reply_with(say("STILL_PROCESSING", mode), State.LISTENING)
+        elif status == "NEED_INFO":
+            task["status"] = "NEED_INFO"
+            self.reply_with(prefix + (result.say or say("CLARIFY", mode)), State.SPECIALIST_ACTIVE)
+        elif status == "NEEDS_CONFIRMATION":
+            task["status"] = "NEEDS_CONFIRMATION"
+            task["confirmation_id"] = (self.confirmation or {}).get("confirmation_id")
+            self.move(State.CONFIRMING)
+            self.reply_with(prefix + (result.say or say("CONFIRM_AGAIN", mode)), State.CONFIRMING)
+        elif status in ("DONE", "DENIED"):
+            self._close_task("done" if status == "DONE" else "declined")
+            self.move(State.RESPONDING)
+            if self.queue:
+                text = await self.compose(
+                    {"outcome": status, "specialist_said": result.say,
+                     "next_request": self.queue[0]["code"],
+                     "next_summary": self.queue[0].get("summary", "")},
+                    fallback=result.say or say("ANYTHING_ELSE", mode))
+            else:
+                text = result.say or say("ANYTHING_ELSE", mode)
+            self.reply_with(prefix + text, State.LISTENING)
+        elif status == "HANDOFF":
+            await self.escalate(result.say or "specialist asked for a human", "HANDOFF")
+        else:                                                        # FAILED
+            self._close_task("failed")
+            self.move(State.RESPONDING)
+            self.reply_with(say("FAILED", mode), State.LISTENING)
+
+    # -- confirmation ----------------------------------------------------------------------------------
+    async def confirmed(self, conf: dict[str, Any]) -> None:
+        mode = self.language
+        if not self.verified:                      # verification lapsed; the confirmation stays
+            self.move(State.VERIFYING)
+            self.reply_with(say("ASK_VERIFY", mode), State.VERIFYING)
+            raise _Done()
+        if conf["status"] == "PENDING":
+            try:
+                await _db(lambda s: ConfirmationService(s).confirm(self.vs_id, conf["id"],
+                                                                   turn_id=self.turn_id))
+            except ApiError:
+                self.reply_with(say("CONFIRMATION_LAPSED", mode), State.LISTENING)
+                self.active["task"] = None
+                raise _Done()
+        await self.execute_confirmed(conf)
+
+    async def execute_confirmed(self, conf: dict[str, Any]) -> None:
+        mode = self.language
+        row = await _db(lambda s: ConfirmationService(s).executable(conf["id"]))
+        if row is None:
+            self.reply_with(say("CONFIRMATION_LAPSED", mode), State.LISTENING)
+            self.active["task"] = None
+            raise _Done()
+        tool, agent, exec_args, task_ref = row.tool_name, row.agent_code, dict(row.exec_args), row.task_ref
+        ctx = await self._ctx(agent, task_ref)
+        key = idempotency_key_for(tool, account_id=self.account_id, session_id=self.vs_id,
+                                  intent_id=conf["id"], call_args=exec_args)
+        self.move(State.SPECIALIST_ACTIVE)
+        self.agent, self.route_name = agent, f"confirmed:{tool}"
+        if not self.deadline.can_start(1.0):
+            self.reply_with(say("STILL_WORKING", mode), State.CONFIRMING)
+            raise _Done()
+        started = time.monotonic()
+        try:
+            result = await asyncio.wait_for(
+                asyncio.to_thread(_call_tool, REGISTRY[tool].wrapped, ctx,
+                                  **exec_args, confirmation_id=conf["id"]),
+                timeout=self.deadline.budget(settings.harness_specialist_timeout_s))
+        except asyncio.TimeoutError:
+            # The write may still be running in its thread. Never retry; reconcile next turn.
+            call = await _db(lambda s: s.scalar(select(AgentToolCall).where(
+                AgentToolCall.session_id == self.vs_id, AgentToolCall.idempotency_key == key
+            ).order_by(AgentToolCall.started_at.desc()).limit(1)))
+            self.active["uncertain"] = {
+                "intent_id": conf["id"], "tool_call_id": call.tool_call_id if call else None,
+                "idempotency_key": key, "operation_id": None, "status": "UNCERTAIN",
+                "session_id": self.vs_id, "confirmation_id": conf["id"], "task_code": task_ref,
+                "last_reconciled_at": datetime.now(timezone.utc).isoformat()}
+            self.warnings.append("confirmed write did not finish in time; will reconcile")
+            self.move(State.RESPONDING)
+            self.reply_with(say("STILL_PROCESSING", mode), State.LISTENING)
+            raise _Done()
+        self._span(f"execute:{tool}", "TOOL", None, meta={
+            "latency_ms": int((time.monotonic() - started) * 1000), "ok": bool(result.get("ok"))})
+        await self.finish_confirmed(conf, result, task_ref)
+
+    async def finish_confirmed(self, conf: dict[str, Any], result: dict[str, Any],
+                               task_ref: str | None) -> None:
+        mode = self.language
+        self.move(State.RESPONDING)
+        if result.get("ok") is not False:
+            sr_id, op_id = result.get("service_request_id"), result.get("operation_id")
+            proven = op_id is not None and await _db(
+                lambda s: (op := s.get(Operation, op_id)) is not None and op.status == "COMPLETED")
+            if not proven:                          # never trust a claimed success
+                self.warnings.append("write reported ok without a completed operation")
+                self._close_task("unconfirmed")
+                self.reply_with(say("FAILED", mode), State.LISTENING)
+                return
+            facts = await _db(lambda s: _request_facts(s, sr_id))
+            self._close_task("done", facts.get("number"))
+            # The outcome of a change is stated in fixed words built only from the database
+            # (what it was, its number, whether it is done or waiting). A model never words it:
+            # the first live run had one claim a card was blocked when only a complaint was filed.
+            self.reply_with(_outcome_sentence(facts, mode) + " " + say("ANYTHING_ELSE", mode),
+                            State.LISTENING)
+            return
+        error = str(result.get("error") or "")
+        if error in RETRYABLE_ERRORS:               # the confirmation stays CONFIRMED: retry, same key
+            task = self.active.get("task")
+            if task:
+                task["status"] = "NEEDS_CONFIRMATION"
+            self.move(State.CONFIRMING)
+            self.reply_with(say("RECOVERED_FAILED", mode), State.CONFIRMING)
+            return
+        await _db(lambda s: ConfirmationService(s).cancel(self.vs_id, reason=f"failed: {error}"[:100]))
+        self._close_task("failed")
+        reason = mask_text(str(result.get("message") or ""))[:240]
+        self.reply_with(say("REFUSED", mode, reason=reason) if reason else say("FAILED", mode),
+                        State.LISTENING)
+
+    # -- reconcile a lost write -------------------------------------------------------------------------
+    async def reconcile_flow(self) -> None:
+        uncertain = self.active["uncertain"]
+        found = await _db(lambda s: reconcile.check(s, uncertain))
+        mode = self.language
+        if found.kind == reconcile.COMPLETED:
+            self.active["uncertain"] = None
+            self._close_task("done", found.request_number)
+            self.reply_with(say("RECOVERED_DONE", mode, ref=str(found.request_number or "")),
+                            State.LISTENING)
+        elif found.kind == reconcile.PROCESSING:
+            uncertain["last_reconciled_at"] = datetime.now(timezone.utc).isoformat()
+            self.reply_with(say("STILL_PROCESSING", mode), State.LISTENING)
+        elif found.kind == reconcile.FAILED_RETRY:
+            self.active["uncertain"] = None
+            task = self.active.get("task") or {}
+            if uncertain.get("confirmation_id"):     # still CONFIRMED: a yes retries under the same key
+                task["status"] = "NEEDS_CONFIRMATION"
+                self.active["task"] = task
+                self.reply_with(say("RECOVERED_FAILED", mode), State.CONFIRMING)
+            else:
+                self.active["task"] = None
+                self.reply_with(say("RECOVERED_FAILED", mode), State.LISTENING)
+        else:
+            self.warnings.append(f"outcome uncertain: {found.detail}; key {uncertain.get('idempotency_key')}")
+            await self.escalate(f"uncertain write {uncertain.get('idempotency_key')}", "UNCERTAIN_HANDOFF")
+        raise _Done()
+
+    # -- 4. the decision loop ---------------------------------------------------------------------------------
+    async def process(self) -> None:
+        mode = self.language
+        if self.snap["state"] in TERMINAL:
+            self.reply_with(say("SESSION_ENDED", mode), self.snap["state"])
+            return
+        if self.active.get("uncertain"):
+            await self.reconcile_flow()
+
+        coord = await self.coordinate()
+        if coord is None:
+            return await self.model_down()
+        self.active["failures"] = 0
+        if coord.confirmation == "yes" and not looks_affirmative(self.message):
+            # a confirmation changes the account: the caller's own words must agree
+            self.warnings.append("coordinator read a yes that the words do not contain")
+            coord = coord.model_copy(update={"confirmation": "none"})
+        self.language = mode = coord.language
+        codes = [i.code for i in coord.intents]
+        account_intents = [i for i in coord.intents if i.code in BY_CODE]
+        task = self.active.get("task")
+        conf = self.snap["conf"]
+
+        if "HUMAN" in codes:
+            await self.escalate("the caller asked for a human", "HANDOFF")
+
+        self._merge_queue(coord.intents)        # kept even if verification fails this turn
+        prefix = "" if self.verified else await self.try_verify(coord)
+
+        switched = coord.topic_switch or bool(
+            account_intents and task and task["code"] not in [i.code for i in account_intents])
+
+        if conf:
+            if not switched:
+                if coord.confirmation == "yes":
+                    await self.confirmed(conf)
+                    return
+                if coord.confirmation == "no":
+                    await _db(lambda s: ConfirmationService(s).cancel(self.vs_id, reason="caller declined"))
+                    self._close_task("declined by caller")
+                    self.move(State.RESPONDING)
+                    self.reply_with(say("CANCELLED", mode), State.LISTENING)
+                    return
+                self.reply_with(say("CONFIRM_AGAIN", mode), State.CONFIRMING)
+                self.confirmation = {"confirmation_id": conf["id"], "read_back": conf["read_back"]}
+                return
+            await _db(lambda s: ConfirmationService(s).cancel(self.vs_id, reason="topic changed"))
+        elif task and task.get("status") == "NEEDS_CONFIRMATION":
+            # the confirmation lapsed (expired) while we waited
+            self.active["task"] = None
+            if coord.confirmation == "yes" and not account_intents:
+                self.reply_with(say("CONFIRMATION_LAPSED", mode), State.LISTENING)
+                return
+            task = None
+
+        if "CLOSING" in codes and not account_intents:
+            return await self.close_call(coord)
+
+        sticky = bool(task and task.get("status") == "NEED_INFO" and not switched
+                      and (not account_intents or task["code"] in [i.code for i in account_intents]))
+        if task and switched and not sticky:
+            self._park_task()
+            task = None
+
+        if sticky:
+            target, continuing = {"code": task["code"], "summary": task.get("summary", "")}, True
+        elif self.queue:
+            target, continuing = self.queue.pop(0), False
+        else:
+            self.move(State.RESPONDING)
+            if prefix:                                  # verified, with nothing yet to do
+                fallback = say("HOW_CAN_I_HELP", mode)
+            else:
+                fallback = say("HOW_CAN_I_HELP" if "GREETING" in codes else "CLARIFY", mode)
+            self.reply_with(prefix + (coord.reply.strip() or fallback), State.LISTENING)
+            return
+
+        if not self.verified:
+            if not continuing:
+                self.queue.insert(0, target)
+            return await self.ask_to_verify(target)
+        await self.route(target, continuing=continuing, prefix=prefix)
+
+    async def try_verify(self, coord: contracts.CoordinatorOut) -> str:
+        """Verify the caller if they gave complete details *this utterance*, whether or not a
+        request is waiting. Returns a short spoken prefix on success. Partial details are
+        ignored (the caller is asked for both together): nothing is held between turns."""
+        details = coord.verification
+        if not (details and details.dob and (details.card_last4 or details.mobile_last4)):
+            return ""
+        self.move(State.VERIFYING)
+        outcome = await self.verify(details)
+        if outcome.get("verified"):
+            self.verified = True
+            return say("VERIFIED", self.language) + " "
+        if outcome.get("locked") or outcome.get("ok") is False:
+            await self.escalate("verification failed", "LOCKED")
+        self.reply_with(say("VERIFY_RETRY", self.language), State.VERIFYING)
+        raise _Done()
+
+    async def ask_to_verify(self, target: dict[str, str]) -> None:
+        self.move(State.VERIFYING)
+        lost = any(i["code"] in LOST_CARD_CODES for i in self.queue) or target["code"] in LOST_CARD_CODES
+        self.reply_with(say("ASK_VERIFY_LOST_CARD" if lost else "ASK_VERIFY", self.language),
+                        State.VERIFYING)
+
+    async def close_call(self, coord: contracts.CoordinatorOut) -> None:
+        self.move(State.CLOSING)
+        self.move(State.COMPLETED)
+        self.close_status = "COMPLETED"
+        self.active["task"] = None
+        self.reply_with(coord.reply.strip() or say("GOODBYE", self.language), State.COMPLETED)
+
+    async def model_down(self) -> None:
+        self.active["failures"] = int(self.active.get("failures", 0)) + 1
+        if self.active["failures"] >= MAX_MODEL_FAILURES:
+            await self.escalate("the assistant could not understand repeatedly", "HANDOFF")
+        self.reply_with(say("APOLOGY", self.language), self.machine.rested)
+
+    async def run(self) -> None:
+        try:
+            await self.process()
+        except _Done:
+            pass
+        except AssertionError:
+            raise                      # a mis-scripted test must fail loudly, not become an apology
+        except Exception:
+            logger.exception("turn failed")
+            self.warnings.append("unexpected error")
+            self.reply_with(say("APOLOGY", self.language), self.machine.rested)
+
+
+def _request_facts(db, sr_id: str | None) -> dict[str, Any]:
+    sr = db.get(ServiceRequest, sr_id) if sr_id else None
+    if sr is None:
+        return {}
+    entry = BY_CODE.get(sr.catalogue_code or "")
+    return {"number": sr.request_number, "action": entry.name if entry else sr.subject,
+            "status": sr.service_request_status, "workflow": sr.workflow_type,
+            "due": sr.sla_due_at}
+
+
+def _outcome_sentence(facts: dict[str, Any], mode: str) -> str:
+    action, ref = str(facts.get("action") or "your request"), str(facts.get("number") or "")
+    if facts.get("status") in ("RESOLVED", "EXECUTED", "CLOSED", "APPROVED"):
+        return say("DONE_ACTION", mode, action=action, ref=ref)
+    due = facts.get("due")
+    if due is not None:
+        return say("PENDING_ACTION", mode, action=action, ref=ref,
+                   date=f"{due.day} {due.strftime('%B')}")
+    return say("PENDING_ACTION_NODATE", mode, action=action, ref=ref)
+
+
+# ---------------------------------------------------------------------------
+# entry point
+# ---------------------------------------------------------------------------
+async def run_turn(account_id: str, message: str, *, session_id: str | None = None,
+                   engine: Engine | None = None) -> TurnResult:
+    """Run one caller utterance through the harness. Raises 409 TURN_IN_PROGRESS when
+    another turn on the same call holds the lease."""
+    engine = engine or get_engine()
+    vs_id = await _db(_ensure_session, account_id, session_id)
+    ttl = (settings.harness_turn_deadline_s + settings.harness_lease_grace_s)
+    token, version = await asyncio.to_thread(lease.acquire, vs_id, ttl)
+    committed = False
+    try:
+        snap = await _db(_snapshot, vs_id)
+        turn = await _db(lambda s: ConversationStore(s).append_turn(vs_id, "CUSTOMER", message))
+        turn_id, seq = turn.turn_id, turn.sequence_no
+        t = _Turn(engine, vs_id, account_id, message, token, snap, turn_id, seq)
+        await t.run()
+        result = await _commit(t, version)
+        committed = True
+        return result
+    finally:
+        if not committed:
+            await asyncio.to_thread(lease.release, vs_id, token)
+
+
+async def _commit(t: _Turn, expected_version: int) -> TurnResult:
+    final = t.final_state or t.machine.rested
+    if final not in RESTING:
+        final = t.machine.rested
+    active = dict(t.active)
+    fields = {
+        "state": final.value, "active_task": active, "pending_intents": t.queue,
+        "parked_tasks": t.parked, "entities": t.entities, "context_summary": t.summary or None,
+        "language": t.language, "active_agent": t.agent,
+        # Token and cost totals are not written here: ConversationStore.record_span rolls
+        # each span up to the session, so adding them again would count them twice.
+    }
+    won = await asyncio.to_thread(lease.commit, t.vs_id, t.token, expected_version, fields)
+    if not won:
+        raise Conflict("this turn was superseded by another worker", code="TURN_SUPERSEDED",
+                       details={"voice_session_id": t.vs_id})
+    latency_ms = int((time.monotonic() - t.started) * 1000)
+
+    def finish(db) -> tuple[list[dict], list[dict]]:
+        store = ConversationStore(db)
+        if t.redact_customer_turn:
+            db.get(VoiceTurn, t.turn_id).text = "[caller gave verification details]"
+        agent_turn = store.append_turn(
+            t.vs_id, "AGENT", t.reply, language=t.language, agent_code=t.agent, route=t.route_name,
+            coordinator_version_id=t.coordinator_version_id,
+            specialist_version_id=t.specialist_version_id, prompt_hash=t.prompt_hash,
+            state_before=t.snap["state"].value, state_after=final.value, latency_ms=latency_ms)
+        turn_span = store.record_span(
+            t.vs_id, span_type="TURN", name="turn", turn_id=agent_turn.turn_id,
+            latency_ms=latency_ms, status="OK",
+            metadata={"trail": t.machine.trail, "warnings": t.warnings, "route": t.route_name})
+        for span in t.spans:
+            store.record_span(t.vs_id, turn_id=agent_turn.turn_id,
+                              parent_span_id=turn_span.span_id, **span)
+        # the customer turn of this exchange carries the same version ids
+        if t.close_status:
+            store.close_session(t.vs_id, status=t.close_status)
+            memory.write_close_memory(db, t.vs_id)
+        traces = [{"tool": c.tool_name, "result": c.result, "status": c.status}
+                  for c in db.scalars(select(AgentToolCall).where(
+                      AgentToolCall.session_id == t.vs_id, AgentToolCall.turn_id == t.turn_id
+                  ).order_by(AgentToolCall.started_at))]
+        actions = [{"voice_action_id": a.voice_action_id, "action_type": a.action_type,
+                    "reference_type": a.reference_type, "reference_id": a.reference_id,
+                    "description": mask_text(a.description), "amount_paise": a.amount_paise}
+                   for a in db.scalars(select(VoiceAction).where(
+                       VoiceAction.session_id == t.vs_id).order_by(VoiceAction.acted_at))]
+        return traces, actions
+
+    traces, actions = await _db(finish)
+    return TurnResult(
+        session_id=t.vs_id, reply=t.reply, state=final.value, agent=t.agent,
+        language=t.language, route=t.route_name, confirmation=t.confirmation, tool_traces=traces,
+        logged_actions=actions, engine=f"harness:{t.engine.name}", input_tokens=t.in_tokens,
+        output_tokens=t.out_tokens, cost_usd_micros=t.cost, latency_ms=latency_ms,
+        prompt_hash=t.prompt_hash, warnings=t.warnings)

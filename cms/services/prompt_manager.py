@@ -42,9 +42,9 @@ from cms.core.errors import IllegalState, NotFound
 from cms.core.pii import mask_json
 from cms.domain.catalogue import BY_CODE
 from cms.models import (Account, Customer, Policy, Program, VoiceAgent, VoiceSession)
-from cms.models_agent import (COMPONENT_TYPES, AgentVersion, CustomerMemory, PromptComponent,
-                              ToolConfirmation)
+from cms.models_agent import AgentVersion, CustomerMemory, PromptComponent, ToolConfirmation
 from cms.services.agent_brief import brief_for
+from cms.services.agent_registry import code_owners
 from cms.services.policy import PolicyEngine
 from cms.services.prompt_components import budget_for, estimate_tokens
 
@@ -150,6 +150,17 @@ def _policy_selection(session: Session, owned: set[str], program_id: str, as_of:
             chosen.append({"policy": sp, "kind": "SUPPORT", "code": code_scope,
                            "category": cat_scope, "reason": reason})
     return chosen
+
+
+def routing_table(session: Session, direction: str, exclude: str) -> dict[str, list[str]]:
+    """agent -> the catalogue codes it owns, from the ACTIVE versions. The coordinator is
+    told these as its vocabulary, so a code added to an agent reaches it with no prompt edit."""
+    table: dict[str, list[str]] = {}
+    for code, agents in code_owners(session, direction=direction).items():
+        for agent in agents:
+            if agent != exclude:
+                table.setdefault(agent, []).append(code)
+    return {agent: sorted(codes) for agent, codes in sorted(table.items())}
 
 
 def _policy_text(item: dict[str, Any]) -> str:
@@ -313,6 +324,8 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
                              vs=vs, mode=mode, task_ref=task_ref, now=now)
     memory = _memory_items(session, customer.customer_id if customer else None, now)
 
+    routing = routing_table(session, agent.direction, agent.agent_code) \
+        if agent.kind == "coordinator" else {}
     budget = budget_for(agent.kind)
     dropped: list[str] = []
     warnings: list[str] = []
@@ -327,7 +340,15 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
                                 else "No program policy applies to your request types.")
         policy_block += [_policy_text(i) for i in policy_items]
         built = [(name.upper(), body) for name, body in parts]
+        if agent.kind == "specialist" and owned:
+            built.append(("YOUR REQUEST CODES", "These are the exact codes for what you handle. "
+                          "Use them exactly as written in tool arguments, never a variation: "
+                          + ", ".join(sorted(owned))))
         built.append(("PROGRAM POLICIES", "\n".join(policy_block)))
+        if routing:
+            built.append(("REQUEST CODES", "Use only these codes in intents; the system picks "
+                          "the specialist.\n" + "\n".join(
+                              f"{agent}: {', '.join(codes)}" for agent, codes in routing.items())))
         built.append(("LIVE CONTEXT", _render_items(context + memory)))
         return built
 
@@ -371,6 +392,8 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
                      for i in policy_items],
         "context": [{"label": c.label, "source": c.source, "authoritative": c.authoritative}
                     for c in context + memory],
+        "routing": routing,
+        "owned_codes": sorted(owned) if agent.kind == "specialist" else [],
         "dropped": dropped,
     }
     return AssembledPrompt(

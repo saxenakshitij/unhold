@@ -94,7 +94,7 @@ def test_every_bootstrap_version_fits_its_budget_with_margin(session, world):
 def test_assembly_order_and_own_components_win_over_shared(session, world):
     out = prompt(session, world)
     assert [n for n, _ in out.sections] == [s.upper() for s in SECTION_ORDER] + [
-        "PROGRAM POLICIES", "LIVE CONTEXT"]
+        "YOUR REQUEST CODES", "PROGRAM POLICIES", "LIVE CONTEXT"]
     system = dict(out.sections)["SYSTEM"]
     assert "waive a fee or charge" in system                       # the agent's own
     assert "specialist assistant on the Unstop helpline" not in system   # shared fallback
@@ -297,6 +297,83 @@ def test_each_agent_gets_only_the_policies_for_the_codes_it_owns(session, world)
         assert out.manifest["policies"]
         assert all(p["reason"] and p["rules_hash"] and p["version"] for p in out.manifest["policies"])
     assert prompt(session, world, "coordinator").manifest["policies"] == []
+
+
+def test_the_coordinator_is_told_every_code_and_who_owns_it(session, world):
+    from cms.domain.catalogue import BY_CODE
+
+    out = prompt(session, world, "coordinator")
+    table = dict(out.sections)["REQUEST CODES"]
+    assert [n for n, _ in out.sections][-2:] == ["REQUEST CODES", "LIVE CONTEXT"]
+    for code in BY_CODE:
+        assert code in table, code                       # the whole vocabulary, nothing missing
+    assert "waiver_specialist: FEE_WAIVER, INTEREST_WAIVER" in table
+    assert "coordinator:" not in table                   # it does not route to itself
+    assert out.manifest["routing"]["card_specialist"] == sorted(out.manifest["routing"]["card_specialist"])
+    assert set(out.manifest["routing"]) == {"card_specialist", "complaint_specialist",
+                                            "credit_specialist", "loan_specialist",
+                                            "query_specialist", "servicing_specialist",
+                                            "waiver_specialist"}
+
+
+def test_each_specialist_is_told_its_exact_codes_and_only_those(session, world):
+    waiver = prompt(session, world, "waiver_specialist")
+    codes = dict(waiver.sections)["YOUR REQUEST CODES"]
+    assert "FEE_WAIVER, INTEREST_WAIVER" in codes and "CARD_BLOCK" not in codes
+    assert waiver.manifest["owned_codes"] == ["FEE_WAIVER", "INTEREST_WAIVER"]
+    query = dict(prompt(session, world, "query_specialist").sections)["YOUR REQUEST CODES"]
+    assert "MINIMUM_DUE" in query and "BILL_MINIMUM_DUE" not in query     # the first live run's slip
+    assert "YOUR REQUEST CODES" not in [n for n, _ in prompt(session, world, "coordinator").sections]
+
+
+def test_specialists_get_no_routing_table(session, world):
+    out = prompt(session, world, "waiver_specialist")
+    assert "REQUEST CODES" not in [n for n, _ in out.sections] and out.manifest["routing"] == {}
+
+
+def test_the_coordinator_prompt_fits_its_budget_with_the_table_and_live_context(session, world):
+    out = prompt(session, world, "coordinator")
+    assert out.token_estimate <= out.budget_tokens == 2500 and not out.warnings
+
+
+def test_the_coordinator_prompt_states_the_real_output_contract(session, world):
+    """The first live run found the prompt describing a different JSON shape than the code
+    parses; keep the two from drifting apart again."""
+    from agents.harness.contracts import CoordinatorOut
+
+    guidelines = dict(prompt(session, world, "coordinator").sections)["GUIDELINES"]
+    for field in CoordinatorOut.model_fields:
+        assert f'"{field}"' in guidelines or f"{field}:" in guidelines, field
+    assert "route" not in guidelines.split("\n")[1]       # the old, wrong shape is gone
+
+
+def test_a_code_that_changes_owner_moves_in_the_coordinators_table_with_no_prompt_edit(session, world):
+    from sqlalchemy import update
+
+    def table(out):
+        return dict(out.sections)["REQUEST CODES"]
+
+    before = prompt(session, world, "coordinator")
+    assert "query_specialist:" in table(before) and "TICKET_STATUS" in table(before).split(
+        "query_specialist:")[1].split("\n")[0]
+
+    # Ownership moves (Core UPDATE: released configs are frozen against ORM edits, and this
+    # test is only about what the coordinator is told, not about the release process).
+    for agent, change in (("query_specialist", lambda c: c - {"TICKET_STATUS"}),
+                          ("servicing_specialist", lambda c: c | {"TICKET_STATUS"})):
+        version = world["svc"].active(agent)
+        owns = sorted(change(set(version.config["owns_codes"])))
+        session.execute(update(AgentVersion).where(
+            AgentVersion.agent_version_id == version.agent_version_id)
+            .values(config={**version.config, "owns_codes": owns}))
+    session.expire_all()
+
+    after = prompt(session, world, "coordinator")
+    rows = {line.split(":")[0]: line for line in table(after).splitlines() if ":" in line}
+    assert "TICKET_STATUS" not in rows["query_specialist"]
+    assert "TICKET_STATUS" in rows["servicing_specialist"]
+    assert after.manifest["routing"]["servicing_specialist"].count("TICKET_STATUS") == 1
+    assert after.prompt_hash != before.prompt_hash
 
 
 def test_the_coordinator_gets_the_program_header_only(session, world):

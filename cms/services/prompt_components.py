@@ -53,7 +53,7 @@ PROMPTS_DIR = BASE_DIR / "agents" / "prompts"
 #: Token budgets for one turn's model input, and how much of it the fixed prompt (the
 #: ten components) may take. Estimates only: characters / 4, until real usage counts
 #: arrive from the model (W5, W8).
-PROMPT_BUDGET_TOKENS = {"coordinator": 2000, "specialist": 6000}
+PROMPT_BUDGET_TOKENS = {"coordinator": 2500, "specialist": 6000}
 FIXED_PROMPT_MARGIN = 0.70
 SECTION_OVERHEAD_CHARS = 24
 

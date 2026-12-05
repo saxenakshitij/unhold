@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 
 from cms.api import serializers as s
 from cms.api.deps import actor, db, idempotency_key, run_operation
-from cms.core.errors import ApiError, Conflict, NotFound, PolicyDenied, ValidationFailed
+from cms.core.errors import (ApiError, Conflict, IllegalState, NotFound, PolicyDenied,
+                             ValidationFailed)
 from cms.core.ids import new
 from cms.core.security import authenticate
 from cms.core.pii import mask_text
@@ -355,7 +356,9 @@ class AgentChatRequest(BaseModel):
     account_id: str = Field(..., min_length=1, max_length=64)
     message: str = Field(..., min_length=1, max_length=2000)
     session_id: str | None = Field(default=None, max_length=64)
-    mode: str = Field(default="INBOUND", max_length=32)  # INBOUND | PRE_DUE_REMINDER | COLLECTIONS_OTS
+    #: INBOUND | PRE_DUE_REMINDER | COLLECTIONS_OTS (legacy agents) | HARNESS (the voice
+    #: harness: coordinator + specialists, verification, confirmation, evidence).
+    mode: str = Field(default="INBOUND", max_length=32)
     task_id: str | None = Field(default=None, max_length=64)
     caller_verified: bool = False
 
@@ -390,6 +393,23 @@ async def adk_chat(payload: AgentChatRequest, actor_name: str = Depends(actor),
 
     _check_call_scope(session, payload.account_id, payload.task_id)
     session.close()  # the agent turn opens its own sessions
+    if payload.mode.upper() == "HARNESS":
+        from agents.harness.llm import ModelFailed
+        from agents.harness.orchestrator import run_turn
+
+        try:
+            turn = await run_turn(payload.account_id, payload.message,
+                                  session_id=payload.session_id)
+        except ModelFailed as exc:
+            raise IllegalState(str(exc), code="NO_MODEL_CONFIGURED", status_code=503)
+        return {"session_id": turn.session_id, "mode": "HARNESS", "engine": turn.engine,
+                "reply": turn.reply, "tool_traces": turn.tool_traces,
+                "logged_actions": turn.logged_actions, "state": turn.state,
+                "agent": turn.agent, "language": turn.language, "route": turn.route,
+                "confirmation": turn.confirmation,
+                "usage": {"input_tokens": turn.input_tokens, "output_tokens": turn.output_tokens,
+                          "cost_usd_micros": turn.cost_usd_micros, "latency_ms": turn.latency_ms},
+                "warnings": turn.warnings}
     return await run_agent_turn(
         payload.account_id,
         payload.message,

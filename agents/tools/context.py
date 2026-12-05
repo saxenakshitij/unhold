@@ -31,6 +31,9 @@ class ToolContext:
     #: None means "not enforced" (legacy only).
     allowed_tools: frozenset[str] | None = None
     turn_id: str | None = None
+    #: Overrides the intent of an unconfirmed write (default: the turn). The harness sets
+    #: it to retry a failed write under its original idempotency key.
+    intent_id: str | None = None
     #: The task the agent is working on, e.g. a catalogue code. Recorded on
     #: confirmations so a topic switch can cancel them.
     task_ref: str | None = None
@@ -85,7 +88,8 @@ def harness_agent_codes() -> frozenset[str]:
 
 
 def harness_context(*, session_id: str, account_id: str, agent_code: str,
-                    turn_id: str | None = None, task_ref: str | None = None) -> ToolContext:
+                    turn_id: str | None = None, task_ref: str | None = None,
+                    intent_id: str | None = None) -> ToolContext:
     """A harness-mode context for an agent's ACTIVE version (its allow-list)."""
     from cms.core.db import session_scope
     from cms.core.errors import IllegalState
@@ -100,4 +104,4 @@ def harness_context(*, session_id: str, account_id: str, agent_code: str,
             session_id=session_id, account_id=account_id, agent_code=agent_code,
             mode=HARNESS, agent_version_id=version.agent_version_id,
             allowed_tools=frozenset(version.config.get("tools", [])),
-            turn_id=turn_id, task_ref=task_ref)
+            turn_id=turn_id, task_ref=task_ref, intent_id=intent_id)

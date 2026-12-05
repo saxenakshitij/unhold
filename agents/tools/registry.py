@@ -58,9 +58,20 @@ class RegisteredTool:
     name: str
     impl: Callable[..., dict[str, Any]]
     wrapped: Callable[..., dict[str, Any]]
+    #: Runs before the caller is asked to confirm. Returns an error dict to stop, or None.
+    precheck: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
 
 
 REGISTRY: dict[str, RegisteredTool] = {}
+
+
+def idempotency_key_for(name: str, *, account_id: str | None, session_id: str | None,
+                        intent_id: str, call_args: dict[str, Any]) -> str:
+    """The key the checkpoint will use for this exact write, computable by the harness
+    without running it (needed to look a write up after its outcome was lost)."""
+    return build_key(account_id=account_id or "-", operation_type=name,
+                     session_id=session_id or "-", intent_id=intent_id,
+                     params=material_args(call_args))
 
 
 def contract_for(name: str) -> ToolContractDef:
@@ -83,6 +94,8 @@ class _Trace:
     error_code: str | None = None
     key: str | None = None
     intent_id: str | None = None
+    #: Set when a write's IN_PROGRESS row was committed before it ran.
+    tool_call_id: str | None = None
     latency_breach: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -90,7 +103,8 @@ class _Trace:
 # ---------------------------------------------------------------------------
 # registration
 # ---------------------------------------------------------------------------
-def tool(name: str) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]:
+def tool(name: str, *, precheck: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None,
+         ) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]:
     if name not in BY_NAME:
         raise KeyError(f"no contract for tool {name!r}; add it to agents/tool_contracts.py")
 
@@ -99,7 +113,7 @@ def tool(name: str) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., d
         def wrapped(*args: Any, **kwargs: Any) -> dict[str, Any]:
             return _invoke(name, impl, args, kwargs)
 
-        REGISTRY[name] = RegisteredTool(name=name, impl=impl, wrapped=wrapped)
+        REGISTRY[name] = RegisteredTool(name=name, impl=impl, wrapped=wrapped, precheck=precheck)
         return wrapped
 
     return decorate
@@ -184,6 +198,15 @@ def _run(name: str, impl: Callable[..., dict[str, Any]], contract: ToolContractD
     material = material_args(call_args)
     args_hash = params_hash(material)
 
+    # 3b. a request that cannot succeed is refused now, before anyone is asked to confirm it
+    registered = REGISTRY.get(name)
+    if (ctx.mode == HARNESS and contract.requires_confirmation and registered is not None
+            and registered.precheck is not None and not call_args.get("confirmation_id")):
+        refused = registered.precheck(call_args)
+        if refused is not None:
+            trace.status = "DENIED" if refused.get("evaluation") else "ERROR"
+            return refused
+
     # 4. confirmation
     confirmation_id = str(call_args.get("confirmation_id") or "")
     if ctx.mode == HARNESS and contract.requires_confirmation:
@@ -191,7 +214,7 @@ def _run(name: str, impl: Callable[..., dict[str, Any]], contract: ToolContractD
             trace.status = "DENIED"
             return _fail("NO_SESSION", "Confirmation needs an active call.")
         if not confirmation_id:
-            row = _request_confirmation(name, ctx, material, args_hash)
+            row = _request_confirmation(name, ctx, material, args_hash, call_args)
             trace.status = "NEEDS_CONFIRMATION"
             return {"ok": False, "error": "NEEDS_CONFIRMATION",
                     "message": "Read this back to the caller and wait for a clear yes.",
@@ -254,12 +277,24 @@ def _run_once(name: str, impl: Callable[..., dict[str, Any]], contract: ToolCont
     account_id = ctx.account_id or call_args.get("account_id") or (
         DEFAULT_GATEWAY.task_account(call_args["task_id"]) if call_args.get("task_id") else None)
     if trace.intent_id is None:
-        trace.intent_id = ctx.turn_id or f"call:{time.time_ns()}"
+        trace.intent_id = ctx.intent_id or ctx.turn_id or f"call:{time.time_ns()}"
     trace.key = build_key(account_id=account_id or "-", operation_type=name,
                           session_id=ctx.session_id or "-", intent_id=trace.intent_id,
                           params=material)
     payload = {"tool": name, "args": mask_json(material)}
     deadline = time.monotonic() + contract.timeout_ms / 1000
+
+    # Fail closed: every attempted write leaves a committed record carrying its
+    # idempotency key *before* it runs. If that record cannot be written, the write
+    # does not run. This is what lets a later turn reconcile a write whose outcome was
+    # lost (a timeout, a dead worker) against the operation table instead of guessing.
+    try:
+        trace.tool_call_id = _begin_write_trace(name, contract, ctx, call_args, trace)
+    except Exception:
+        logger.exception("could not record the start of write %s; not executing it", name)
+        trace.status = "ERROR"
+        return _fail("TRACE_UNAVAILABLE",
+                     "The request could not be recorded, so nothing was changed.")
     while True:
         try:
             return DEFAULT_GATEWAY.run_once(
@@ -278,6 +313,22 @@ def _run_once(name: str, impl: Callable[..., dict[str, Any]], contract: ToolCont
             if exc.code == "IDEMPOTENCY_KEY_MISMATCH":
                 trace.status = "DENIED"
             return _fail(exc.code, exc.message)
+
+
+def _begin_write_trace(name: str, contract: ToolContractDef, ctx: ToolContext,
+                       call_args: dict[str, Any], trace: _Trace) -> str | None:
+    if not ctx.session_id or contract.self_traced:
+        return None
+    from cms.core.db import session_scope
+    from cms.services.conversation_store import ConversationStore
+
+    with session_scope() as session:
+        row = ConversationStore(session).record_tool_call(
+            ctx.session_id, agent_code=ctx.agent_code, tool_name=name, arguments=call_args,
+            result=None, status="IN_PROGRESS", turn_id=ctx.turn_id,
+            idempotency_key=trace.key, intent_id=trace.intent_id,
+            agent_version_id=ctx.agent_version_id, tool_contract_hash=contract.content_hash())
+        return row.tool_call_id
 
 
 # -- confirmations (each in its own short transaction) ------------------------------
@@ -300,7 +351,7 @@ def _read_back(name: str, material: dict[str, Any]) -> str:
 
 
 def _request_confirmation(name: str, ctx: ToolContext, material: dict[str, Any],
-                          args_hash: str) -> dict[str, Any]:
+                          args_hash: str, call_args: dict[str, Any]) -> dict[str, Any]:
     from cms.core.db import session_scope
     from cms.services.confirmations import ConfirmationService
 
@@ -309,7 +360,8 @@ def _request_confirmation(name: str, ctx: ToolContext, material: dict[str, Any],
             session_id=ctx.session_id, agent_code=ctx.agent_code, tool_name=name,
             canonical_args=material, args_hash=args_hash, read_back=_read_back(name, material),
             origin_turn_id=ctx.turn_id, agent_version_id=ctx.agent_version_id,
-            task_ref=ctx.task_ref)
+            task_ref=ctx.task_ref,
+            exec_args={k: v for k, v in call_args.items() if k not in CONTROL_ARGS})
         return {"confirmation_id": row.confirmation_id, "read_back": row.read_back,
                 "expires_at": row.expires_at.isoformat()}
 
@@ -361,18 +413,25 @@ def _record(name: str, contract: ToolContractDef, ctx: ToolContext, call_args: d
 
         status = _status_of(result, trace)
         failed = isinstance(result, dict) and result.get("ok") is False
+        error = str(result.get("error"))[:48] if failed and result.get("error") else None
+        operation_id = result.get("operation_id") if isinstance(result, dict) else None
+        request_id = result.get("service_request_id") if isinstance(result, dict) else None
         with session_scope() as session:
-            call = ConversationStore(session).record_tool_call(
-                ctx.session_id, agent_code=ctx.agent_code, tool_name=name,
-                arguments=call_args, result=result, status=status, turn_id=ctx.turn_id,
-                error_code=str(result.get("error"))[:48] if failed and result.get("error") else None,
-                latency_ms=latency_ms, idempotency_key=trace.key,
-                operation_id=result.get("operation_id") if isinstance(result, dict) else None,
-                service_request_id=(result.get("service_request_id")
-                                    if isinstance(result, dict) else None),
-                agent_version_id=ctx.agent_version_id,
-                tool_contract_hash=contract.content_hash(), intent_id=trace.intent_id,
-                latency_breach=trace.latency_breach)
+            store = ConversationStore(session)
+            if trace.tool_call_id:                  # the write's IN_PROGRESS row
+                call = store.finish_tool_call(
+                    trace.tool_call_id, result=result, status=status, error_code=error,
+                    latency_ms=latency_ms, operation_id=operation_id,
+                    service_request_id=request_id, latency_breach=trace.latency_breach)
+            else:
+                call = store.record_tool_call(
+                    ctx.session_id, agent_code=ctx.agent_code, tool_name=name,
+                    arguments=call_args, result=result, status=status, turn_id=ctx.turn_id,
+                    error_code=error, latency_ms=latency_ms, idempotency_key=trace.key,
+                    operation_id=operation_id, service_request_id=request_id,
+                    agent_version_id=ctx.agent_version_id,
+                    tool_contract_hash=contract.content_hash(), intent_id=trace.intent_id,
+                    latency_breach=trace.latency_breach)
             for action_id in written:
                 action = session.get(VoiceAction, action_id)
                 if action is not None:

@@ -1229,6 +1229,14 @@ class VoiceSession(Base, TimestampMixin):
     entities: Mapped[dict | None] = mapped_column(JSON)
     #: Rolling summary of turns older than the context window.
     context_summary: Mapped[str | None] = mapped_column(Text)
+    #: The open task: {code, agent, status, summary, started_seq, turns, confirmation_id,
+    #: uncertain: {intent_id, tool_call_id, idempotency_key, operation_id, ...}}.
+    active_task: Mapped[dict | None] = mapped_column(JSON)
+    # -- concurrency: the database, not process memory, serialises turns ---------
+    #: Bumped on every committed turn; the final state write must match it.
+    version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    turn_lease_owner: Mapped[str | None] = mapped_column(String(40))
+    turn_lease_until: Mapped[datetime | None] = mapped_column(UTCDateTime())
     # -- totals --------------------------------------------------------------
     turn_count: Mapped[int] = mapped_column(Integer, default=0)
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)

@@ -37,8 +37,8 @@ shared default; each agent writes its own `system`, `objective`, `guidelines` an
   program policies for the codes this agent owns (fetched fresh, so activating or
   deactivating a policy takes effect on the next turn), then a context block whose every
   line says where it came from, when, and whether it is authoritative.
-* **Budgets** are estimates (characters / 4): coordinator 2,000 tokens, specialists
-  6,000. A version is refused when its fixed text alone exceeds 70% of that.
+* **Budgets** are estimates (characters / 4): coordinator 2,500 tokens (it also carries
+  the table of request codes, built from who owns what), specialists 6,000. A version is refused when its fixed text alone exceeds 70% of that.
 
 Keep the text short and spoken-friendly: no markdown in what the agent says, one or two
 sentences a turn.

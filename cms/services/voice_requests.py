@@ -91,15 +91,11 @@ class VoiceRequestService:
                 raise NotFound(f"EMI interest entry_id {entry_id!r} is not on this account",
                                code="INVALID_PARENT_TRANSACTION")
 
-    # -- create ------------------------------------------------------------------
-    def create(self, *, account_id: str, code: str, actor: str,
-               parameters: dict[str, Any] | None = None,
-               requested_amount_paise: int | None = None,
-               fee_policy_code: str | None = None, fee_charge_id: str | None = None,
-               reason: str | None = None, subject: str | None = None,
-               description: str | None = None) -> dict[str, Any]:
-        """Evaluate and create. Raises ``PolicyDenied`` (with the evaluation) when the
-        program policy refuses; never creates a request in that case."""
+    # -- prepare: everything short of creating -------------------------------------
+    def _prepare(self, *, account_id: str, code: str,
+                 parameters: dict[str, Any] | None, requested_amount_paise: int | None,
+                 fee_policy_code: str | None, fee_charge_id: str | None,
+                 reason: str | None) -> dict[str, Any]:
         code = code.upper()
         if code not in BY_CODE:
             raise NotFound("unknown request type", code="UNKNOWN_CATALOGUE_CODE",
@@ -142,10 +138,40 @@ class VoiceRequestService:
                 "matched_slab": evaluation.get("matched_slab"),
             }
 
+        # last, so a policy refusal is reported before a missing field: the request's own
+        # checks (which card, which bill, which scope)
+        ServiceRequestService(self.session).validate(account_id, code, params)
+        return {"code": code, "params": params, "evaluation": evaluation,
+                "workflow": workflow, "team": team, "amount_paise": int(amount or 0)}
+
+    def preflight(self, **kwargs: Any) -> dict[str, Any]:
+        """Check a request without creating it: the code exists, a waiver names a real
+        parent, and the program policy allows it. Raises the same errors ``create`` would.
+        The voice harness runs this *before* asking the caller to confirm, so nobody is
+        asked to agree to something that cannot happen."""
+        kwargs.pop("actor", None)
+        prepared = self._prepare(**{k: kwargs.get(k) for k in (
+            "account_id", "code", "parameters", "requested_amount_paise", "fee_policy_code",
+            "fee_charge_id", "reason")})
+        return {"evaluation": prepared["evaluation"], "amount_paise": prepared["amount_paise"]}
+
+    # -- create ------------------------------------------------------------------
+    def create(self, *, account_id: str, code: str, actor: str,
+               parameters: dict[str, Any] | None = None,
+               requested_amount_paise: int | None = None,
+               fee_policy_code: str | None = None, fee_charge_id: str | None = None,
+               reason: str | None = None, subject: str | None = None,
+               description: str | None = None) -> dict[str, Any]:
+        """Evaluate and create. Raises ``PolicyDenied`` (with the evaluation) when the
+        program policy refuses; never creates a request in that case."""
+        prepared = self._prepare(
+            account_id=account_id, code=code, parameters=parameters,
+            requested_amount_paise=requested_amount_paise, fee_policy_code=fee_policy_code,
+            fee_charge_id=fee_charge_id, reason=reason)
         sr = ServiceRequestService(self.session).create(
-            account_id=account_id, catalogue_code=code, actor=actor, subject=subject,
+            account_id=account_id, catalogue_code=prepared["code"], actor=actor, subject=subject,
             description=(description or reason or "")[:1000] or None,
-            parameters=params, channel="VOICE",
-            override_workflow=workflow, override_team_code=team)
-        return {"service_request": sr, "evaluation": evaluation,
-                "amount_paise": int(amount or 0)}
+            parameters=prepared["params"], channel="VOICE",
+            override_workflow=prepared["workflow"], override_team_code=prepared["team"])
+        return {"service_request": sr, "evaluation": prepared["evaluation"],
+                "amount_paise": prepared["amount_paise"]}

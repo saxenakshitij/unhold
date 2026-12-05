@@ -28,6 +28,7 @@ from cms.seed import seed_voice_platform
 from cms.services.agent_idempotency import FREE_TEXT_KEYS, build_key
 from cms.services.confirmations import ConfirmationService
 from cms.services.conversation_store import ConversationStore
+from cms.services.fees import FeeService
 from cms.services.ledger import fingerprint
 from cms.services.service_requests import ServiceRequestService
 from cms.services.teams import TeamService
@@ -52,7 +53,7 @@ def call(session, account):
     turn = ConversationStore(session).append_turn(vs.voice_session_id, "CUSTOMER", "hello")
     session.commit()
     return SimpleNamespace(vs=vs.voice_session_id, acc=account["account"].account_id,
-                           turn=turn.turn_id)
+                           turn=turn.turn_id, card=account["card"].card_id)
 
 
 def as_agent(agent: str, call, turn: str | None = None):
@@ -76,6 +77,13 @@ def traces(call, tool: str | None = None) -> list[AgentToolCall]:
         if tool:
             stmt = stmt.where(AgentToolCall.tool_name == tool)
         rows = list(db.scalars(stmt.order_by(AgentToolCall.started_at)))
+        db.expunge_all()
+        return rows
+
+
+def confirmations_of(call) -> list[ToolConfirmation]:
+    with session_scope() as db:
+        rows = list(db.scalars(select(ToolConfirmation).where(ToolConfirmation.session_id == call.vs)))
         db.expunge_all()
         return rows
 
@@ -169,6 +177,77 @@ def test_a_sheet_agent_is_refused_outside_the_harness(call):
 # ---------------------------------------------------------------------------
 # new tools
 # ---------------------------------------------------------------------------
+def test_a_wrong_query_code_comes_back_with_the_valid_ones_so_the_model_can_correct_itself(call):
+    verify(call)
+    with as_agent("query_specialist", call):
+        res = t.answer_customer_query(call.acc, "BILL_MINIMUM_DUE")     # what the live model invented
+        good = t.answer_customer_query(call.acc, "MINIMUM_DUE")
+    assert res["ok"] is False and res["error"] == "UNKNOWN_QUERY_CODE"
+    assert "MINIMUM_DUE" in res["valid_codes"] and "FEE_WAIVER" not in res["valid_codes"]
+    assert good["ok"] is True
+
+
+def test_a_wrong_request_code_comes_back_with_the_valid_ones(call):
+    verify(call)
+    with as_agent("card_specialist", call):
+        res = t.log_service_request(call.acc, "BLOCK_MY_CARD", "lost")
+    assert res["ok"] is False and res["error"] == "UNKNOWN_CATALOGUE_CODE"
+    assert "CARD_BLOCK" in res["valid_codes"] and "OUTSTANDING_BALANCE" not in res["valid_codes"]
+    assert confirmations_of(call) == []                  # refused before anyone was asked to confirm
+
+
+def test_a_request_the_policy_would_refuse_is_never_put_to_the_caller_to_confirm(call):
+    """The caller is not asked "shall I?" about something that cannot happen."""
+    verify(call)
+    with session_scope() as db:
+        fee = FeeService(db).charge(call.acc, fee_code="ANNUAL_MEMBERSHIP_FEE")
+        fee_id = fee.fee_charge_id
+    with as_agent("waiver_specialist", call):
+        res = t.log_service_request(
+            call.acc, "FEE_WAIVER", "please waive it",
+            parameters_json=json.dumps({"fee_charge_id": fee_id}))
+    assert res["ok"] is False and res["error"] == "GATING_CRITERIA_FAILED"
+    assert res["evaluation"]["permitted"] is False
+    assert confirmations_of(call) == []
+    assert traces(call, "log_service_request")[-1].status == "DENIED"
+
+
+def test_a_waiver_without_its_parent_charge_is_refused_before_confirmation(call):
+    verify(call)
+    with as_agent("waiver_specialist", call):
+        res = t.log_service_request(call.acc, "FEE_WAIVER", "waive something")
+    assert res["error"] == "PARENT_TRANSACTION_REQUIRED" and confirmations_of(call) == []
+
+
+def test_a_valid_request_still_reaches_the_confirmation(call):
+    verify(call)
+    with as_agent("card_specialist", call):
+        res = t.log_service_request(
+            call.acc, "CARD_BLOCK", "lost", parameters_json=json.dumps({"card_id": call.card}))
+    assert res["error"] == "NEEDS_CONFIRMATION" and len(confirmations_of(call)) == 1
+
+
+def test_a_request_missing_its_own_required_field_is_refused_so_the_model_can_fix_it(call):
+    """The second live run: the card was named in conversation but not passed to the tool."""
+    verify(call)
+    with as_agent("card_specialist", call):
+        res = t.log_service_request(call.acc, "CARD_BLOCK", "lost my card")      # no card_id
+    assert res["ok"] is False and "card" in res["message"].lower()
+    assert confirmations_of(call) == []
+    with as_agent("card_specialist", call):
+        fixed = t.log_service_request(call.acc, "CARD_BLOCK", "lost my card",
+                                      parameters_json=json.dumps({"card_id": call.card}))
+    assert fixed["error"] == "NEEDS_CONFIRMATION"
+
+
+def test_a_card_that_is_not_on_this_account_is_refused_before_confirmation(call):
+    verify(call)
+    with as_agent("card_specialist", call):
+        res = t.log_service_request(call.acc, "CARD_BLOCK", "lost",
+                                    parameters_json=json.dumps({"card_id": "card_someone_elses"}))
+    assert res["ok"] is False and confirmations_of(call) == []
+
+
 def test_list_cards_matches_by_last_four(call, session):
     verify(call)
     with as_agent("card_specialist", call):
@@ -426,17 +505,52 @@ def test_a_refused_write_leaves_nothing_behind(call):
     assert count(Operation, Operation.idempotency_key == "k-deny") == 0
 
 
-def test_a_trace_failure_never_undoes_the_business_change(call, monkeypatch):
+def test_a_write_that_cannot_be_recorded_beforehand_does_not_run(call, monkeypatch):
+    """Fail closed: every attempted write leaves a committed record before it runs."""
     def broken(*a, **k):
         raise RuntimeError("trace store down")
 
     monkeypatch.setattr(ConversationStore, "record_tool_call", broken)
     with as_agent("coordinator", call):
         res = t.handoff_to_human("caller asked")
+    assert res["error"] == "TRACE_UNAVAILABLE"
+    with session_scope() as db:
+        assert db.get(VoiceSession, call.vs).escalated in (False, None)
+    assert count(VoiceAction, VoiceAction.session_id == call.vs) == 0
+
+
+def test_a_trace_failure_after_the_write_never_undoes_it(call, monkeypatch):
+    def broken(*a, **k):
+        raise RuntimeError("trace store down")
+
+    monkeypatch.setattr(ConversationStore, "finish_tool_call", broken)
+    with as_agent("coordinator", call):
+        res = t.handoff_to_human("caller asked")
     assert res["ok"] is True
     with session_scope() as db:
         assert db.get(VoiceSession, call.vs).escalated is True
-    assert traces(call, "handoff_to_human") == []
+    # the committed IN_PROGRESS row is what a later turn reconciles against
+    row = traces(call, "handoff_to_human")[0]
+    assert row.status == "IN_PROGRESS" and row.idempotency_key and row.intent_id
+
+
+def test_every_write_commits_its_record_with_the_key_before_it_runs(call, monkeypatch):
+    seen = {}
+    real = DEFAULT_GATEWAY.mark_session_escalated
+
+    def spy(*a, **k):
+        rows = traces(call, "handoff_to_human")
+        seen["rows"] = [(r.status, r.idempotency_key, r.intent_id) for r in rows]
+        return real(*a, **k)
+
+    monkeypatch.setattr(DEFAULT_GATEWAY, "mark_session_escalated", spy)
+    with as_agent("coordinator", call):
+        t.handoff_to_human("caller asked")
+    assert len(seen["rows"]) == 1
+    status, key, intent = seen["rows"][0]
+    assert status == "IN_PROGRESS" and key and intent == call.turn
+    final = traces(call, "handoff_to_human")
+    assert len(final) == 1 and final[0].status == "OK" and final[0].operation_id
 
 
 def test_voice_actions_are_linked_to_their_trace(call):

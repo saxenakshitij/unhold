@@ -60,6 +60,20 @@ class ServiceRequestService:
                  "description": e.description}
                 for e in catalogue.ENTRIES]
 
+    def validate(self, account_id: str, catalogue_code: str,
+                 parameters: dict | None) -> dict:
+        """The request's own checks (a card to block, a bill to re-send, a scope to switch)
+        without creating anything. Returns the normalised parameters; raises what ``create``
+        would raise."""
+        entry = catalogue.BY_CODE.get(catalogue_code)
+        account = self.session.get(Account, account_id)
+        if not entry or not account:
+            raise NotFound("unknown catalogue entry or account",
+                           details={"catalogue_code": catalogue_code, "account_id": account_id})
+        params = dict(parameters or {})
+        self._validate_create(account, entry.code, params)
+        return params
+
     def create(self, *, account_id: str | None, catalogue_code: str,
                actor: str = "crm.agent", subject: str | None = None,
                description: str | None = None, priority: str = "NORMAL",

@@ -38,7 +38,12 @@ def _create(account_id: str, code: str, *, reason: str, parameters: dict[str, An
         return {"ok": False, "logged": False, "error": exc.code, "message": exc.message,
                 "evaluation": exc.details.get("evaluation")}
     except ApiError as exc:
-        return {"ok": False, "logged": False, "error": exc.code, "message": exc.message}
+        out = {"ok": False, "logged": False, "error": exc.code, "message": exc.message}
+        if exc.code == "UNKNOWN_CATALOGUE_CODE":
+            from agents.tools.reads import valid_codes
+
+            out["valid_codes"] = valid_codes("REQUEST", "COMPLAINT")
+        return out
     evaluation = res.pop("evaluation", None)
     amount = res.pop("amount_paise", 0)
     DEFAULT_GATEWAY.record_voice_action(
@@ -48,7 +53,46 @@ def _create(account_id: str, code: str, *, reason: str, parameters: dict[str, An
     return {"ok": True, "logged": True, **res, "evaluation": evaluation}
 
 
-@tool("log_service_request")
+def _error(exc: ApiError) -> dict[str, Any]:
+    out: dict[str, Any] = {"ok": False, "logged": False, "error": exc.code, "message": exc.message}
+    if isinstance(exc, PolicyDenied):
+        out["evaluation"] = exc.details.get("evaluation")
+    if exc.code == "UNKNOWN_CATALOGUE_CODE":
+        from agents.tools.reads import valid_codes
+
+        out["valid_codes"] = valid_codes("REQUEST", "COMPLAINT")
+    return out
+
+
+def _precheck_request(args: dict[str, Any]) -> dict[str, Any] | None:
+    params, err = parse_json_params(args.get("parameters_json") or "")
+    if err:
+        return err
+    try:
+        DEFAULT_GATEWAY.preflight_voice_request(
+            account_id=args["account_id"], code=str(args["service_request_code"]).upper(),
+            parameters=params or {}, requested_amount_paise=args.get("requested_amount_paise") or None,
+            fee_policy_code=args.get("fee_policy_code") or None, reason=args.get("reason"))
+    except ApiError as exc:
+        return _error(exc)
+    return None
+
+
+def _precheck_complaint(args: dict[str, Any]) -> dict[str, Any] | None:
+    params = {k: args[k] for k in ("entry_id", "authorisation_id", "fee_charge_id", "card_id")
+              if args.get(k)}
+    if (args.get("amount_paise") or 0) > 0:
+        params["amount_paise"] = int(args["amount_paise"])
+    try:
+        DEFAULT_GATEWAY.preflight_voice_request(
+            account_id=args["account_id"], code=str(args["complaint_code"]).upper(),
+            parameters=params, reason=args.get("reason"))
+    except ApiError as exc:
+        return _error(exc)
+    return None
+
+
+@tool("log_service_request", precheck=_precheck_request)
 def log_service_request(account_id: str, service_request_code: str, reason: str,
                         fee_policy_code: str = "", requested_amount_paise: int = 0,
                         parameters_json: str = "", confirmation_id: str = "") -> dict[str, Any]:
@@ -73,7 +117,7 @@ def log_service_request(account_id: str, service_request_code: str, reason: str,
                    fee_policy_code=fee_policy_code, action_label=code)
 
 
-@tool("log_complaint_or_dispute")
+@tool("log_complaint_or_dispute", precheck=_precheck_complaint)
 def log_complaint_or_dispute(account_id: str, complaint_code: str, reason: str,
                              entry_id: str = "", authorisation_id: str = "",
                              fee_charge_id: str = "", card_id: str = "",

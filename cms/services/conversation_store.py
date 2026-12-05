@@ -129,6 +129,26 @@ class ConversationStore:
         self.session.flush()
         return call
 
+    def finish_tool_call(
+        self, tool_call_id: str, *, result: Any, status: str, error_code: str | None = None,
+        latency_ms: int | None = None, operation_id: str | None = None,
+        service_request_id: str | None = None, latency_breach: bool = False,
+    ) -> AgentToolCall:
+        """Complete a call that was committed as IN_PROGRESS before its write ran."""
+        call = self.session.get(AgentToolCall, tool_call_id)
+        if call is None:
+            raise NotFound("tool call not found", details={"tool_call_id": tool_call_id})
+        safe = mask_json(to_jsonable(result)) if result is not None else None
+        stored, truncated, size, digest = (_cap(safe, RESULT_MAX_BYTES) if safe is not None
+                                           else (None, False, 0, None))
+        call.result, call.result_truncated = stored, truncated
+        call.result_size_bytes, call.result_sha256 = size, digest
+        call.status, call.error_code, call.latency_ms = status, error_code, latency_ms
+        call.operation_id, call.service_request_id = operation_id, service_request_id
+        call.latency_breach = latency_breach
+        self.session.flush()
+        return call
+
     # -- spans ----------------------------------------------------------------
     def record_span(
         self, voice_session_id: str, *, span_type: str, name: str,

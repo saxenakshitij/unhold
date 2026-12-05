@@ -30,6 +30,13 @@ def parse_json_params(raw: str) -> tuple[dict[str, Any] | None, dict[str, Any] |
     return parsed, None
 
 
+def valid_codes(*categories: str) -> list[str]:
+    """Catalogue codes in the given categories, for telling a model what it may use."""
+    from cms.domain.catalogue import BY_CODE
+
+    return sorted(code for code, entry in BY_CODE.items() if entry.category in categories)
+
+
 def _as_dict(obj: Any, fields: dict[str, tuple[str, Any]]) -> dict[str, Any]:
     if isinstance(obj, dict):
         return obj
@@ -89,7 +96,11 @@ def answer_customer_query(account_id: str, query_code: str,
         res = DEFAULT_GATEWAY.answer_query(account_id, query_code.upper(), params=params or {},
                                            asked_by=ctx.agent_code)
     except ApiError as exc:
-        return {"ok": False, "error": exc.code, "message": exc.message}
+        out: dict[str, Any] = {"ok": False, "error": exc.code, "message": exc.message}
+        if "unknown query" in exc.message or exc.code in ("UNKNOWN_CATALOGUE_CODE", "NOT_QUERY"):
+            out.update(error="UNKNOWN_QUERY_CODE", valid_codes=valid_codes("QUERY"),
+                       message=f"{query_code!r} is not a query code. Use exactly one of valid_codes.")
+        return out
     DEFAULT_GATEWAY.record_voice_action(
         ctx.session_id, action_type="QUERY", reference_type="SERVICE_REQUEST",
         reference_id=res.get("service_request_id"),

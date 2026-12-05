@@ -1,0 +1,27 @@
+"""A second opinion on "yes".
+
+The coordinator model decides whether the caller confirmed, but a confirmation moves money
+or changes an account, so the harness will not act on the model's reading alone. The caller's
+own words must contain an affirmative: English, Hindi (Devanagari) or Hinglish. The first live
+run saw "it is the card ending 7796" read as a yes. Saying no is always safe (it cancels),
+so only a *yes* is checked.
+"""
+from __future__ import annotations
+
+import re
+
+_WORDS = (
+    "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "go ahead", "please do", "do it",
+    "confirm", "confirmed", "correct", "right", "proceed", "agreed", "that is right",
+    "haan", "han", "haa", "ji", "jee", "kar do", "kardo", "karo", "theek hai", "thik hai",
+    "bilkul", "sahi hai",
+    "\u0939\u093e\u0901", "\u0939\u093e\u0902", "\u091c\u0940", "\u0920\u0940\u0915 \u0939\u0948",
+    "\u0915\u0930 \u0926\u094b", "\u0915\u0930\u094b", "\u092c\u093f\u0932\u094d\u0915\u0941\u0932",
+    "\u0938\u0939\u0940 \u0939\u0948",
+)
+_AFFIRMATIVE = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(w) for w in _WORDS) + r")(?!\w)",
+                          re.IGNORECASE)
+
+
+def looks_affirmative(text: str) -> bool:
+    return bool(_AFFIRMATIVE.search(text or ""))

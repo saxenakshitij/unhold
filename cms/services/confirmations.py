@@ -17,13 +17,17 @@ Rules this module enforces:
   were read back, in the same session, before expiry.
 * A CONSUMED row still matches its own tool and arguments, so a retry of the same
   confirmed intent replays its stored result instead of failing.
+
+Every status change is a conditional UPDATE (``WHERE status = <expected>``) whose row
+count is checked, so two workers racing on the same confirmation cannot both win.
+``exec_args`` (the exact call to run after the yes) is cleared whenever a row is closed.
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from cms.core.config import settings
@@ -54,6 +58,16 @@ class ConfirmationService:
 
     def _close(self, row: ToolConfirmation, status: str, note: str, now: datetime) -> None:
         row.status, row.resolved_at, row.resolution_note = status, now, note[:120]
+        row.exec_args = None                      # never keep the unmasked call once closed
+
+    def _cas(self, confirmation_id: str, expected: str, **values: Any) -> bool:
+        """Move a row from ``expected`` to the given values; False if someone else did."""
+        result = self.session.execute(
+            update(ToolConfirmation)
+            .where(ToolConfirmation.confirmation_id == confirmation_id,
+                   ToolConfirmation.status == expected)
+            .values(**values).execution_options(synchronize_session="fetch"))
+        return bool(result.rowcount)
 
     def expire_stale(self, session_id: str, *, now: datetime | None = None) -> int:
         now = now or _now()
@@ -69,7 +83,8 @@ class ConfirmationService:
     def request(self, *, session_id: str, agent_code: str, tool_name: str,
                 canonical_args: dict[str, Any], args_hash: str, read_back: str,
                 origin_turn_id: str | None = None, agent_version_id: str | None = None,
-                task_ref: str | None = None, now: datetime | None = None) -> ToolConfirmation:
+                task_ref: str | None = None, exec_args: dict[str, Any] | None = None,
+                now: datetime | None = None) -> ToolConfirmation:
         """Open a confirmation, cancelling any other open one in this session."""
         now = now or _now()
         for row in self._open(session_id):
@@ -79,7 +94,7 @@ class ConfirmationService:
             origin_turn_id=origin_turn_id, agent_code=agent_code,
             agent_version_id=agent_version_id, task_ref=task_ref, tool_name=tool_name,
             canonical_args=mask_json(canonical_args), args_hash=args_hash,
-            read_back=read_back[:1000], status="PENDING",
+            exec_args=exec_args, read_back=read_back[:1000], status="PENDING",
             expires_at=now + timedelta(seconds=settings.confirmation_ttl_seconds))
         self.session.add(row)
         self.session.flush()
@@ -100,8 +115,12 @@ class ConfirmationService:
             raise IllegalState("nothing with this id is waiting for the caller's answer",
                                code="CONFIRMATION_NOT_PENDING",
                                details={"confirmation_id": confirmation_id})
-        current.status, current.confirmed_turn_id = "CONFIRMED", turn_id
-        self.session.flush()
+        if not self._cas(confirmation_id, "PENDING", status="CONFIRMED",
+                         confirmed_turn_id=turn_id):
+            raise IllegalState("this confirmation was already answered",
+                               code="CONFIRMATION_NOT_PENDING",
+                               details={"confirmation_id": confirmation_id})
+        self.session.refresh(current)
         return current
 
     def cancel(self, session_id: str, *, reason: str = "caller declined",
@@ -142,8 +161,15 @@ class ConfirmationService:
                                code="CONFIRMATION_NOT_CONFIRMED")
         return row
 
-    def consume(self, confirmation_id: str, *, now: datetime | None = None) -> None:
+    def consume(self, confirmation_id: str, *, now: datetime | None = None) -> bool:
+        """CONFIRMED -> CONSUMED exactly once. False if it was not CONFIRMED any more."""
+        won = self._cas(confirmation_id, "CONFIRMED", status="CONSUMED",
+                        resolved_at=now or _now(), resolution_note="action executed",
+                        exec_args=None)
+        self.session.flush()
+        return won
+
+    def executable(self, confirmation_id: str) -> ToolConfirmation | None:
+        """The CONFIRMED row whose exact call the harness may now run, or None."""
         row = self.session.get(ToolConfirmation, confirmation_id)
-        if row is not None and row.status == "CONFIRMED":
-            self._close(row, "CONSUMED", "action executed", now or _now())
-            self.session.flush()
+        return row if row is not None and row.status == "CONFIRMED" and row.exec_args else None

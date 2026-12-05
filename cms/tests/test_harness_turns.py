@@ -1,0 +1,464 @@
+"""The voice harness on a scripted model: real runner, real tools, real checkpoint."""
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import pytest
+from sqlalchemy import func, select
+
+from agents.harness.llm import ScriptedEngine
+from agents.harness.phrases import say
+from cms.core.db import session_scope
+from cms.models import Card, ServiceRequest
+from cms.models_agent import CustomerMemory
+from cms.seed import seed_voice_platform
+from cms.tests.harness_support import (DOB, MOBILE_LAST4, World, block_card_script, comp, confirmations,
+                                       coord, done, run, session_row, spans, spec,
+                                       tool_calls, turns, verify_details)
+
+
+@pytest.fixture()
+def world(session, account):
+    account["customer"].customer_dob = date(1990, 4, 12)
+    seed_voice_platform(session)
+    session.commit()
+    return World(acc=account["account"].account_id, customer=account["customer"].customer_id,
+                 card_id=account["card"].card_id)
+
+
+def requests_of(code: str) -> int:
+    with session_scope() as db:
+        return db.scalar(select(func.count()).select_from(ServiceRequest)
+                         .where(ServiceRequest.catalogue_code == code))
+
+
+def card_status(card_id: str) -> str:
+    with session_scope() as db:
+        return db.get(Card, card_id).card_status
+
+
+# ---------------------------------------------------------------------------
+# greeting, verification
+# ---------------------------------------------------------------------------
+def test_a_greeting_needs_no_verification_and_no_specialist(world):
+    engine = ScriptedEngine([coord(intents=["GREETING"], reply="Hello, how can I help?",
+                                   tokens=(500, 40))])
+    res = run(world, engine, "hello")
+    assert res.reply == "Hello, how can I help?" and res.route == "self"
+    assert engine.calls == [("coordinator", "coordinator")] and engine.exhausted
+    assert res.state == "LISTENING" and res.agent == "coordinator"
+    # real token counts and the estimated cost, on the span and rolled up to the session
+    assert (res.input_tokens, res.output_tokens) == (500, 40)
+    assert res.cost_usd_micros == int(round(500 * 0.30 + 40 * 2.50))
+    row = session_row(res.session_id)
+    assert (row.input_tokens, row.output_tokens, row.turn_count) == (500, 40, 2)
+    kinds = {s.span_type for s in spans(res.session_id)}
+    assert kinds == {"TURN", "COORDINATOR"}
+
+
+def test_an_account_request_is_not_routed_until_the_caller_is_verified(world):
+    engine = ScriptedEngine([coord(intents=["OUTSTANDING_BALANCE"])])
+    res = run(world, engine, "how much do I owe?")
+    assert res.reply == say("ASK_VERIFY", "en-IN") and res.state == "VERIFYING"
+    assert engine.calls == [("coordinator", "coordinator")]          # no specialist
+    row = session_row(res.session_id)
+    assert [i["code"] for i in row.pending_intents] == ["OUTSTANDING_BALANCE"]
+
+
+def test_a_lost_card_asks_for_the_mobile_not_the_card(world):
+    res = run(world, ScriptedEngine([coord(intents=["CARD_BLOCK"])]), "I lost my card")
+    assert res.reply == say("ASK_VERIFY_LOST_CARD", "en-IN")
+    assert "mobile" in res.reply and "card" not in res.reply.replace("lost card", "")
+
+
+@pytest.mark.parametrize("lang", ["hi-IN", "hinglish"])
+def test_fixed_replies_follow_the_callers_language_mode(world, lang):
+    res = run(world, ScriptedEngine([coord(lang=lang, intents=["OUTSTANDING_BALANCE"])]), "x")
+    assert res.reply == say("ASK_VERIFY", lang) and res.language == lang
+    assert session_row(res.session_id).language == lang
+
+
+def test_verifying_then_routing_in_one_turn_and_the_details_are_kept_nowhere(world):
+    engine = ScriptedEngine([
+        coord(intents=["CARD_BLOCK"]),
+        coord(verification=verify_details()),
+        block_card_script(world)])
+    run(world, engine, "I lost my card")
+    res = run(world, engine, f"my date of birth is {DOB} and my mobile ends {MOBILE_LAST4}")
+    assert res.reply.startswith(say("VERIFIED", "en-IN")) and res.state == "CONFIRMING"
+    assert res.route == "specialist:card_specialist"
+    assert session_row(world.sid).verified_at is not None
+
+    # the date of birth and digits appear in no stored row: turns, traces, spans, state
+    blob = json.dumps([
+        [t.text for t in turns(world.sid)],
+        [[c.arguments, c.result] for c in tool_calls(world.sid)],
+        [s.span_metadata for s in spans(world.sid)],
+        session_row(world.sid).entities, session_row(world.sid).context_summary])
+    assert DOB not in blob and "1990" not in blob and MOBILE_LAST4 not in blob
+    assert all(c.arguments is None for c in tool_calls(world.sid, "verify_caller"))
+    # the utterance that carried the details is replaced wholesale, so even the bare
+    # four digits (which no pattern can find) are not at rest
+    customer_turns = [t.text for t in turns(world.sid) if t.speaker == "CUSTOMER"]
+    assert customer_turns == ["I lost my card", "[caller gave verification details]"]
+
+
+def test_the_coordinators_raw_verification_output_is_never_traced(world):
+    engine = ScriptedEngine([coord(intents=["CARD_BLOCK"]), coord(verification=verify_details()),
+                             block_card_script(world)])
+    run(world, engine, "lost card")
+    run(world, engine, "details")
+    coordinator_spans = [s for s in spans(world.sid) if s.name == "coordinator"]
+    assert coordinator_spans and all("dob" not in json.dumps(s.span_metadata) for s in coordinator_spans)
+
+
+def test_details_given_one_at_a_time_are_not_enough(world):
+    engine = ScriptedEngine([
+        coord(intents=["OUTSTANDING_BALANCE"]),
+        coord(verification={"dob": DOB}),                       # only the birth date
+        coord(verification={"mobile_last4": MOBILE_LAST4})])    # only the digits, next turn
+    run(world, engine, "balance")
+    for text in ("my date of birth is " + DOB, "mobile " + MOBILE_LAST4):
+        res = run(world, engine, text)
+        assert res.reply == say("ASK_VERIFY", "en-IN") and res.state == "VERIFYING"
+    assert session_row(world.sid).verified_at is None
+    assert tool_calls(world.sid, "verify_caller") == []         # nothing was ever attempted
+
+
+def test_wrong_details_retry_then_lock_and_hand_off(world):
+    bad = {"dob": "2001-01-01", "mobile_last4": MOBILE_LAST4}
+    engine = ScriptedEngine([coord(intents=["OUTSTANDING_BALANCE"]), coord(verification=bad),
+                             coord(verification=bad), coord(verification=bad)])
+    run(world, engine, "balance")
+    first = run(world, engine, "details")
+    assert first.reply == say("VERIFY_RETRY", "en-IN") and first.state == "VERIFYING"
+    run(world, engine, "details")
+    last = run(world, engine, "details")
+    assert last.reply == say("LOCKED", "en-IN") and last.state == "ESCALATED"
+    row = session_row(world.sid)
+    assert row.escalated and row.verification_locked_at is not None
+    assert row.session_status == "ESCALATED" and row.ended_at is not None
+    statuses = [c.status for c in tool_calls(world.sid, "verify_caller")]
+    assert statuses == ["DENIED", "DENIED", "DENIED"]
+
+
+def test_after_the_call_has_ended_nothing_more_is_processed(world):
+    engine = ScriptedEngine([coord(intents=["HUMAN"])])
+    res = run(world, engine, "let me talk to a person")
+    assert res.state == "ESCALATED" and res.reply == say("HANDOFF", "en-IN")
+    calls_before = list(engine.calls)
+    later = run(world, ScriptedEngine(), "hello again")          # no model call is scripted
+    assert later.reply == say("SESSION_ENDED", "en-IN") and later.state == "ESCALATED"
+    assert engine.calls == calls_before
+
+
+# ---------------------------------------------------------------------------
+# routing
+# ---------------------------------------------------------------------------
+def test_a_request_goes_to_the_agent_that_owns_its_code(world):
+    engine = ScriptedEngine([
+        coord(intents=["OUTSTANDING_BALANCE"], verification=verify_details()),
+        spec("query_specialist", done("DONE", "You owe nothing right now."))])
+    res = run(world, engine, f"balance? {DOB} {MOBILE_LAST4}")
+    assert res.route == "specialist:query_specialist" and res.agent == "query_specialist"
+    assert res.reply.endswith("You owe nothing right now.") and res.state == "LISTENING"
+    assert engine.calls == [("coordinator", "coordinator"), ("specialist", "query_specialist")]
+
+
+def test_an_unknown_request_code_becomes_a_question_not_a_route(world):
+    engine = ScriptedEngine([coord(intents=["BUY_A_PONY"])])
+    res = run(world, engine, "I want a pony")
+    assert res.reply == say("CLARIFY", "en-IN") and res.state == "LISTENING"
+    assert engine.calls == [("coordinator", "coordinator")]
+
+
+def test_a_specialist_sees_only_its_own_policies_and_the_caller_context(world):
+    engine = ScriptedEngine([
+        coord(intents=["FEE_WAIVER"], verification=verify_details()),
+        spec("waiver_specialist", done("NEED_INFO", "Which fee do you mean?"))])
+    run(world, engine, "waive my fee")
+    system = engine.requests[1]["system"]
+    assert "## PROGRAM POLICIES" in system and "FEE_WAIVER" in system
+    assert "CARD_UPGRADE" not in system                          # the card agent's policy
+    assert "caller verified: true" in system and world.acc in system
+    assert "TASK: FEE_WAIVER" in engine.requests[1]["user"]
+    coordinator_system = engine.requests[0]["system"]
+    policies = coordinator_system.split("## PROGRAM POLICIES\n")[1].split("\n\n## ")[0]
+    assert policies.startswith("Program:") and "FEE_WAIVER" not in policies   # header only
+
+
+def test_the_specialist_gets_history_masked_and_the_current_words_raw(world):
+    engine = ScriptedEngine([
+        coord(intents=["FEE_WAIVER"], verification=verify_details()),
+        spec("waiver_specialist", done("NEED_INFO", "Which fee?")),
+        coord(),
+        spec("waiver_specialist", done("NEED_INFO", "And how much?"))])
+    run(world, engine, f"waive my fee, dob {DOB} and mobile {MOBILE_LAST4}")
+    run(world, engine, "the annual fee, call me on 9876543210")
+    user = engine.requests[3]["user"]
+    history, current = user.split("THE CALLER JUST SAID:")
+    assert "RECENT CONVERSATION" in history and "1990" not in history   # masked at rest
+    assert "9876543210" in current                                     # raw, to be answered
+    assert "9876543210" not in json.dumps([t.text for t in turns(world.sid)])
+
+
+def test_sticky_routing_keeps_the_open_task_with_its_specialist(world):
+    engine = ScriptedEngine([
+        coord(intents=["FEE_WAIVER"], verification=verify_details()),
+        spec("waiver_specialist", done("NEED_INFO", "Which fee?")),
+        coord(intents=[]),                                       # "the annual one": no new intent
+        spec("waiver_specialist", done("NEED_INFO", "How much was it?"))])
+    run(world, engine, "waive a fee")
+    res = run(world, engine, "the annual one")
+    assert res.agent == "waiver_specialist" and res.state == "SPECIALIST_ACTIVE"
+    assert [c for c in engine.calls if c[0] == "specialist"] == [("specialist", "waiver_specialist")] * 2
+    task = session_row(world.sid).active_task["task"]
+    assert task["code"] == "FEE_WAIVER" and task["turns"] == 2 and task["status"] == "NEED_INFO"
+
+
+def test_a_topic_switch_parks_the_open_task(world):
+    engine = ScriptedEngine([
+        coord(intents=["FEE_WAIVER"], verification=verify_details()),
+        spec("waiver_specialist", done("NEED_INFO", "Which fee?")),
+        coord(intents=["OUTSTANDING_BALANCE"], switch=True),
+        spec("query_specialist", done("DONE", "Nothing is due."))])
+    run(world, engine, "waive a fee")
+    res = run(world, engine, "actually, what do I owe?")
+    assert res.agent == "query_specialist" and res.reply.endswith("Nothing is due.")
+    row = session_row(world.sid)
+    assert row.active_task["task"] is None
+    assert [p["code"] for p in row.parked_tasks] == ["FEE_WAIVER"]
+
+
+def test_several_requests_are_queued_safety_first(world):
+    engine = ScriptedEngine([
+        coord(intents=["OUTSTANDING_BALANCE", "CARD_BLOCK", "FRAUD"],
+              verification=verify_details()),
+        spec("card_specialist", done("NEED_INFO", "Which card ends with what digits?")),
+    ])
+    res = run(world, engine, "I lost my card, someone used it, and what do I owe?")
+    assert res.agent == "card_specialist"                        # protect first: stop the card
+    queue = [i["code"] for i in session_row(world.sid).pending_intents]
+    assert queue == ["FRAUD", "OUTSTANDING_BALANCE"]             # then report it, then the rest
+
+
+def test_a_specialists_follow_up_joins_the_front_of_the_queue(world):
+    engine = ScriptedEngine([
+        coord(intents=["FRAUD"], verification=verify_details()),
+        spec("complaint_specialist", done(
+            "DONE", "I have logged it.", follow_up_intents=[{"code": "CARD_BLOCK", "summary": "after fraud"}])),
+        comp("Your fraud report is logged. Shall I block the card?")])
+    # DONE on a complaint needs a completed operation; here it has none, so it is not believed
+    res = run(world, engine, "someone used my card")
+    assert res.reply == say("FAILED", "en-IN")
+    assert [i["code"] for i in session_row(world.sid).pending_intents] == ["CARD_BLOCK"]
+
+
+def test_closing_ends_the_call_and_writes_memory(world):
+    engine = ScriptedEngine([coord(lang="hinglish", intents=["CLOSING"], reply="Dhanyavaad, goodbye!")])
+    res = run(world, engine, "that is all, thanks")
+    assert res.state == "COMPLETED" and res.reply == "Dhanyavaad, goodbye!"
+    row = session_row(world.sid)
+    assert row.session_status == "COMPLETED" and row.ended_at is not None and row.duration_seconds >= 0
+    with session_scope() as db:
+        mem = db.scalar(select(CustomerMemory).where(
+            CustomerMemory.customer_id == world.customer, CustomerMemory.memory_key == "PREFERRED_LANGUAGE"))
+        assert mem.value == "hinglish" and mem.expires_at is not None
+        assert mem.source_session_id == world.sid
+
+
+# ---------------------------------------------------------------------------
+# the confirmation flow
+# ---------------------------------------------------------------------------
+def start_block(world: World, engine: ScriptedEngine) -> None:
+    engine.add(coord(intents=["CARD_BLOCK"], verification=verify_details()), block_card_script(world))
+    res = run(world, engine, f"block my card ending 4242. {DOB} {MOBILE_LAST4}")
+    assert res.state == "CONFIRMING" and res.confirmation is not None
+
+
+def test_the_full_flow_runs_the_write_exactly_once_and_evidence_comes_from_the_operation(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    assert requests_of("CARD_BLOCK") == 0 and card_status(world.card_id) == "ACTIVATED"
+    pending = confirmations(world.sid)[0]
+    assert pending.status == "PENDING" and pending.exec_args["service_request_code"] == "CARD_BLOCK"
+
+    engine.add(coord(confirmation="yes"))                        # no compose: the outcome is fixed words
+    res = run(world, engine, "yes please")
+    with session_scope() as db:
+        number = db.scalar(select(ServiceRequest.request_number)
+                           .where(ServiceRequest.catalogue_code == "CARD_BLOCK"))
+    assert res.reply == (say("DONE_ACTION", "en-IN", action="Block card", ref=str(number)) + " "
+                         + say("ANYTHING_ELSE", "en-IN")) and res.state == "LISTENING"
+    assert [c[0] for c in engine.calls].count("compose") == 0
+    assert requests_of("CARD_BLOCK") == 1 and card_status(world.card_id) != "ACTIVATED"
+    row = confirmations(world.sid)[0]
+    assert row.status == "CONSUMED" and row.exec_args is None   # the unmasked call is gone
+
+    write = [c for c in tool_calls(world.sid, "log_service_request") if c.status == "OK"][0]
+    assert write.operation_id and write.service_request_id and write.intent_id == row.confirmation_id
+    assert session_row(world.sid).active_task["task"] is None
+    assert "CARD_BLOCK: done" in session_row(world.sid).context_summary
+
+
+def test_the_harness_runs_the_confirmed_write_with_no_model_choosing_the_arguments(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    engine.add(coord(confirmation="yes"))
+    run(world, engine, "yes")
+    # the only specialist call was the one that asked; the confirmed write needed none
+    assert [c for c in engine.calls if c[0] == "specialist"] == [("specialist", "card_specialist")]
+
+
+def test_two_yes_answers_in_a_row_do_the_write_once(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    engine.add(coord(confirmation="yes"), coord(confirmation="yes", reply="Anything else?"))
+    run(world, engine, "yes")
+    again = run(world, engine, "yes yes")
+    assert requests_of("CARD_BLOCK") == 1
+    assert again.reply == "Anything else?" and "log_service_request" not in {
+        c.tool_name for c in tool_calls(world.sid) if c.turn_id == turns(world.sid)[-2].turn_id}
+
+
+def test_a_yes_the_words_do_not_contain_is_not_acted_on(world):
+    """The first live run read "it is the card ending 7796" as a yes and filed a complaint."""
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    engine.add(coord(confirmation="yes"))                       # the model says yes ...
+    res = run(world, engine, "it is the card ending 4242")      # ... the caller did not
+    assert res.reply == say("CONFIRM_AGAIN", "en-IN") and res.state == "CONFIRMING"
+    assert any("do not contain" in w for w in res.warnings)
+    assert requests_of("CARD_BLOCK") == 0 and confirmations(world.sid)[0].status == "PENDING"
+
+
+@pytest.mark.parametrize("words", ["yes", "Yes, please go ahead", "okay do it", "haan kar do",
+                                   "\u0939\u093e\u0901", "ji bilkul"])
+def test_affirmative_words_in_three_language_modes_are_accepted(world, words):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    engine.add(coord(confirmation="yes"))
+    run(world, engine, words)
+    assert requests_of("CARD_BLOCK") == 1
+
+
+@pytest.mark.parametrize("words,expected", [
+    ("yes please go ahead", True), ("it is the card ending 7796", False), ("what is my balance", False),
+    ("haan kar do", True), ("\u0920\u0940\u0915 \u0939\u0948", True), ("no thanks", False),
+    ("my date of birth is 12 April 1990", False), ("okay", True), ("", False)])
+def test_the_affirmative_lexicon(words, expected):
+    from agents.harness.lexicon import looks_affirmative
+
+    assert looks_affirmative(words) is expected
+
+
+def test_a_no_the_model_misses_is_never_a_yes(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    engine.add(coord(confirmation="none"))
+    res = run(world, engine, "no wait")
+    assert res.reply == say("CONFIRM_AGAIN", "en-IN") and requests_of("CARD_BLOCK") == 0
+
+
+def test_the_outcome_of_a_change_is_stated_from_the_database_not_a_model(world):
+    from agents.harness.orchestrator import _outcome_sentence
+
+    done_facts = {"number": 10000000000123, "action": "Block card", "status": "RESOLVED", "due": None}
+    assert _outcome_sentence(done_facts, "en-IN") == say(
+        "DONE_ACTION", "en-IN", action="Block card", ref="10000000000123")
+    from datetime import datetime, timezone
+    waiting = {"number": 7, "action": "Switch a channel on or off", "status": "OPEN",
+               "due": datetime(2026, 12, 5, tzinfo=timezone.utc)}
+    assert "waiting for approval and is expected by 5 December" in _outcome_sentence(waiting, "en-IN")
+    assert "approval" in _outcome_sentence({**waiting, "due": None}, "hinglish")
+    assert "Block card" in _outcome_sentence(done_facts, "hi-IN")
+
+
+def test_lost_card_means_block_first_and_report_second():
+    from agents.harness.orchestrator import SAFETY_ORDER
+
+    assert SAFETY_ORDER.index("CARD_BLOCK") < SAFETY_ORDER.index("FRAUD")
+    assert SAFETY_ORDER[-1] == "FRAUD"
+
+
+def test_no_cancels_the_confirmation_and_changes_nothing(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    engine.add(coord(confirmation="no"))
+    res = run(world, engine, "no, wait")
+    assert res.reply == say("CANCELLED", "en-IN") and res.state == "LISTENING"
+    assert requests_of("CARD_BLOCK") == 0 and card_status(world.card_id) == "ACTIVATED"
+    row = confirmations(world.sid)[0]
+    assert row.status == "CANCELLED" and row.exec_args is None
+
+
+def test_an_unclear_answer_asks_again_and_keeps_the_confirmation(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    engine.add(coord(confirmation="none"))
+    res = run(world, engine, "hmm what")
+    assert res.reply == say("CONFIRM_AGAIN", "en-IN") and res.state == "CONFIRMING"
+    assert confirmations(world.sid)[0].status == "PENDING"
+
+
+def test_a_yes_after_the_confirmation_expired_runs_nothing(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    from datetime import datetime, timedelta, timezone
+    with session_scope() as db:
+        db.get(type(confirmations(world.sid)[0]), confirmations(world.sid)[0].confirmation_id
+               ).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    engine.add(coord(confirmation="yes"))
+    res = run(world, engine, "yes")
+    assert res.reply == say("CONFIRMATION_LAPSED", "en-IN")
+    assert requests_of("CARD_BLOCK") == 0 and confirmations(world.sid)[0].status == "EXPIRED"
+
+
+def test_a_yes_after_a_topic_switch_runs_nothing(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    engine.add(coord(intents=["OUTSTANDING_BALANCE"], switch=True),
+               spec("query_specialist", done("DONE", "Nothing due.")),
+               coord(confirmation="yes", reply="Sure, what else?"))
+    run(world, engine, "what do I owe, actually?")
+    assert confirmations(world.sid)[0].status == "CANCELLED"
+    res = run(world, engine, "yes")
+    assert requests_of("CARD_BLOCK") == 0 and res.reply == "Sure, what else?"
+
+
+def test_a_yes_while_a_different_task_is_active_does_not_confirm_the_old_one(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    engine.add(coord(intents=["FEE_WAIVER"]),                    # a new task, no explicit switch flag
+               spec("waiver_specialist", done("NEED_INFO", "Which fee?")),
+               coord(confirmation="yes"),
+               spec("waiver_specialist", done("NEED_INFO", "I still need to know which fee.")))
+    run(world, engine, "also waive a fee")
+    assert confirmations(world.sid)[0].status == "CANCELLED"     # cancelled when the task changed
+    run(world, engine, "yes")
+    assert requests_of("CARD_BLOCK") == 0
+
+
+def test_a_yes_with_nothing_pending_does_nothing(world):
+    engine = ScriptedEngine([coord(confirmation="yes", reply="Yes to what? How can I help?")])
+    res = run(world, engine, "yes")
+    assert res.reply == "Yes to what? How can I help?" and requests_of("CARD_BLOCK") == 0
+    assert confirmations(world.sid) == []
+
+
+def test_a_lapsed_verification_asks_again_and_keeps_the_confirmation(world):
+    engine = ScriptedEngine()
+    start_block(world, engine)
+    from datetime import datetime, timedelta, timezone
+    with session_scope() as db:                                   # a long silence: 10 minutes ago
+        from cms.models import VoiceSession, VoiceTurn
+        old = datetime.now(timezone.utc) - timedelta(minutes=10)
+        vs = db.get(VoiceSession, world.sid)
+        vs.verified_at = vs.started_at = old
+        for t in db.scalars(select(VoiceTurn).where(VoiceTurn.session_id == world.sid)):
+            t.spoken_at = old
+    engine.add(coord(confirmation="yes"))
+    res = run(world, engine, "yes")
+    assert res.reply == say("ASK_VERIFY", "en-IN") and res.state == "VERIFYING"
+    assert requests_of("CARD_BLOCK") == 0 and confirmations(world.sid)[0].status == "PENDING"

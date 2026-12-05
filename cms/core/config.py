@@ -58,6 +58,16 @@ class Settings:
     verification_cooldown_hours: int = _int("CMS_VERIFY_COOLDOWN_HOURS", 24)
     verification_resume_minutes: int = _int("CMS_VERIFY_RESUME_MINUTES", 5)
 
+    #: One time budget per voice turn, shared by every step; each step also has its own
+    #: limit, and the overall deadline beats every retry policy.
+    harness_turn_deadline_s: float = float(os.getenv("HARNESS_TURN_DEADLINE_S", "15"))
+    harness_coordinator_timeout_s: float = float(os.getenv("HARNESS_COORDINATOR_TIMEOUT_S", "4"))
+    harness_specialist_timeout_s: float = float(os.getenv("HARNESS_SPECIALIST_TIMEOUT_S", "10"))
+    harness_compose_timeout_s: float = float(os.getenv("HARNESS_COMPOSE_TIMEOUT_S", "4"))
+    harness_reserve_s: float = float(os.getenv("HARNESS_RESERVE_S", "1.5"))
+    #: A turn's lease outlives its deadline by this much before another worker may take over.
+    harness_lease_grace_s: float = float(os.getenv("HARNESS_LEASE_GRACE_S", "10"))
+
     #: How long a caller has to say yes to a read-back before it lapses.
     confirmation_ttl_seconds: int = _int("CMS_CONFIRMATION_TTL_SECONDS", 120)
 

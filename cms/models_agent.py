@@ -246,6 +246,10 @@ class ToolConfirmation(Base, TimestampMixin):
     tool_name: Mapped[str] = mapped_column(String(48), nullable=False)
     canonical_args: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     args_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: The exact call to run once the caller says yes. Unmasked (a masked copy could not
+    #: be replayed), so it lives only while the confirmation is open and is cleared the
+    #: moment it is consumed, cancelled or expired.
+    exec_args: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     read_back: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(12), default="PENDING", nullable=False)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)

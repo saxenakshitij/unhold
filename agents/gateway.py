@@ -60,6 +60,7 @@ class CmsGateway(Protocol):
                             merchant_contact_date: date | None, actor: str,
                             voice_session_id: str | None) -> dict[str, Any]: ...
     def create_voice_request(self, **kwargs: Any) -> dict[str, Any]: ...
+    def preflight_voice_request(self, **kwargs: Any) -> dict[str, Any]: ...
     def list_cards(self, account_id: str) -> list[dict[str, Any]]: ...
     def verify_caller(self, session_id: str, account_id: str, *, dob: str,
                       card_last4: str | None, mobile_last4: str | None,
@@ -336,6 +337,12 @@ class InProcessCmsGateway:
                 "evaluation": created["evaluation"],
                 "amount_paise": created["amount_paise"],
             }
+
+    def preflight_voice_request(self, **kwargs: Any) -> dict[str, Any]:
+        from cms.services.voice_requests import VoiceRequestService
+
+        with _uow() as session:
+            return VoiceRequestService(session).preflight(**kwargs)
 
     def list_cards(self, account_id: str) -> list[dict[str, Any]]:
         from sqlalchemy import select

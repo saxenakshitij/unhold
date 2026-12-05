@@ -162,7 +162,7 @@ def test_credentials_are_never_stored_anywhere(session, acct):
     blob = json.dumps([[r.arguments, r.result] for r in rows])
     for secret in ("1990", "1985", "4242", "1111", "9999", "04-12"):
         assert secret not in blob
-    assert all(set(r.arguments.values()) == {"[REDACTED]"} for r in rows)
+    assert all(r.arguments is None for r in rows)      # omitted, not masked
 
 
 def test_a_simulated_account_can_be_given_a_dob_so_a_persona_can_verify(client):

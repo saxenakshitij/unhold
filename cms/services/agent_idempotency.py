@@ -10,10 +10,16 @@ table. ``execute_once`` wraps a mutation in an ``operation`` row:
 * ``fn`` raises -> everything rolls back, including the operation row, so a failed
   attempt does not poison its key.
 
-The key scope is account + operation type + session + the business parameters. Free
-text (reason, description) is excluded so the model rewording a reason cannot create a
-second request. A new call is a new session, so a customer calling again is not
-blocked here; each policy's own duplicate and cool-down rules govern that.
+The key is account + operation type + session + **intent** + the business parameters.
+
+* The intent is the confirmation id of a confirmed write, or the originating turn for
+  a write that needs no confirmation. A retry of the same intent gets the same key and
+  replays; a *new* confirmed action - even with identical parameters, such as a second
+  deliberate block later in the call - gets a new confirmation, a new key, and runs.
+* Free text (reason, description) is excluded so the model rewording a reason within
+  one intent cannot create a second request. Every other field is material and in.
+* A new call is a new session, so a customer calling again is not blocked here; each
+  policy's own duplicate and cool-down rules govern that.
 """
 from __future__ import annotations
 
@@ -43,10 +49,16 @@ def canonical_params(params: dict[str, Any] | None) -> str:
     return json.dumps(cleaned, sort_keys=True, separators=(",", ":"), default=str)
 
 
-def build_key(*, account_id: str, operation_type: str, session_id: str,
+def params_hash(params: dict[str, Any] | None) -> str:
+    return hashlib.sha256(canonical_params(params).encode()).hexdigest()
+
+
+def build_key(*, account_id: str, operation_type: str, session_id: str, intent_id: str,
               params: dict[str, Any] | None) -> str:
-    digest = hashlib.sha256(canonical_params(params).encode()).hexdigest()
-    return f"voice:{account_id}:{operation_type}:{session_id}:{digest}"
+    """``voice:<operation>:<digest>``. Every component is in the digest; the operation
+    stays readable. Fits ``operation.idempotency_key`` (120 characters)."""
+    scope = "|".join((account_id, operation_type, session_id, intent_id, params_hash(params)))
+    return f"voice:{operation_type[:40]}:{hashlib.sha256(scope.encode()).hexdigest()[:48]}"
 
 
 def execute_once(

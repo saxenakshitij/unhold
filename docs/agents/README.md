@@ -66,13 +66,16 @@ These apply to every agent unless its sheet says otherwise.
     `Customer.customer_mobile_number`.
 - The caller gets **3 attempts per session**. After the third failure, the session
   locks for account actions and hands off to a human.
-- The coordinator runs verification. W3 enforces it in the tool layer as well, so a
-  specialist cannot skip it.
+- The coordinator runs verification. The tool layer enforces it too (W3): in
+  harness mode every CMS tool, `list_cards` included, refuses an unverified caller.
+  Only `verify_caller` and `handoff_to_human` work before verification.
 - Before verification, the agent may only greet, explain what it can help with,
   and answer general product questions that contain no account data.
-- **Open:** whether `CARD_BLOCK`, `TEMP_CARD_BLOCK_UNBLOCK` (block direction) and
-  `ACCOUNT_TEMP_BLOCK` may run before verification, as a fail-safe for lost or
-  stolen cards. To be confirmed by the product owner before W3 code starts.
+- **Blocking also needs verification first (decided).** `CARD_BLOCK`,
+  `TEMP_CARD_BLOCK_UNBLOCK` and `ACCOUNT_TEMP_BLOCK` have no pre-verification path.
+- **Lost or stolen card:** the coordinator asks for the date of birth and the last
+  4 digits of the **registered mobile** straight away. It never asks the caller to
+  identify a card they no longer have.
 
 ### Card identification (decided)
 - Every card-level request identifies the card by its **last 4 digits**. The
@@ -215,13 +218,31 @@ amount slabs and eligibility checks. The seeded policies are in `cms/seed.py`.
 
 ---
 
+## Which request codes are policy-evaluated
+One rule per code, in `cms/services/voice_requests.py` (`policy_rule`), shared by the
+agent tool and `POST /unhold/service-requests`.
+
+| Rule | Codes |
+|---|---|
+| **Policy required** (no program policy means denied) | FEE_WAIVER, INTEREST_WAIVER, LIMIT_INCREASE, SUPPLEMENTARY_CARD, ADDON_CARD, ONE_TIME_SETTLEMENT |
+| **Policy if configured** (a program policy decides; otherwise the catalogue workflow applies) | every other REQUEST code |
+| **Never policy-evaluated** (catalogue workflow and team) | every COMPLAINT code |
+
+## Tool layer and legacy mode
+Every tool call passes one checkpoint (`agents/tools/registry.py`): allow-list,
+account scope, verification, confirmation, exactly-once, timeouts, trace. The gates
+that change agent behaviour (allow-list, verification, confirmation) apply in
+**harness mode**. Today's `/chat` agents run in **legacy mode**, which keeps their
+old behaviour; it ends for inbound in **W6** (with `CMS_REQUIRE_CALLER_VERIFICATION`)
+and for outbound in **W10**. The eight agents in this folder are refused in legacy
+mode.
+
 ## Changes to existing code that W1 implies
-These are noted here and built in the workstream shown.
 
 | Change | Where | Workstream |
 |---|---|---|
 | `agent_brief.INBOUND_BY_CATEGORY` / `agents_for` must name the new specialists, so each agent only gets its own policies | `cms/services/agent_brief.py` | W4 |
-| Verification and sensitive-code gate move into the tool layer, with the verified state stored on `VoiceSession` | `agents/tools.py`, `cms/models.py` | W2, W3 |
-| New tools: `verify_caller`, `list_cards`, `handoff_to_human` | `agents/tools/` | W3 |
-| `CHANNEL_LIMIT_TOGGLE` executor ignores the catalogue's `channel` / `enabled` params | `cms/services/service_requests.py` | W3 |
+| Verification gate in the tool layer, verified state on `VoiceSession` | `agents/tools/`, `cms/models.py` | done (W2, W3) |
+| New tools: `verify_caller`, `list_cards`, `handoff_to_human` | `agents/tools/` | done (W3) |
+| `CHANNEL_LIMIT_TOGGLE` is labelled STP in the catalogue, but with `channel` / `enabled` params it stays OPEN until another user approves (maker-checker, tested in `test_channel_limits.py`). Left as is; see the card specialist's open questions | `cms/services/service_requests.py` | open (product) |
 | `BUREAU_DISPUTE`, `SERVICE_QUALITY`, `CHANNEL_LIMIT_SET`, `CHANNEL_LIMIT_UPDATE` have no STP executor; they stay pending for a team | (by design) | — |

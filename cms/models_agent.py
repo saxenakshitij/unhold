@@ -1,10 +1,10 @@
 """Storage for the voice agent platform.
 
-Nine tables, in four groups:
+Ten tables, in four groups:
 
 * configuration - ``agent_version`` (the release unit), ``prompt_component``,
   ``tool_contract``;
-* runtime trace - ``agent_tool_call``, ``agent_span``;
+* runtime - ``agent_tool_call``, ``agent_span``, ``tool_confirmation``;
 * memory - ``customer_memory``;
 * evaluation - ``eval_case``, ``eval_run``, ``eval_result``.
 
@@ -44,7 +44,8 @@ COMPONENT_TYPES = ("system", "persona", "objective", "context", "guidelines",
                    "guardrails", "tools", "recovery", "closing", "escalation")
 COMPONENT_LANGUAGES = ("en-IN", "hi-IN", "hinglish", "*")
 TOOL_CALL_STATUSES = ("OK", "ERROR", "DENIED", "TIMEOUT", "NOT_ALLOWED",
-                      "UNVERIFIED", "REPLAYED", "IN_PROGRESS")
+                      "UNVERIFIED", "REPLAYED", "IN_PROGRESS", "NEEDS_CONFIRMATION")
+CONFIRMATION_STATUSES = ("PENDING", "CONFIRMED", "CONSUMED", "CANCELLED", "EXPIRED")
 SPAN_TYPES = ("TURN", "STT", "COORDINATOR", "SPECIALIST", "LLM", "TOOL", "TTS")
 MEMORY_KEYS = ("PREFERRED_LANGUAGE", "OPEN_TOPIC", "CONTACT_PREFERENCE")
 MEMORY_ORIGINS = ("CONVERSATION", "AGENT_INFERRED", "CMS")
@@ -168,10 +169,16 @@ class AgentToolCall(Base, TimestampMixin):
     result_truncated: Mapped[bool] = mapped_column(Boolean, default=False)
     result_size_bytes: Mapped[int] = mapped_column(Integer, default=0)
     result_sha256: Mapped[str | None] = mapped_column(String(64))
-    status: Mapped[str] = mapped_column(String(14), default="OK", nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="OK", nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(48))
     latency_ms: Mapped[int | None] = mapped_column(Integer)
+    #: The call completed but took longer than the contract's target. Not a
+    #: timeout: the result (and any operation it created) stands.
+    latency_breach: Mapped[bool] = mapped_column(Boolean, default=False)
     attempt: Mapped[int] = mapped_column(Integer, default=1)
+    #: The intent this call served: a confirmation id for a confirmed write, or the
+    #: originating turn. Part of the idempotency key.
+    intent_id: Mapped[str | None] = mapped_column(String(40), index=True)
     #: Links this trace to the ``operation`` row that carries the real guarantee.
     idempotency_key: Mapped[str | None] = mapped_column(String(160), index=True)
     operation_id: Mapped[str | None] = mapped_column(String(40), index=True)
@@ -209,6 +216,43 @@ class AgentSpan(Base, TimestampMixin):
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(12), default="OK")
     span_metadata: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSON)
+
+
+class ToolConfirmation(Base, TimestampMixin):
+    """What a caller was asked to agree to, and what they agreed to.
+
+    A write that needs confirmation first creates a PENDING row and returns its read-
+    back. The harness marks it CONFIRMED only on a caller "yes" to *this* row (the one
+    currently pending); the tool then runs only when called with this id and exactly
+    the same tool and arguments, and the row becomes CONSUMED. One open confirmation
+    per session: a new request cancels the previous one. Rows expire.
+    """
+
+    __tablename__ = "tool_confirmation"
+    __table_args__ = (Index("ix_confirmation_session_status", "session_id", "status"),)
+
+    confirmation_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("voice_session.voice_session_id", ondelete="CASCADE"),
+        nullable=False, index=True)
+    origin_turn_id: Mapped[str | None] = mapped_column(
+        ForeignKey("voice_turn.turn_id", ondelete="SET NULL"))
+    agent_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    agent_version_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_version.agent_version_id", ondelete="SET NULL"))
+    #: The task the agent was working on (e.g. a catalogue code); lets the harness
+    #: cancel a confirmation when the conversation moves to something unrelated.
+    task_ref: Mapped[str | None] = mapped_column(String(64))
+    tool_name: Mapped[str] = mapped_column(String(48), nullable=False)
+    canonical_args: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    args_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    read_back: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), default="PENDING", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    confirmed_turn_id: Mapped[str | None] = mapped_column(
+        ForeignKey("voice_turn.turn_id", ondelete="SET NULL"))
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    resolution_note: Mapped[str | None] = mapped_column(String(120))
 
 
 # ---------------------------------------------------------------------------

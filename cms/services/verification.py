@@ -36,7 +36,6 @@ from sqlalchemy.orm import Session
 
 from cms.core.config import settings
 from cms.core.errors import NotFound
-from cms.core.pii import REDACTED
 from cms.models import Account, Card, Customer, VoiceSession, VoiceTurn
 from cms.models_agent import AgentToolCall
 from cms.services.conversation_store import ConversationStore
@@ -170,11 +169,10 @@ class VerificationService:
 
     def _trace(self, vs: VoiceSession, agent_code: str, status: str,
                error_code: str | None, outcome: dict[str, Any]) -> dict[str, Any]:
-        # Arguments are recorded as redacted placeholders by the store; the outcome
-        # carries no personal data.
+        # The arguments are never passed to the store at all; only the outcome, the
+        # method and the time are kept.
         self.store.record_tool_call(
             vs.voice_session_id, agent_code=agent_code, tool_name=TOOL_NAME,
-            arguments={"dob": REDACTED, "card_last4": REDACTED, "mobile_last4": REDACTED},
-            result=outcome, status=status, error_code=error_code)
+            arguments=None, result=outcome, status=status, error_code=error_code)
         self.session.flush()
         return outcome

@@ -69,8 +69,8 @@ Any inbound caller to the card or loan helpline, verified or not.
 ## 7. Tools
 | Tool | Exists today? | Side effects | Needs confirmation |
 |---|---|---|---|
-| `verify_caller(dob, card_last4 \| mobile_last4)` | No (W3) | Records the attempt on the session; sets `verified_at` on a match | No |
-| `handoff_to_human(reason, target_team)` | Partly (`escalate_to_human_agent`) | Marks the session ESCALATED and records a VoiceAction | No |
+| `verify_caller(dob, card_last4 \| mobile_last4)` | Yes (W3) | Records the outcome (never the inputs); sets `verified_at` on a match | No |
+| `handoff_to_human(reason, target_team)` | Yes (W3) | Marks the session ESCALATED, records the team and a VoiceAction | No |
 
 Routing to a specialist is a harness decision based on the coordinator's
 structured output. It is not a tool call.
@@ -85,9 +85,10 @@ structured output. It is not a tool call.
 ```
 `reply` is filled only when `route` is `self`.
 
-**Verification step:**
+**Verification step** (date of birth **plus** card last 4 **or** registered-mobile last 4):
 1. "For your security, can you tell me your date of birth?"
 2. "And the last four digits of your card, or of your registered mobile number?"
+   If the caller has lost their card, ask only for the mobile's last four.
 3. Call `verify_caller`.
    - On success: "Thank you, you're verified." Then route the noted intent.
    - On failure: "That didn't match. You have N attempts left." After the 3rd
@@ -97,7 +98,8 @@ structured output. It is not a tool call.
 
 **Fraud rule.** "Someone used my card" or "I lost my card": queue FRAUD (to the
 complaint specialist) **and** CARD_BLOCK (to the card specialist). Run CARD_BLOCK
-first if the caller says the card is lost or stolen.
+first if the caller says the card is lost or stolen. Blocking still needs
+verification first (decided), so verify immediately with DOB and mobile last 4.
 
 **Composition.** Replies are at most 2 sentences per turn. State one figure at a
 time, and use the specialist's figures exactly as given.
@@ -125,7 +127,7 @@ The shared triggers apply. In addition:
 | Language matched to caller | ≥ 98% |
 
 ## 11. Open questions
-- Can CARD_BLOCK, the block direction of TEMP_CARD_BLOCK_UNBLOCK, and
-  ACCOUNT_TEMP_BLOCK be routed before verification? Owner: product, before W3.
+- ~~Can blocks run before verification?~~ Decided: no. Verify first, using mobile
+  last 4 for a lost card.
 - Which closing summary channel: spoken only, or also an SMS/e-mail recap?
   Owner: product.

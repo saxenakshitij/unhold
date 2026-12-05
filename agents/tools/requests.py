@@ -1,0 +1,90 @@
+"""Write tools for inbound calls: service requests and complaints.
+
+Both go through ``VoiceRequestService`` (via the gateway), the same business path as
+``POST /unhold/service-requests``. The checkpoint adds the agent gates and runs each
+call exactly once in one transaction.
+"""
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from agents.gateway import DEFAULT_GATEWAY
+from agents.tools.context import LEGACY, current_context
+from agents.tools.reads import parse_json_params
+from agents.tools.registry import tool
+from cms.core.errors import ApiError, PolicyDenied
+
+#: Legacy mode only (removed in W6): the codes the old optional OTP flag protected.
+#: Harness mode verifies the caller before *every* CMS tool instead.
+SENSITIVE_SR_CODES = frozenset({"ADDRESS_CHANGE", "CONTACT_UPDATE", "SURPLUS_WITHDRAWAL",
+                                "ACCOUNT_CLOSURE"})
+
+
+def _legacy_verification_required() -> bool:
+    return os.getenv("CMS_REQUIRE_CALLER_VERIFICATION", "0").lower() in ("1", "true", "yes")
+
+
+def _create(account_id: str, code: str, *, reason: str, parameters: dict[str, Any],
+            requested_amount_paise: int = 0, fee_policy_code: str = "",
+            action_label: str) -> dict[str, Any]:
+    ctx = current_context()
+    try:
+        res = DEFAULT_GATEWAY.create_voice_request(
+            account_id=account_id, code=code, actor=ctx.agent_code, parameters=parameters,
+            requested_amount_paise=requested_amount_paise or None,
+            fee_policy_code=fee_policy_code or None, reason=reason)
+    except PolicyDenied as exc:
+        return {"ok": False, "logged": False, "error": exc.code, "message": exc.message,
+                "evaluation": exc.details.get("evaluation")}
+    except ApiError as exc:
+        return {"ok": False, "logged": False, "error": exc.code, "message": exc.message}
+    evaluation = res.pop("evaluation", None)
+    amount = res.pop("amount_paise", 0)
+    DEFAULT_GATEWAY.record_voice_action(
+        ctx.session_id, action_type="SERVICE_REQUEST", reference_type="SERVICE_REQUEST",
+        reference_id=res["service_request_id"],
+        description=f"{action_label} ({res['status']}): {reason}", amount_paise=amount)
+    return {"ok": True, "logged": True, **res, "evaluation": evaluation}
+
+
+@tool("log_service_request")
+def log_service_request(account_id: str, service_request_code: str, reason: str,
+                        fee_policy_code: str = "", requested_amount_paise: int = 0,
+                        parameters_json: str = "", confirmation_id: str = "") -> dict[str, Any]:
+    """Create a service request. The program policy is re-evaluated server-side:
+    a denial is returned with its reason, otherwise the request auto-resolves (STP)
+    or goes to the approval team (NSTP). Waivers need the parent fee_charge_id or
+    entry_id from list_waivable_transactions in parameters_json.
+
+    The first call returns NEEDS_CONFIRMATION with a read_back: read it to the caller
+    and, after a clear yes, call again with the same arguments and confirmation_id."""
+    code = service_request_code.upper()
+    params, err = parse_json_params(parameters_json)
+    if err:
+        return err
+    ctx = current_context()
+    if (ctx.mode == LEGACY and _legacy_verification_required()
+            and code in SENSITIVE_SR_CODES and not ctx.caller_verified):
+        return {"ok": False, "logged": False, "error": "CALLER_VERIFICATION_REQUIRED",
+                "message": f"{code} requires caller verification before execution."}
+    return _create(account_id, code, reason=reason, parameters=params or {},
+                   requested_amount_paise=requested_amount_paise,
+                   fee_policy_code=fee_policy_code, action_label=code)
+
+
+@tool("log_complaint_or_dispute")
+def log_complaint_or_dispute(account_id: str, complaint_code: str, reason: str,
+                             entry_id: str = "", authorisation_id: str = "",
+                             fee_charge_id: str = "", card_id: str = "",
+                             amount_paise: int = 0, confirmation_id: str = "") -> dict[str, Any]:
+    """Log a customer complaint or dispute against the exact record it concerns; it is
+    routed to the owning team. Same confirmation flow as log_service_request."""
+    params: dict[str, Any] = {k: v for k, v in {
+        "entry_id": entry_id, "authorisation_id": authorisation_id,
+        "fee_charge_id": fee_charge_id, "card_id": card_id}.items() if v}
+    if amount_paise > 0:
+        params["amount_paise"] = int(amount_paise)
+    code = complaint_code.upper()
+    return _create(account_id, code, reason=reason, parameters=params,
+                   action_label=f"Complaint {code}")

@@ -11,6 +11,8 @@ published, read-only copy written by ``cms.services.agent_registry`` and checked
 drift by its ``content_hash``. W3 attaches the implementations here.
 
 Status: ``ACTIVE`` means implemented; ``PLANNED`` means specified but not built.
+Every ACTIVE contract has an implementation registered with ``@tool`` in
+``agents.tools`` whose signature matches ``input_schema`` (checked by a test).
 Pure data and stdlib only, so it can be imported without Google ADK.
 """
 from __future__ import annotations
@@ -36,6 +38,9 @@ class ToolContractDef:
     requires_verification: bool = True
     status: str = "ACTIVE"
     version: int = 1
+    #: The tool writes its own trace (``verify_caller``: arguments never stored, and
+    #: the attempt log doubles as the cooldown counter).
+    self_traced: bool = False
     notes: str = field(default="", compare=False)
 
     def content_hash(self) -> str:
@@ -53,6 +58,10 @@ def _obj(required: list[str], **props: Any) -> dict[str, Any]:
 _STR = {"type": "string"}
 _INT = {"type": "integer"}
 _ACCOUNT = {"type": "string", "description": "Must equal the account of this call"}
+#: Returned by the first call of a write that needs the caller's yes.
+_CONFIRM = {"type": "string",
+            "description": "Leave empty on the first call. After the caller confirms the "
+                           "read_back, call again with the confirmation_id you were given."}
 _OK_OUT = {"type": "object", "required": ["ok"],
            "properties": {"ok": {"type": "boolean"}, "error": _STR, "message": _STR}}
 
@@ -93,11 +102,10 @@ TOOL_CONTRACTS: tuple[ToolContractDef, ...] = (
         input_schema=_obj(["account_id", "service_request_code", "reason"],
                           account_id=_ACCOUNT, service_request_code=_STR, reason=_STR,
                           fee_policy_code=_STR, requested_amount_paise=_INT,
-                          parameters_json=_STR),
-        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=8000,
-        requires_confirmation=True,
-        notes="W3 routes this through run_operation with a deterministic key, then "
-              "sets idempotent=True and bumps the version."),
+                          parameters_json=_STR, confirmation_id=_CONFIRM),
+        output_schema=_OK_OUT, side_effects=True, idempotent=True, timeout_ms=8000,
+        requires_confirmation=True, version=2,
+        notes="Exactly once per confirmed intent; shares VoiceRequestService with the API."),
     ToolContractDef(
         name="log_complaint_or_dispute", category="WRITE",
         description="Register a complaint or dispute against a transaction, fee, hold "
@@ -105,26 +113,27 @@ TOOL_CONTRACTS: tuple[ToolContractDef, ...] = (
         input_schema=_obj(["account_id", "complaint_code", "reason"],
                           account_id=_ACCOUNT, complaint_code=_STR, reason=_STR,
                           entry_id=_STR, authorisation_id=_STR, fee_charge_id=_STR,
-                          card_id=_STR, amount_paise=_INT),
-        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=8000,
-        requires_confirmation=True),
+                          card_id=_STR, amount_paise=_INT, confirmation_id=_CONFIRM),
+        output_schema=_OK_OUT, side_effects=True, idempotent=True, timeout_ms=8000,
+        requires_confirmation=True, version=2),
     ToolContractDef(
         name="record_promise_to_pay", category="WRITE",
         description="Record a customer's promise to pay on an outbound collections task.",
-        input_schema=_obj(["task_id", "ptp_date_iso", "ptp_amount_paise"],
+        input_schema=_obj(["task_id", "ptp_date_iso", "ptp_amount_paise", "summary"],
                           task_id=_STR, ptp_date_iso=_STR, ptp_amount_paise=_INT,
                           summary=_STR),
-        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
-        requires_verification=False),
+        output_schema=_OK_OUT, side_effects=True, idempotent=True, timeout_ms=5000,
+        requires_verification=False, version=2),
     ToolContractDef(
         name="capture_beneficiary_bank_details", category="WRITE",
         description="Store a refund beneficiary's bank details (masked) on an outbound "
                     "surplus-refund task and raise the withdrawal request.",
         input_schema=_obj(["task_id", "account_holder_name", "account_number", "ifsc_code"],
                           task_id=_STR, account_holder_name=_STR, account_number=_STR,
-                          ifsc_code=_STR, bank_name=_STR, account_type=_STR),
-        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=8000,
-        requires_confirmation=True, requires_verification=False),
+                          ifsc_code=_STR, bank_name=_STR, account_type=_STR,
+                          confirmation_id=_CONFIRM),
+        output_schema=_OK_OUT, side_effects=True, idempotent=True, timeout_ms=8000,
+        requires_confirmation=True, requires_verification=False, version=2),
     ToolContractDef(
         name="submit_dispute_form", category="WRITE",
         description="Complete the dispute form for an opened dispute on an outbound task.",
@@ -132,18 +141,18 @@ TOOL_CONTRACTS: tuple[ToolContractDef, ...] = (
                           reason_code=_STR, description=_STR,
                           card_in_possession={"type": "boolean"},
                           merchant_contacted={"type": "boolean"},
-                          merchant_contact_date_iso=_STR),
-        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=8000,
-        requires_confirmation=True, requires_verification=False),
+                          merchant_contact_date_iso=_STR, confirmation_id=_CONFIRM),
+        output_schema=_OK_OUT, side_effects=True, idempotent=True, timeout_ms=8000,
+        requires_confirmation=True, requires_verification=False, version=2),
     # -- handoff -------------------------------------------------------------
     ToolContractDef(
         name="escalate_to_human_agent", category="HANDOFF",
         description="Mark the call escalated to a human. Replaced by handoff_to_human.",
         input_schema=_obj(["reason"], reason=_STR), output_schema=_OK_OUT,
         side_effects=True, idempotent=True, timeout_ms=3000, requires_verification=False),
-    # -- planned (W3) --------------------------------------------------------
+    # -- session and cards (W3) ---------------------------------------------
     ToolContractDef(
-        name="verify_caller", category="SESSION", status="PLANNED",
+        name="verify_caller", category="SESSION", version=2, self_traced=True,
         description="Verify the caller with date of birth and the last four digits of "
                     "a card or of the registered mobile. Three attempts per call.",
         input_schema=_obj(["dob"], dob={"type": "string", "format": "date"},
@@ -152,15 +161,15 @@ TOOL_CONTRACTS: tuple[ToolContractDef, ...] = (
                        "properties": {"verified": {"type": "boolean"},
                                       "attempts_left": _INT, "locked": {"type": "boolean"}}},
         side_effects=True, idempotent=False, timeout_ms=3000, requires_verification=False,
-        notes="Arguments are never stored, not even masked."),
+        notes="Arguments are never stored, logged or traced, not even masked."),
     ToolContractDef(
-        name="list_cards", category="READ", status="PLANNED",
+        name="list_cards", category="READ", version=2,
         description="Cards on the caller's account with variant, status and last four "
-                    "digits, for matching the card a caller names.",
-        input_schema=_obj(["account_id"], account_id=_ACCOUNT),
+                    "digits, for matching the card a caller names. Needs a verified caller.",
+        input_schema=_obj(["account_id"], account_id=_ACCOUNT, last4=_STR),
         output_schema=_OK_OUT, retry_count=2),
     ToolContractDef(
-        name="handoff_to_human", category="HANDOFF", status="PLANNED",
+        name="handoff_to_human", category="HANDOFF", version=2,
         description="Hand the call to a human, with a reason and the owning team.",
         input_schema=_obj(["reason"], reason=_STR, target_team=_STR),
         output_schema=_OK_OUT, side_effects=True, idempotent=True, timeout_ms=3000,

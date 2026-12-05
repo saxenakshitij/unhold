@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from cms.core.errors import NotFound
 from cms.core.ids import new
-from cms.core.pii import REDACTED, mask_json, mask_text
+from cms.core.pii import mask_json, mask_text
 from cms.models import VoiceSession, VoiceTurn
 from cms.models_agent import AgentSpan, AgentToolCall
 
@@ -31,8 +31,9 @@ ARGUMENTS_MAX_BYTES = 4_096
 RESULT_MAX_BYTES = 8_192
 METADATA_MAX_BYTES = 4_096
 
-#: Tools whose arguments are credentials: only the outcome is ever stored.
-REDACT_ARGUMENTS = frozenset({"verify_caller"})
+#: Tools whose arguments are credentials: the arguments are omitted from the trace
+#: entirely (not masked, not even as placeholder keys). Only the outcome is stored.
+OMIT_ARGUMENTS = frozenset({"verify_caller"})
 
 
 def to_jsonable(value: Any) -> Any:
@@ -65,10 +66,6 @@ def _cap(value: Any, max_bytes: int) -> tuple[Any, bool, int, str]:
         return value, False, size, digest
     preview = blob.encode("utf-8")[:max_bytes - 64].decode("utf-8", errors="ignore")
     return {"_truncated": True, "preview": preview}, True, size, digest
-
-
-def _redact_all(arguments: dict[str, Any] | None) -> dict[str, Any]:
-    return {key: REDACTED for key in (arguments or {})}
 
 
 class ConversationStore:
@@ -104,14 +101,14 @@ class ConversationStore:
         latency_ms: int | None = None, attempt: int = 1,
         idempotency_key: str | None = None, operation_id: str | None = None,
         service_request_id: str | None = None, agent_version_id: str | None = None,
-        tool_contract_hash: str | None = None,
+        tool_contract_hash: str | None = None, intent_id: str | None = None,
+        latency_breach: bool = False,
     ) -> AgentToolCall:
         self._voice_session(voice_session_id)
-        if tool_name in REDACT_ARGUMENTS:
-            safe_args: Any = _redact_all(arguments)
+        if tool_name in OMIT_ARGUMENTS or arguments is None:
+            safe_args: Any = None
         else:
-            safe_args = mask_json(to_jsonable(arguments or {}))
-        safe_args, _, _, _ = _cap(safe_args, ARGUMENTS_MAX_BYTES)
+            safe_args, _, _, _ = _cap(mask_json(to_jsonable(arguments)), ARGUMENTS_MAX_BYTES)
 
         safe_result = mask_json(to_jsonable(result)) if result is not None else None
         stored, truncated, size, digest = (
@@ -126,7 +123,8 @@ class ConversationStore:
             result_size_bytes=size, result_sha256=digest, status=status,
             error_code=error_code, latency_ms=latency_ms, attempt=attempt,
             idempotency_key=idempotency_key, operation_id=operation_id,
-            service_request_id=service_request_id)
+            service_request_id=service_request_id, intent_id=intent_id,
+            latency_breach=latency_breach)
         self.session.add(call)
         self.session.flush()
         return call

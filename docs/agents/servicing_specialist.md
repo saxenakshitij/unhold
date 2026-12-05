@@ -138,5 +138,4 @@ The shared triggers apply. In addition:
 ## 11. Open questions
 - ADDRESS_CHANGE and PERMANENT_ADDRESS_CHANGE overlap. Should voice use only
   TEMPORARY_ and PERMANENT_ and retire the generic code? Owner: product.
-- **Block before verification** for ACCOUNT_TEMP_BLOCK (see README). Owner:
-  product, before W3.
+- ~~Block before verification for ACCOUNT_TEMP_BLOCK?~~ Decided: no; verify first.

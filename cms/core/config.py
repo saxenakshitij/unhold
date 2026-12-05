@@ -58,6 +58,9 @@ class Settings:
     verification_cooldown_hours: int = _int("CMS_VERIFY_COOLDOWN_HOURS", 24)
     verification_resume_minutes: int = _int("CMS_VERIFY_RESUME_MINUTES", 5)
 
+    #: How long a caller has to say yes to a read-back before it lapses.
+    confirmation_ttl_seconds: int = _int("CMS_CONFIRMATION_TTL_SECONDS", 120)
+
     #: Browser origins allowed to call the API. The console is same-origin, so the
     #: default is the local UI rather than "*".
     allowed_origins: list[str] = field(default_factory=lambda: [

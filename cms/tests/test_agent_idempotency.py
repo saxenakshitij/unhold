@@ -11,6 +11,7 @@ from cms.services.agent_idempotency import build_key, canonical_params, execute_
 
 def _key(**over) -> str:
     base = dict(account_id="acc_1", operation_type="VOICE_SR_CREATE", session_id="vsn_1",
+                intent_id="tcf_1",
                 params={"catalogue_code": "FEE_WAIVER", "fee_charge_id": "fee_9",
                         "amount_paise": 25000})
     base.update(over)
@@ -32,6 +33,12 @@ def test_business_parameters_session_account_and_type_all_change_the_key():
     assert _key(session_id="vsn_2") != base
     assert _key(account_id="acc_2") != base
     assert _key(operation_type="VOICE_COMPLAINT") != base
+    assert _key(intent_id="tcf_2") != base          # a new confirmed action is a new key
+
+
+def test_the_key_fits_the_operation_table():
+    assert len(_key(operation_type="capture_beneficiary_bank_details",
+                    account_id="acc_" + "x" * 24, session_id="vsn_" + "y" * 24)) <= 120
 
 
 def test_canonical_params_ignores_empties_and_nested_order():

@@ -99,11 +99,10 @@ def test_every_catalogue_code_has_exactly_one_active_owner(platform):
     assert all(len(v) == 1 for v in owners.values())
 
 
-def test_tool_contracts_are_published_and_planned_tools_are_marked(platform):
+def test_tool_contracts_are_published_and_all_implemented(platform):
     rows = {r.tool_name: r for r in platform.scalars(select(ToolContract))}
     assert set(rows) == {c.name for c in TOOL_CONTRACTS}
-    assert {n for n, r in rows.items() if r.status == "PLANNED"} == {
-        "verify_caller", "list_cards", "handoff_to_human"}
+    assert {r.status for r in rows.values()} == {"ACTIVE"}
     assert sync_tool_contracts(platform)["created"] == 0   # second sync changes nothing
 
 
@@ -180,7 +179,7 @@ def test_tool_calls_are_masked_and_verify_caller_arguments_are_never_stored(plat
     verify = store.record_tool_call(
         call.voice_session_id, agent_code="coordinator", tool_name="verify_caller",
         arguments={"dob": "1990-04-12", "card_last4": "4242"}, result={"verified": True})
-    assert verify.arguments == {"dob": "[REDACTED]", "card_last4": "[REDACTED]"}
+    assert verify.arguments is None          # omitted entirely, not masked
 
 
 def test_an_oversized_result_is_truncated_visibly_and_checkably(platform, call):

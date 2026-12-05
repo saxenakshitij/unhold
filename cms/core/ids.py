@@ -82,6 +82,7 @@ PREFIXES = {
     "eval_case": "evc",
     "eval_run": "evr",
     "eval_result": "evs",
+    "confirmation": "tcf",
 }
 
 

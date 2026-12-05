@@ -132,9 +132,13 @@ def _problems(svc, **changes) -> list[str]:
     return err.value.details["problems"]
 
 
-def test_a_tool_that_is_not_built_yet_is_refused(svc):
-    tools = svc.active("waiver_specialist").config["tools"] + ["verify_caller"]
-    assert any("verify_caller" in p and "PLANNED" in p for p in _problems(svc, tools=tools))
+def test_a_tool_that_is_not_built_yet_is_refused(svc, session):
+    from cms.models_agent import ToolContract
+
+    session.get(ToolContract, "list_cards").status = "PLANNED"
+    session.flush()
+    tools = svc.active("waiver_specialist").config["tools"] + ["list_cards"]
+    assert any("list_cards" in p and "PLANNED" in p for p in _problems(svc, tools=tools))
 
 
 def test_an_unknown_tool_is_refused(svc):

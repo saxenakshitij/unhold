@@ -105,8 +105,8 @@ every other code above that takes a `card_id`.
 ## 6. Interaction profile
 - **Reactive or proactive:** reactive.
 - **Transactional or informational:** transactional.
-- **Authentication:** verified caller required. The open question below covers
-  blocking before verification.
+- **Authentication:** verified caller required for every code here, blocking
+  included (decided). `list_cards` also needs a verified caller.
 - **Memory:** the identified card for the task.
 - **External systems:** CMS reads (cards, block codes, policy) and CMS writes
   (service requests that execute block, unblock, toggles and so on).
@@ -114,7 +114,7 @@ every other code above that takes a `card_id`.
 ## 7. Tools
 | Tool | Exists today? | Side effects | Needs confirmation |
 |---|---|---|---|
-| `list_cards()` | No (W3); data is in `get_account_overview` today | None | No |
+| `list_cards(last4)` | Yes (W3); returns `match` = ONE / NONE / MANY | None | No |
 | `get_account_overview()` | Yes | None | No |
 | `check_permissible_policy(code, amount?)` | Yes | None | No |
 | `log_service_request(code, reason, parameters)` | Yes | Creates an SR; STP codes execute immediately | **Yes**. The card read-back (identification step 3) counts as the confirmation for block. |
@@ -156,9 +156,12 @@ The shared triggers apply. In addition:
 | Policy check before policy-governed writes | 100% |
 
 ## 11. Open questions
-- **Block before verification.** May CARD_BLOCK and the block direction of
-  TEMP_CARD_BLOCK_UNBLOCK run before the caller is verified, with the card still
-  identified by its last 4 digits? Unblock would always require verification.
-  Owner: product, to be confirmed before W3 code starts.
+- ~~Block before verification?~~ Decided: no. The caller verifies first (DOB plus
+  mobile last 4 when the card is lost), then identifies the card by its last 4.
+- **Channel toggles.** The catalogue labels CHANNEL_LIMIT_TOGGLE as STP (immediate),
+  but the system holds every channel change for approval by a second user
+  (maker-checker), and existing tests rely on that. Until decided, the agent must
+  say "I've raised the request; it takes effect once approved", never "it's off now".
+  Should a customer turning a channel *off* be immediate? Owner: product.
 - Should the agent offer CARD_REPLACEMENT automatically after a permanent block,
   or only when asked? Default: offer once. Owner: product.

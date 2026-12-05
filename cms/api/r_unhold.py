@@ -303,64 +303,32 @@ def voice_create_service_request(payload: VoiceServiceRequestCreate,
                                  key: str | None = Depends(idempotency_key)):
     """Evaluates the program's permissible policy first. Denies creation if any
     gating criterion fails or the amount is outside permitted slabs. Otherwise
-    auto-resolves (STP) or routes to the slab's configured approval team (NSTP)."""
+    auto-resolves (STP) or routes to the slab's configured approval team (NSTP).
+
+    The business rules are shared with the agent tool (``VoiceRequestService``);
+    authentication, RBAC and the Idempotency-Key header stay with this route."""
     def work(op):
-        sr_code = payload.service_request_code.upper()
-        params = dict(payload.parameters or {})
-        if payload.fee_charge_id and "fee_charge_id" not in params:
-            params["fee_charge_id"] = payload.fee_charge_id
-        if payload.fee_policy_code and "fee_policy_code" not in params:
-            params["fee_policy_code"] = payload.fee_policy_code.upper()
-        if payload.requested_amount_paise is not None:
-            if sr_code in ("FEE_WAIVER", "INTEREST_WAIVER"):
-                params.setdefault("amount_paise", int(payload.requested_amount_paise))
-            elif sr_code == "LIMIT_INCREASE":
-                params.setdefault("requested_limit_paise", int(payload.requested_amount_paise))
-            elif sr_code == "ONE_TIME_SETTLEMENT":
-                params.setdefault("waiver_amount_paise", int(payload.requested_amount_paise))
+        from cms.services.voice_requests import VoiceRequestService
 
-        evaluation = ServiceRequestPolicyService(session).evaluate(
-            payload.account_id,
-            sr_code,
-            fee_policy_code=payload.fee_policy_code or params.get("fee_policy_code"),
-            fee_charge_id=payload.fee_charge_id or params.get("fee_charge_id"),
-            requested_amount_paise=payload.requested_amount_paise,
-        )
-        if not evaluation["permitted"]:
-            raise PolicyDenied(
-                evaluation["summary"],
-                code=evaluation.get("reason_code") or "SR_POLICY_DENIED",
-                details={"evaluation": evaluation},
-            )
-
-        params["_policy_evaluation"] = {
-            "policy_code": evaluation["policy"]["policy_code"] if evaluation.get("policy") else None,
-            "decision": evaluation["decision"],
-            "approval_team": evaluation["approval_team"],
-            "matched_slab": evaluation["matched_slab"],
-        }
         voice_actor = payload.agent_code or actor_name or "voice.agent"
-        sr = ServiceRequestService(session).create(
-            account_id=payload.account_id,
-            catalogue_code=sr_code,
-            actor=voice_actor,
-            subject=payload.subject,
-            description=payload.description,
-            parameters=params,
-            channel="VOICE",
-            override_workflow=evaluation["workflow_type"],
-            override_team_code=evaluation["approval_team"],
-        )
+        created = VoiceRequestService(session).create(
+            account_id=payload.account_id, code=payload.service_request_code,
+            actor=voice_actor, parameters=payload.parameters,
+            requested_amount_paise=payload.requested_amount_paise,
+            fee_policy_code=payload.fee_policy_code, fee_charge_id=payload.fee_charge_id,
+            subject=payload.subject, description=payload.description)
+        sr, evaluation = created["service_request"], created["evaluation"]
 
         if payload.session_id and session.get(VoiceSession, payload.session_id):
+            decision = evaluation["decision"] if evaluation else sr.workflow_type
             session.add(VoiceAction(
                 voice_action_id=new("voice_action"),
                 session_id=payload.session_id,
                 action_type="SERVICE_REQUEST",
                 reference_type="SERVICE_REQUEST",
                 reference_id=sr.service_request_id,
-                description=f"{sr_code} ({evaluation['decision']}): {payload.subject or sr.subject}"[:240],
-                amount_paise=int(payload.requested_amount_paise or 0),
+                description=f"{sr.catalogue_code} ({decision}): {payload.subject or sr.subject}"[:240],
+                amount_paise=created["amount_paise"],
                 acted_at=datetime.now(timezone.utc),
             ))
             session.flush()

@@ -64,8 +64,22 @@ def init_db(bind=None) -> None:
 
     target = bind or engine
     Base.metadata.create_all(target)
-    if str(target.url).startswith("sqlite"):
+    url_str = str(target.url)
+    if url_str.startswith("sqlite"):
         _ensure_sqlite_columns(target)
+    elif url_str.startswith("postgresql"):
+        _ensure_postgres_columns(target)
+
+
+def _ensure_postgres_columns(target) -> None:
+    """Idempotently widen PostgreSQL columns that may have been created with older narrow lengths."""
+    statements = (
+        "ALTER TABLE bill ALTER COLUMN bill_status TYPE VARCHAR(32)",
+        "ALTER TABLE service_request ALTER COLUMN resolution TYPE VARCHAR(128)",
+    )
+    with target.begin() as conn:
+        for stmt in statements:
+            conn.exec_driver_sql(stmt)
 
 
 def _ensure_sqlite_columns(target) -> None:

@@ -100,15 +100,13 @@ def ensure_seeded(*, bind=None, force_workflows: bool = False) -> dict[str, Any]
 
     with session_scope() as session:
         if is_postgres:
-            session.execute(text("SELECT pg_advisory_lock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
-        try:
-            res = _seed_if_empty(session, force_workflows=force_workflows)
-            if res["catalog_seeded"] or res["voice_agents_seeded"] or res["workflows_run"]:
-                logger.info("Bootstrap complete: %s", res)
-            return res
-        finally:
-            if is_postgres:
-                session.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
+            # Transaction-scoped advisory lock: auto-releases on commit OR rollback
+            # so a failed statement never triggers InFailedSqlTransaction on unlock.
+            session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
+        res = _seed_if_empty(session, force_workflows=force_workflows)
+        if res["catalog_seeded"] or res["voice_agents_seeded"] or res["workflows_run"]:
+            logger.info("Bootstrap complete: %s", res)
+        return res
 
 
 def main() -> None:

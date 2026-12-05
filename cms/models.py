@@ -34,7 +34,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from cms.core.db import Base
 from cms.core.types import UTCDateTime
 
-BigPaise = Integer
+BigPaise = BigInteger
 
 
 def utcnow() -> datetime:
@@ -656,7 +656,7 @@ class Bill(Base, TimestampMixin):
     amount_paid_paise: Mapped[int] = mapped_column(BigPaise, default=0)
     past_due_paise: Mapped[int] = mapped_column(BigPaise, default=0)
 
-    bill_status: Mapped[str] = mapped_column(String(16), default="GENERATED")
+    bill_status: Mapped[str] = mapped_column(String(32), default="GENERATED")
     is_current: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -1482,7 +1482,7 @@ class ServiceRequest(Base, TimestampMixin):
     catalogue_code: Mapped[str | None] = mapped_column(String(48), index=True)
     workflow_type: Mapped[str] = mapped_column(String(12), default="NSTP")
     assigned_team_id: Mapped[str | None] = mapped_column(String(40), index=True)
-    resolution: Mapped[str | None] = mapped_column(String(16))
+    resolution: Mapped[str | None] = mapped_column(String(128))
     resolution_reason: Mapped[str | None] = mapped_column(Text)
     resolved_by: Mapped[str | None] = mapped_column(String(80))
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

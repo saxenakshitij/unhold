@@ -1134,3 +1134,53 @@ def flag_customer_vulnerability(account_id: str, signal_type: str, evidence: str
         reference_type="CUSTOMER_SIGNAL", reference_id=res["signal_id"],
         description=f"{res['label']} flagged: {evidence}"[:240])
     return {"ok": True, **res}
+
+
+# ---------------------------------------------------------------------------
+# Collections voice agent tools (Agent Studio action catalogue)
+# ---------------------------------------------------------------------------
+def schedule_callback(task_id: str, callback_at_iso: str, note: str = "") -> dict[str, Any]:
+    """Book a callback at the date and time the customer asked for.
+
+    callback_at_iso is local India time in ISO 8601, for example 2026-12-07T11:00.
+    The platform moves it to the next permitted calling slot if it falls outside
+    calling hours or the campaign's callback horizon.
+    """
+    from datetime import datetime as _dt
+
+    denied = _other_task(task_id)
+    if denied:
+        return denied
+    try:
+        when = _dt.fromisoformat(callback_at_iso.strip())
+    except ValueError:
+        return {"ok": False, "error": "BAD_CALLBACK_TIME",
+                "message": "Give the callback time as YYYY-MM-DDTHH:MM in India time."}
+    from cms.core.db import session_scope
+    from cms.models import OutboundCampaignTask
+
+    with session_scope() as s:
+        t = s.get(OutboundCampaignTask, task_id)
+        if not t:
+            return {"ok": False, "error": "TASK_NOT_FOUND", "message": "No such outbound call."}
+        t.outcome_summary = f"Callback requested for {when.isoformat(timespec='minutes')}. {note}"[:400]
+    DEFAULT_GATEWAY.record_voice_action(
+        CURRENT_VOICE_SESSION_ID.get(), action_type="CALLBACK", reference_type="OUTBOUND_TASK",
+        reference_id=task_id, description=f"Callback requested for {when:%d %b %Y %H:%M}")
+    return {"ok": True, "task_id": task_id, "callback_at": when.isoformat(timespec="minutes")}
+
+
+def send_payment_link(account_id: str, amount_paise: int, reason: str = "Overdue payment") -> dict[str, Any]:
+    """Send the customer a payment link for the given amount (in paise) by SMS on the
+    bank-approved channel. Use only when the customer asks for a way to pay."""
+    denied = _other_account(account_id)
+    if denied:
+        return denied
+    if int(amount_paise or 0) <= 0:
+        return {"ok": False, "error": "BAD_AMOUNT", "message": "Amount must be positive."}
+    res = log_service_request(
+        account_id, "PAYMENT_LINK", reason, requested_amount_paise=int(amount_paise),
+        parameters_json=json.dumps({"amount_paise": int(amount_paise), "reason": reason[:200]}))
+    if res.get("ok") is False or res.get("logged") is False:
+        return res
+    return {"ok": True, "sent_via": "SMS", "amount_paise": int(amount_paise), **res}

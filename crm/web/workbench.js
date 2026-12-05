@@ -761,7 +761,6 @@ async function renderHome() {
         ${kpi(h.requests.sla_breached ? "bad" : "ok", "SLA breached", h.requests.sla_breached, `${h.requests.sla_at_risk} more at risk`, "requests", { srQuick: "breached" })}
         ${canModule("collections") ? kpi(h.collections.ptp_broken ? "bad" : "", "Collections follow-ups", h.collections.actions_due + h.collections.ptp_broken, `${h.collections.ptp_broken} broken promises · ${money(h.collections.overdue_paise)} overdue`, "collections", { colScope: "due" }) : ""}
         ${canModule("disputes") ? kpi("", "Open disputes", h.disputes.open, `${money(h.disputes.amount_paise)} in dispute`, "disputes") : ""}
-        ${canModule("comms") ? kpi(h.communications.bounced_7d ? "warn" : "", "Statement e-mails · 7 days", h.communications.statements_emailed_7d, `${h.communications.bounced_7d} bounced`, "comms", { commStatus: h.communications.bounced_7d ? "BOUNCED" : "" }) : ""}
       </div>
       <div class="two-col">
         <div class="grid" style="gap:16px">

@@ -64,7 +64,8 @@ class SimulatorService:
     def add_account(self, simulation_id: str, *, program_id: str,
                     customer_name: str | None = None, mobile: str | None = None,
                     allocated_limit_paise: int = 10_000_000,
-                    cash_limit_paise: int = 2_000_000) -> Account:
+                    cash_limit_paise: int = 2_000_000,
+                    dob: date | None = None) -> Account:
         simulation = self.get(simulation_id)
         program = self.session.get(Program, program_id)
         if not program:
@@ -78,7 +79,7 @@ class SimulatorService:
                 client_id=simulation.client_id, full_name=name, mobile=phone)
             customer = self.customers.open_customer(
                 relationship_id=relationship.relationship_id, program_id=program_id,
-                first_name=first, last_name=last or "Sim", mobile=phone)
+                first_name=first, last_name=last or "Sim", mobile=phone, dob=dob)
             account = self.accounts.create(
                 customer_id=customer.customer_id, program_id=program_id,
                 allocated_limit_paise=allocated_limit_paise,

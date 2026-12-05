@@ -132,14 +132,19 @@ def test_idempotent_settlement(client):
     headers = {"Idempotency-Key": "settle-1"}
     first = client.post(f"/api/cms/v1/authorisations/{aid}/settle", json={},
                         headers=headers)
+    after_first = client.get(f"/api/cms/v1/accounts/{ids['account']}/ledger").json()
     second = client.post(f"/api/cms/v1/authorisations/{aid}/settle", json={},
                          headers=headers)
     assert first.json()["settlement"]["settlement_id"] == \
         second.json()["settlement"]["settlement_id"]
     assert second.json()["replayed"] is True
 
+    # The replay posts nothing: the purchase voucher (principal + merchant payable)
+    # and the rewards accrual voucher (liability + expense) appear once each.
     ledger = client.get(f"/api/cms/v1/accounts/{ids['account']}/ledger").json()
-    assert ledger["count"] == 2  # one debit and one credit, not four
+    assert ledger["count"] == after_first["count"] == 4
+    codes = sorted(e["ledger_code"] for e in ledger["items"])
+    assert codes == ["MERCHANT_PAYABLE", "PRINCIPAL", "REWARDS_EXPENSE", "REWARDS_LIABILITY"]
 
 
 def test_fee_charge_and_gst_split_over_the_api(client):

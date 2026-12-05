@@ -121,6 +121,16 @@ def build_outbound_task_brief(task_id: str) -> str:
         t = session.get(OutboundCampaignTask, task_id)
         if not t:
             return ""
+        if t.campaign_type in ("OF_OFFER", "OF_TEST"):
+            from agents.offer_sim import context_brief as of_brief, task_context as of_ctx
+
+            ctx = of_ctx(task_id)
+            return of_brief(ctx) if ctx else ""
+        if t.campaign_type in ("CV_COLLECTIONS", "CV_TEST"):
+            from agents.collections_sim import context_brief, task_context
+
+            ctx = task_context(task_id)
+            return context_brief(ctx) if ctx else ""
         head = (f"OUTBOUND TASK: {t.task_id}\n"
                 f"Campaign Type: {t.campaign_type} (Policy: {t.policy_code})\n"
                 f"Trigger: {t.trigger_reason}\n")

@@ -22,11 +22,16 @@ def build_live_speech_config(language_code: str | None = None):
     """Gemini Live SpeechConfig for the call's language (Indian English by default).
 
     ``language_code`` is a speech locale such as "ta-IN"; see cms.domain.languages.
+
+    Native-audio models pick the language from the audio and reject an explicit
+    language code (the Live API closes the call with 1007), so it is left out
+    for them.
     """
     from google.genai import types
 
+    language = None if "native-audio" in ADK_LIVE_MODEL else (language_code or ADK_LIVE_LANGUAGE_CODE or None)
     return types.SpeechConfig(
-        language_code=language_code or ADK_LIVE_LANGUAGE_CODE,
+        language_code=language,
         voice_config=types.VoiceConfig(
             prebuilt_voice_config=types.PrebuiltVoiceConfig(
                 voice_name=ADK_LIVE_VOICE_NAME

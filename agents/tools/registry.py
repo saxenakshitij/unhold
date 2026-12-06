@@ -6,6 +6,10 @@ builds the LLM-facing schema from them) and runs, in order:
 
 1. **Allow-list** - harness mode: the tool must be in the agent's ACTIVE version.
 2. **Scope** - ``account_id`` / ``task_id`` arguments must belong to this call.
+2b. **Turn guard** - while the turn is guarded (a care signal is open, or the caller was
+   unclear: ``ToolContext.guard``), a tool that changes the account is refused unless it is
+   protective (card block and the other policy-free requests, complaints and disputes,
+   hand-off, verification).
 3. **Verification** - harness mode: contracts with ``requires_verification`` need a
    verified caller (DOB plus card or registered-mobile last four).
 4. **Confirmation** - harness mode: contracts with ``requires_confirmation`` first
@@ -77,6 +81,32 @@ def idempotency_key_for(name: str, *, account_id: str | None, session_id: str | 
 
 def contract_for(name: str) -> ToolContractDef:
     return CONTRACT_OVERRIDES.get(name) or BY_NAME[name]
+
+
+#: Writes that protect the customer: a guarded turn never holds them back. (A request whose
+#: code is a policy-free card protection is protective too, see ``guard_refusal``.)
+PROTECTIVE_TOOLS = frozenset({"log_complaint_or_dispute", "report_transaction_fraud",
+                              "flag_customer_vulnerability"})
+
+
+def guard_refusal(guard: str | None, name: str, call_args: dict[str, Any]) -> dict[str, Any] | None:
+    """The refusal a guarded turn gives a tool that would change the account, else None.
+
+    Only writes are held back (reads, verification and hand-off change nothing). Protective
+    writes pass: a complaint or dispute, a fraud report, and a request whose code is one of
+    the policy-free card protections (block, temporary block, unblock)."""
+    if not guard:
+        return None
+    if contract_for(name).category != "WRITE" or name in PROTECTIVE_TOOLS:
+        return None
+    if name == "log_service_request":
+        from cms.services.sr_policy import POLICY_FREE_CODES
+
+        if str(call_args.get("service_request_code") or "").strip().upper() in POLICY_FREE_CODES:
+            return None
+    from agents.guardrails import guard_message
+
+    return guard_message(guard)
 
 
 def material_args(call_args: dict[str, Any]) -> dict[str, Any]:
@@ -187,6 +217,12 @@ def _run(name: str, impl: Callable[..., dict[str, Any]], contract: ToolContractD
         trace.status = "DENIED"
         return denied
 
+    # 2b. a guarded turn (care signal open, unclear caller) changes nothing but protects
+    refused = guard_refusal(ctx.guard, name, call_args)
+    if refused is not None:
+        trace.status = "DENIED"
+        return refused
+
     # 3. verification
     if ctx.mode == HARNESS and contract.requires_verification:
         if not (ctx.session_id and ctx.account_id
@@ -195,6 +231,15 @@ def _run(name: str, impl: Callable[..., dict[str, Any]], contract: ToolContractD
             return _fail("CALLER_NOT_VERIFIED",
                          "Verify the caller first: date of birth plus the last four "
                          "digits of a card or of the registered mobile.")
+    elif ctx.mode == LEGACY and contract.requires_verification:
+        # a live outbound call that did not start verified: the randomized security
+        # questions (agents.tools.live) must pass before any account tool runs
+        from agents.tools.live import _require_kba_verified
+
+        unverified = _require_kba_verified(ctx.account_id or call_args.get("account_id"))
+        if unverified is not None:
+            trace.status = "UNVERIFIED"
+            return unverified
 
     material = material_args(call_args)
     args_hash = params_hash(material)

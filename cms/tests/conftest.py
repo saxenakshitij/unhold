@@ -105,3 +105,32 @@ def outbound_agent():
     token = CURRENT_AGENT_CODE.set("outbound.predue")
     yield "outbound.predue"
     CURRENT_AGENT_CODE.reset(token)
+
+
+@pytest.fixture()
+def scripted_engine():
+    """The model the HTTP routes and the harness use, scripted: inbound calls run on the voice
+    harness, which needs a model. Queue scripts with ``engine.add(...)``; a model call nobody
+    scripted fails the test, so ``engine.calls == []`` proves a turn ran without a model."""
+    from agents.harness.llm import ScriptedEngine, set_engine
+
+    engine = ScriptedEngine()
+    set_engine(engine)
+    yield engine
+    set_engine(None)
+
+
+@pytest.fixture()
+def voice_world(session, account):
+    """The test account on the voice harness: date of birth set (to verify with), the voice
+    roster seeded, committed. Returns a ``harness_support.World``."""
+    from datetime import date
+
+    from cms.seed import seed_voice_platform
+    from cms.tests.harness_support import World
+
+    account["customer"].customer_dob = date(1990, 4, 12)
+    seed_voice_platform(session)
+    session.commit()
+    return World(acc=account["account"].account_id, customer=account["customer"].customer_id,
+                 card_id=account["card"].card_id)

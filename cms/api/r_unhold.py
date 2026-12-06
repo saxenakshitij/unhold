@@ -110,7 +110,7 @@ def _action_owners(session: Session, actions: list[VoiceAction],
 
     call_ids = [a.tool_call_id for a in actions if a.tool_call_id]
     by_call = dict(session.execute(select(AgentToolCall.tool_call_id, AgentToolCall.agent_code)
-                                   .where(AgentToolCall.tool_call_id.in_(call_ids)))) if call_ids else {}
+                                   .where(AgentToolCall.tool_call_id.in_(call_ids))).all()) if call_ids else {}
     code_by_agent = {a.voice_agent_id: a.agent_code for a in session.scalars(select(VoiceAgent))}
     owners = {}
     for a in actions:
@@ -753,15 +753,22 @@ async def adk_chat(payload: AgentChatRequest, actor_name: str = Depends(actor),
         from agents.harness.orchestrator import run_turn
 
         try:
-            turn = await run_turn(payload.account_id, payload.message,
-                                  session_id=payload.session_id)
+            # The harness has its own deadlines; this only keeps the request from hanging
+            # if a turn stalls beyond them.
+            turn = await asyncio.wait_for(
+                run_turn(payload.account_id, payload.message, session_id=payload.session_id,
+                         language=language), timeout=_CHAT_TURN_TIMEOUT_S)
         except ModelFailed as exc:
             raise IllegalState(str(exc), code="NO_MODEL_CONFIGURED", status_code=503)
+        except asyncio.TimeoutError:
+            raise ApiError("The agent took too long to answer. Send the message again.",
+                           code="AGENT_TIMEOUT", status_code=504,
+                           details={"timeout_seconds": _CHAT_TURN_TIMEOUT_S}) from None
         return {"session_id": turn.session_id, "mode": "HARNESS", "engine": turn.engine,
                 "reply": turn.reply, "tool_traces": turn.tool_traces,
                 "logged_actions": turn.logged_actions, "state": turn.state,
                 "agent": turn.agent, "language": turn.language, "route": turn.route,
-                "confirmation": turn.confirmation,
+                "confirmation": turn.confirmation, "confidence": turn.confidence,
                 "usage": {"input_tokens": turn.input_tokens, "output_tokens": turn.output_tokens,
                           "cost_usd_micros": turn.cost_usd_micros, "latency_ms": turn.latency_ms},
                 "warnings": turn.warnings}

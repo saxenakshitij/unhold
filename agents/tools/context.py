@@ -44,6 +44,10 @@ class ToolContext:
     #: The task the agent is working on, e.g. a catalogue code. Recorded on
     #: confirmations so a topic switch can cancel them.
     task_ref: str | None = None
+    #: The turn's care / confidence guard (``agents.guardrails``): while set, the checkpoint
+    #: refuses a changing tool unless it is protective. It lives on the context, which is
+    #: built per tool invocation, so it cannot outlive the turn that raised it.
+    guard: str | None = None
 
 
 # -- legacy context variables (set by agents/runtime.py today) --------------------
@@ -79,7 +83,8 @@ def current_context() -> ToolContext:
         return explicit
     return ToolContext(
         session_id=CURRENT_VOICE_SESSION_ID.get(), account_id=CURRENT_ACCOUNT_ID.get(),
-        agent_code=CURRENT_AGENT_CODE.get(), mode=LEGACY, turn_id=CURRENT_TURN_ID.get())
+        agent_code=CURRENT_AGENT_CODE.get(), mode=LEGACY, turn_id=CURRENT_TURN_ID.get(),
+        guard=CURRENT_TURN_GUARD.get())
 
 
 @contextmanager
@@ -101,7 +106,7 @@ def harness_agent_codes() -> frozenset[str]:
 
 def harness_context(*, session_id: str, account_id: str, agent_code: str,
                     turn_id: str | None = None, task_ref: str | None = None,
-                    intent_id: str | None = None) -> ToolContext:
+                    intent_id: str | None = None, guard: str | None = None) -> ToolContext:
     """A harness-mode context for an agent's ACTIVE version (its allow-list)."""
     from cms.core.db import session_scope
     from cms.core.errors import IllegalState
@@ -116,4 +121,4 @@ def harness_context(*, session_id: str, account_id: str, agent_code: str,
             session_id=session_id, account_id=account_id, agent_code=agent_code,
             mode=HARNESS, agent_version_id=version.agent_version_id,
             allowed_tools=frozenset(version.config.get("tools", [])),
-            turn_id=turn_id, task_ref=task_ref, intent_id=intent_id)
+            turn_id=turn_id, task_ref=task_ref, intent_id=intent_id, guard=guard)

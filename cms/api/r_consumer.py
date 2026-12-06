@@ -419,18 +419,23 @@ ELIGIBLE_AGENTS = (
 
 
 def _agent_for(session: Session) -> VoiceAgent:
-    """Return the active inbound coordinator (creating the canonical ADK roster if empty)."""
-    from cms.api.r_unhold import _ensure_unhold_roster
+    """Return the active inbound coordinator of the voice harness (seeding the voice roster
+    from docs/agents when it is empty). The call is answered by the harness, so it opens
+    under the coordinator, as every harness call does."""
+    from cms.seed import seed_voice_platform
 
-    agent = session.scalar(select(VoiceAgent).where(
-        VoiceAgent.agent_code == "adk.inbound", VoiceAgent.agent_status == "ACTIVE"))
+    def find() -> VoiceAgent | None:
+        return session.scalar(select(VoiceAgent).where(
+            VoiceAgent.agent_code == "coordinator", VoiceAgent.agent_status == "ACTIVE"))
+
+    agent = find()
     if not agent:
-        _ensure_unhold_roster(session)
-        agent = session.scalar(select(VoiceAgent).where(
-            VoiceAgent.agent_code == "adk.inbound", VoiceAgent.agent_status == "ACTIVE"))
+        seed_voice_platform(session)
+        session.flush()
+        agent = find()
     if not agent:
-        agent = session.scalar(select(VoiceAgent).where(
-            VoiceAgent.agent_status == "ACTIVE"))
+        raise ApiError("The support agents are not set up yet", code="AGENTS_NOT_SEEDED",
+                       status_code=503)
     return agent
 
 
@@ -504,20 +509,25 @@ async def say(call_id: str, payload: MessageRequest,
 
     import asyncio
 
-    from agents.runtime import run_agent_turn
+    from agents.harness.llm import ModelFailed
+    from agents.harness.orchestrator import run_turn
     from cms.api.r_unhold import _CHAT_TURN_TIMEOUT_S
 
+    # The support call is an inbound call: it runs on the voice harness like /chat does. The
+    # harness asks the caller to verify before any account detail or change (the app login
+    # does not stand in for it).
     try:
         turn = await asyncio.wait_for(
-            run_agent_turn(account_id, payload.message, session_id=call_id,
-                           mode="INBOUND", caller_verified=True),
+            run_turn(account_id, payload.message, session_id=call_id, channel="APP_CHAT"),
             timeout=_CHAT_TURN_TIMEOUT_S)
     except TimeoutError:
         raise ApiError("The agent took too long to answer. Say it again.",
                        code="AGENT_TIMEOUT", status_code=504) from None
+    except ModelFailed as exc:
+        raise ApiError(str(exc), code="NO_MODEL_CONFIGURED", status_code=503) from None
     # Only what a caller would hear. Tool traces, internal agent names and
     # logged actions are the bank's record and stay in the console.
-    return {"reply": turn["reply"], "language": turn.get("language")}
+    return {"reply": turn.reply, "language": turn.language}
 
 
 @router.post("/support/calls/{call_id}/end", summary="End the call")

@@ -28,6 +28,7 @@ from typing import Any, Callable
 
 from sqlalchemy import select
 
+from agents import guardrails
 from agents.harness import (contracts, context as ctxmod, lease, locale, memory, readback,
                             reconcile)
 from agents.harness.deadline import Deadline
@@ -38,13 +39,13 @@ from agents.harness.phrases import say
 from agents.harness.states import RESTING, TERMINAL, IllegalTransition, Machine, State
 from agents.tools import REGISTRY, use_context
 from agents.tools.context import harness_context
-from agents.tools.registry import idempotency_key_for
+from agents.tools.registry import guard_refusal, idempotency_key_for
 from cms.core.config import settings
 from cms.core.db import session_scope
 from cms.core.errors import ApiError, Conflict, IllegalState, NotFound
 from cms.core.ids import new
 from cms.core.pii import mask_json, mask_text
-from cms.domain import request_specs
+from cms.domain import languages, request_specs
 from cms.domain.catalogue import BY_CODE
 from cms.models import (Account, Operation, ServiceRequest, VoiceAction, VoiceAgent,
                         VoiceSession, VoiceTurn)
@@ -53,6 +54,7 @@ from cms.services.agent_registry import code_owners
 from cms.services.confirmations import ConfirmationService
 from cms.services.conversation_store import ConversationStore
 from cms.services.prompt_manager import assemble, supported_codes
+from cms.services.preferences import PreferenceService
 from cms.services.verification import VerificationService
 
 logger = logging.getLogger(__name__)
@@ -107,6 +109,9 @@ class TurnResult:
     latency_ms: int
     prompt_hash: str | None
     warnings: list[str] = field(default_factory=list)
+    #: The turn's confidence and guard (``guardrails.end_turn``); None when no check ran
+    #: (the call had already ended).
+    confidence: dict[str, Any] | None = None
 
 
 @dataclass
@@ -120,6 +125,17 @@ class SpecialistResult:
 
 class _Done(Exception):
     """The turn has its reply; stop processing."""
+
+
+def harness_mode(code: str | None) -> str | None:
+    """The harness language mode (en-IN, hi-IN, hinglish) for a language code, or None when
+    the harness has no locale pack for it (Tamil, Punjabi, ...): its fixed phrases then fall
+    back to en-IN, while a scripted care reply is still spoken in that language."""
+    key = str(code or "").strip().lower()
+    for loc in locale.registry().values():
+        if key == loc.id.lower() or key in {a.lower() for a in loc.aliases}:
+            return loc.id
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -137,7 +153,7 @@ def _call_tool(fn: Callable[..., Any], ctx: Any, *args: Any, **kwargs: Any) -> A
         return fn(*args, **kwargs)
 
 
-def _ensure_session(db, account_id: str, session_id: str | None) -> str:
+def _ensure_session(db, account_id: str, session_id: str | None, channel: str = "CHAT") -> str:
     account = db.get(Account, account_id)
     if account is None:
         raise NotFound("account not found", details={"account_id": account_id})
@@ -154,7 +170,7 @@ def _ensure_session(db, account_id: str, session_id: str | None) -> str:
                            code="AGENTS_NOT_SEEDED")
     vs = VoiceSession(
         voice_session_id=session_id or new("voice_session"), agent_id=agent.voice_agent_id,
-        customer_id=account.customer_id, account_id=account_id, channel="CHAT",
+        customer_id=account.customer_id, account_id=account_id, channel=channel,
         direction="INBOUND", started_at=datetime.now(timezone.utc), session_status="ACTIVE",
         intent="HARNESS", state=State.GREETING.value, active_agent=COORDINATOR)
     db.add(vs)
@@ -175,7 +191,8 @@ def _snapshot(db, vs_id: str) -> dict[str, Any]:
     vs = db.get(VoiceSession, vs_id, populate_existing=True)
     return {
         "state": State(vs.state or State.GREETING.value), "version": vs.version,
-        "language": vs.language or "en-IN", "account_id": vs.account_id,
+        "language": vs.language or "en-IN", "session_language": vs.language,
+        "account_id": vs.account_id,
         "customer_id": vs.customer_id,
         "verified": verification.is_verified(vs_id, vs.account_id),
         "locked": vs.verification_locked_at is not None,
@@ -195,13 +212,17 @@ def _snapshot(db, vs_id: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 class _Turn:
     def __init__(self, engine: Engine, vs_id: str, account_id: str, message: str,
-                 token: str, snap: dict[str, Any], turn_id: str, turn_seq: int):
+                 token: str, snap: dict[str, Any], turn_id: str, turn_seq: int,
+                 requested_language: str | None = None):
         self.engine, self.vs_id, self.account_id, self.message = engine, vs_id, account_id, message
+        self.requested_language = requested_language
         self.token, self.snap, self.turn_id, self.turn_seq = token, snap, turn_id, turn_seq
         self.deadline = Deadline(settings.harness_turn_deadline_s, reserve_s=settings.harness_reserve_s)
         self.started = time.monotonic()
         self.machine = Machine(snap["state"])
-        self.language: str = snap["language"]
+        # the harness mode for fixed phrases and prompts; the session may hold a language
+        # the guardrails spoke (Tamil, ...) that the harness has no locale pack for
+        self.language: str = locale.normalise(snap["language"])
         self.active: dict[str, Any] = snap["active"]
         self.active.setdefault("failures", 0)
         self.queue: list[dict[str, str]] = list(snap["queue"])
@@ -228,6 +249,15 @@ class _Turn:
         #: they are never a card lookup key, whichever digits the same sentence also holds
         self._verification_digits: set[str] = set()
         self._owners: dict[str, list[str]] | None = None
+        #: the guardrail check of this turn (agents.guardrails) and the guard it set
+        self.check: guardrails.TurnCheck | None = None
+        self.guard: str | None = None
+        #: the language a scripted guardrail reply was spoken in (None: the turn's own mode)
+        self.spoken: str | None = None
+        #: set when the turn was answered without a model (care_handoff, out_of_scope_guard)
+        self.engine_label: str | None = None
+        self.handoff_ok = False
+        self.confidence: dict[str, Any] | None = None
 
     # -- bookkeeping --------------------------------------------------------------
     def move(self, to: State) -> None:
@@ -381,11 +411,13 @@ class _Turn:
         return await asyncio.to_thread(
             lambda: harness_context(session_id=self.vs_id, account_id=self.account_id,
                                     agent_code=agent, turn_id=self.turn_id, task_ref=task_ref,
-                                    intent_id=intent_id))
+                                    intent_id=intent_id, guard=self.guard))
 
     async def handoff(self, reason: str, team: str = "") -> None:
         ctx = await self._ctx(COORDINATOR)
-        await asyncio.to_thread(_call_tool, REGISTRY["handoff_to_human"].wrapped, ctx, reason, team)
+        out = await asyncio.to_thread(_call_tool, REGISTRY["handoff_to_human"].wrapped, ctx,
+                                      reason, team)
+        self.handoff_ok = isinstance(out, dict) and out.get("ok") is not False
 
     async def escalate(self, reason: str, phrase: str = "HANDOFF", team: str = "") -> None:
         await self.handoff(reason, team)
@@ -762,6 +794,7 @@ class _Turn:
             self.move(State.VERIFYING)
             self.reply_with(say("ASK_VERIFY", mode), State.VERIFYING)
             raise _Done()
+        await self.guard_confirmed(conf)           # care open or unclear yes: not run
         final = self._final_phrase()
         if final and self.active.get("final_ask") != conf["id"]:
             # the first yes is not enough: ask once more, execute only on the second
@@ -889,12 +922,117 @@ class _Turn:
             await self.escalate(f"uncertain write {uncertain.get('idempotency_key')}", "UNCERTAIN_HANDOFF")
         raise _Done()
 
+    # -- 3b. the guardrails: care, out of scope, confidence --------------------------------------------------
+    def _language_in_use(self, db) -> str | None:
+        """The language the call is in for the guardrails (a code like ``ta``): the one asked
+        for, else the one the session holds, else the customer's saved preference."""
+        return (languages.normalise(self.requested_language)
+                or languages.normalise(self.snap.get("session_language"))
+                or PreferenceService(db).preferred_code(self.account_id))
+
+    async def guard_turn(self) -> None:
+        """Run ``guardrails.begin_turn`` before the coordinator. A high-severity care signal
+        answers with the scripted care reply and hands the call to a person; an out-of-scope
+        request (prompt injection, a CVV or PIN, another customer's account, a product we do
+        not offer, off topic) is deflected. Neither runs a model or a tool. Otherwise the turn
+        goes on with ``self.guard`` set when care is open or the caller was unclear: the tool
+        checkpoint then refuses what would change the account. If the check itself cannot run,
+        the turn fails closed: no model runs without it."""
+        try:
+            in_use = await _db(self._language_in_use)
+            check = await asyncio.to_thread(guardrails.begin_turn, self.account_id, self.vs_id,
+                                            self.message, in_use)
+        except Exception:
+            logger.exception("guardrails failed")
+            self.warnings.append("guardrails unavailable: turn not run")
+            self.reply_with(say("APOLOGY", self.language), self.machine.rested)
+            raise _Done()
+        self.check, self.guard = check, check.guard
+        if check.care_reply:
+            self.spoken = harness_mode(check.language) or check.language
+            self.engine_label, self.route_name = "care_handoff", "guardrail:care"
+            reason = guardrails.care_escalation_reason(check) or "Customer needs care"
+            if self.active.get("uncertain"):
+                reason += (f"; an earlier write may be unconfirmed "
+                           f"(key {self.active['uncertain'].get('idempotency_key')})")
+            try:
+                await self.handoff(reason)
+            except Exception:                      # the caller still hears the care reply
+                logger.exception("care hand-off failed")
+                self.warnings.append("care hand-off failed; end_turn marks the call")
+            await _db(lambda s: ConfirmationService(s).cancel(self.vs_id, reason="caller needs care"))
+            self.move(State.ESCALATED)
+            self.close_status = "ESCALATED"
+            self.active["task"] = None
+            self.reply_with(check.care_reply, State.ESCALATED)
+            raise _Done()
+        if check.out_of_scope_reply:
+            self.spoken = harness_mode(check.language) or check.language
+            self.engine_label, self.route_name = "out_of_scope_guard", "guardrail:out_of_scope"
+            # nothing was asked of the account: a confirmation or task already open stays as it was
+            rest = self.snap["state"]
+            self.reply_with(check.out_of_scope_reply,
+                            rest if rest in (State.CONFIRMING, State.SPECIALIST_ACTIVE,
+                                             State.VERIFYING) else State.LISTENING)
+            raise _Done()
+
+    async def guard_confirmed(self, conf: dict[str, Any]) -> None:
+        """A caller's yes would run the waiting write. If this turn's guard would refuse that
+        write at the checkpoint, do not even mark it confirmed: an unclear yes is asked again
+        (the confirmation stays waiting); with care open the write is cancelled."""
+        if not self.guard:
+            return
+        tool, args = await _db(lambda s: (lambda r: (r.tool_name, dict(r.exec_args or {})))(
+            s.get(ToolConfirmation, conf["id"])))
+        refused = guard_refusal(self.guard, tool, args)
+        if refused is None:
+            return
+        mode = self.language
+        if refused["error"] == "LOW_CONFIDENCE":
+            self.warnings.append("a yes was not clear enough to run the write; asked again")
+            self.reply_with(say("CONFIRM_AGAIN", mode), State.CONFIRMING)
+            self.confirmation = {"confirmation_id": conf["id"], "read_back": conf["read_back"]}
+        else:
+            self.warnings.append(f"guard {refused['error']}: the waiting write was cancelled")
+            await _db(lambda s: ConfirmationService(s).cancel(
+                self.vs_id, reason=f"guard: {self.guard}"[:100]))
+            self._close_task("cancelled by guard")
+            self.move(State.RESPONDING)
+            self.reply_with(say("FAILED", mode), State.LISTENING)
+        raise _Done()
+
+    async def close_guard(self) -> None:
+        """After the turn: the confidence score, and escalation after repeated unclear turns
+        (``guardrails.end_turn``), from this turn's own tool calls."""
+        if self.check is None:
+            return
+        final = self.final_state or self.machine.rested
+        # a call already handed over (the hand-off tool marked it) or ended is not escalated twice
+        handed = self.handoff_ok or final in (State.COMPLETED, State.FAILED)
+        try:
+            traces = await _db(lambda s: _turn_traces(s, self.vs_id, self.turn_id))
+            self.confidence = await asyncio.to_thread(
+                guardrails.end_turn, self.vs_id, self.check, traces, handed_off=handed)
+        except Exception:
+            logger.exception("confidence not recorded")
+            self.warnings.append("confidence not recorded")
+            return
+        if self.confidence.get("escalated") and not handed and final not in TERMINAL:
+            # unclear twice in a row: end_turn marked the session; the call goes to a person
+            await _db(lambda s: ConfirmationService(s).cancel(self.vs_id, reason="escalated"))
+            self.close_status = "ESCALATED"
+            self.active["task"] = None
+            self.final_state = State.ESCALATED
+            self.machine.trail.append(State.ESCALATED.value)
+            self.reply = (self.reply + " " + say("HANDOFF", self.language)).strip()
+
     # -- 4. the decision loop ---------------------------------------------------------------------------------
     async def process(self) -> None:
         mode = self.language
         if self.snap["state"] in TERMINAL:
             self.reply_with(say("SESSION_ENDED", mode), self.snap["state"])
             return
+        await self.guard_turn()                  # deterministic safety, before any model
         if self.active.get("uncertain"):
             await self.reconcile_flow()
 
@@ -1069,6 +1207,15 @@ class _Turn:
             logger.exception("turn failed")
             self.warnings.append("unexpected error")
             self.reply_with(say("APOLOGY", self.language), self.machine.rested)
+        await self.close_guard()
+
+
+def _turn_traces(db, vs_id: str, turn_id: str) -> list[dict[str, Any]]:
+    """This turn's tool calls as ``{tool, result, status}`` (what the confidence score reads)."""
+    return [{"tool": c.tool_name, "result": c.result, "status": c.status}
+            for c in db.scalars(select(AgentToolCall).where(
+                AgentToolCall.session_id == vs_id, AgentToolCall.turn_id == turn_id
+            ).order_by(AgentToolCall.started_at))]
 
 
 def _request_facts(db, sr_id: str | None) -> dict[str, Any]:
@@ -1122,12 +1269,23 @@ def _outcome_sentence(facts: dict[str, Any], mode: str) -> str:
 # ---------------------------------------------------------------------------
 # entry point
 # ---------------------------------------------------------------------------
+async def open_session(account_id: str, session_id: str | None = None, *,
+                       channel: str = "CHAT") -> str:
+    """The harness call for this account (created under the coordinator if it is new), for a
+    channel that has to show a call id before the caller's first words."""
+    return await _db(_ensure_session, account_id, session_id, channel)
+
+
 async def run_turn(account_id: str, message: str, *, session_id: str | None = None,
-                   engine: Engine | None = None) -> TurnResult:
+                   engine: Engine | None = None, language: str | None = None,
+                   channel: str = "CHAT") -> TurnResult:
     """Run one caller utterance through the harness. Raises 409 TURN_IN_PROGRESS when
-    another turn on the same call holds the lease."""
+    another turn on the same call holds the lease.
+
+    ``language``: a language code the caller asked for (it starts the guardrails' choice of
+    language; the words the caller used still win). ``channel`` names a new call's channel."""
     engine = engine or get_engine()
-    vs_id = await _db(_ensure_session, account_id, session_id)
+    vs_id = await _db(_ensure_session, account_id, session_id, channel)
     ttl = (settings.harness_turn_deadline_s + settings.harness_lease_grace_s)
     token, version = await asyncio.to_thread(lease.acquire, vs_id, ttl)
     committed = False
@@ -1135,7 +1293,8 @@ async def run_turn(account_id: str, message: str, *, session_id: str | None = No
         snap = await _db(_snapshot, vs_id)
         turn = await _db(lambda s: ConversationStore(s).append_turn(vs_id, "CUSTOMER", message))
         turn_id, seq = turn.turn_id, turn.sequence_no
-        t = _Turn(engine, vs_id, account_id, message, token, snap, turn_id, seq)
+        t = _Turn(engine, vs_id, account_id, message, token, snap, turn_id, seq,
+                  requested_language=language)
         await t.run()
         result = await _commit(t, version)
         committed = True
@@ -1153,7 +1312,7 @@ async def _commit(t: _Turn, expected_version: int) -> TurnResult:
     fields = {
         "state": final.value, "active_task": active, "pending_intents": t.queue,
         "parked_tasks": t.parked, "entities": t.entities, "context_summary": t.summary or None,
-        "language": t.language, "active_agent": t.agent,
+        "language": t.spoken or t.language, "active_agent": t.agent,
         # Token and cost totals are not written here: ConversationStore.record_span rolls
         # each span up to the session, so adding them again would count them twice.
     }
@@ -1183,10 +1342,7 @@ async def _commit(t: _Turn, expected_version: int) -> TurnResult:
         if t.close_status:
             store.close_session(t.vs_id, status=t.close_status)
             memory.write_close_memory(db, t.vs_id)
-        traces = [{"tool": c.tool_name, "result": c.result, "status": c.status}
-                  for c in db.scalars(select(AgentToolCall).where(
-                      AgentToolCall.session_id == t.vs_id, AgentToolCall.turn_id == t.turn_id
-                  ).order_by(AgentToolCall.started_at))]
+        traces = _turn_traces(db, t.vs_id, t.turn_id)
         actions = [{"voice_action_id": a.voice_action_id, "action_type": a.action_type,
                     "reference_type": a.reference_type, "reference_id": a.reference_id,
                     "description": mask_text(a.description), "amount_paise": a.amount_paise}
@@ -1197,7 +1353,8 @@ async def _commit(t: _Turn, expected_version: int) -> TurnResult:
     traces, actions = await _db(finish)
     return TurnResult(
         session_id=t.vs_id, reply=t.reply, state=final.value, agent=t.agent,
-        language=t.language, route=t.route_name, confirmation=t.confirmation, tool_traces=traces,
-        logged_actions=actions, engine=f"harness:{t.engine.name}", input_tokens=t.in_tokens,
+        language=t.spoken or t.language, route=t.route_name, confirmation=t.confirmation,
+        tool_traces=traces, logged_actions=actions,
+        engine=t.engine_label or f"harness:{t.engine.name}", input_tokens=t.in_tokens,
         output_tokens=t.out_tokens, cost_usd_micros=t.cost, latency_ms=latency_ms,
-        prompt_hash=t.prompt_hash, warnings=t.warnings)
+        prompt_hash=t.prompt_hash, warnings=t.warnings, confidence=t.confidence)

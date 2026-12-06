@@ -33,6 +33,7 @@ from sqlalchemy import select
 from agents.config import ADK_APP_NAME, ADK_LIVE_MODEL, has_gemini_api_key
 from agents.instructions import build_outbound_task_brief, build_program_policy_brief
 from agents.runtime import (
+    _AGENT_META,
     _SESSION_SERVICE,
     _append_voice_turn_sync,
     _build_agent,
@@ -243,6 +244,43 @@ async def initiate_twilio_outbound_call(
     }
 
 
+async def _run_inbound_on_harness(websocket: WebSocket, account_id: str,
+                                  stream_sid: str | None) -> None:
+    """An inbound phone call, on the voice harness. Live audio for inbound returns with the
+    voice layer (W7): until then a call that sends audio is refused, and text events run
+    harness turns (the same turn the chat uses, on the TELEPHONY channel). The caller is not
+    treated as verified because the phone number matched: the harness asks."""
+    from agents.harness.llm import ModelFailed
+    from agents.harness.orchestrator import run_turn
+
+    vs_id: str | None = None
+    try:
+        while True:
+            evt = json.loads(await websocket.receive_text())
+            kind = evt.get("event")
+            if kind == "stop":
+                break
+            if kind == "media":
+                await websocket.close(code=4409, reason="INBOUND_LIVE_RETIRED")
+                return
+            if kind == "text" and evt.get("text"):
+                try:
+                    turn = await run_turn(account_id, evt["text"], session_id=vs_id,
+                                          channel="TELEPHONY")
+                except ModelFailed as exc:
+                    await websocket.send_json({"event": "error", "code": "NO_MODEL_CONFIGURED",
+                                               "message": str(exc)})
+                    continue
+                vs_id = turn.session_id
+                await websocket.send_json({"event": "transcript", "text": turn.reply,
+                                           "session_id": vs_id})
+    except (WebSocketDisconnect, json.JSONDecodeError):
+        pass
+    finally:
+        if vs_id:
+            await asyncio.to_thread(_close_voice_session_sync, vs_id)
+
+
 # ---------------------------------------------------------------------------
 # Twilio Media Streams Bidirectional WebSocket <-> Gemini Live API Bridge
 # ---------------------------------------------------------------------------
@@ -285,6 +323,11 @@ async def run_twilio_media_stream(websocket: WebSocket) -> None:
 
     if not account_id:
         await websocket.close(code=4404)
+        return
+
+    if mode_u not in _AGENT_META:
+        # an inbound call is the voice harness's: text turns only until the voice layer returns
+        await _run_inbound_on_harness(websocket, account_id, stream_sid)
         return
 
     vs_id, agent_code = await asyncio.to_thread(

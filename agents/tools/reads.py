@@ -10,7 +10,7 @@ import re
 from typing import Any
 
 from agents.gateway import DEFAULT_GATEWAY
-from agents.tools.context import current_context
+from agents.tools.context import LEGACY, current_context
 from agents.tools.registry import tool
 from cms.core.errors import ApiError
 
@@ -37,6 +37,17 @@ def valid_codes(*categories: str) -> list[str]:
     return sorted(code for code, entry in BY_CODE.items() if entry.category in categories)
 
 
+def _for_model(out: dict[str, Any]) -> dict[str, Any]:
+    """What the model reads. The outbound campaign agents (legacy mode) get rupee strings in
+    place of every ``*_paise`` field, so a live voice model never reads 3407648 paise as lakhs.
+    The harness's specialists keep the paise fields: their request specs name them."""
+    if current_context().mode != LEGACY:
+        return out
+    from agents.tools.live import _humanize_inr_payload
+
+    return _humanize_inr_payload(out)
+
+
 def _as_dict(obj: Any, fields: dict[str, tuple[str, Any]]) -> dict[str, Any]:
     if isinstance(obj, dict):
         return obj
@@ -54,7 +65,7 @@ def get_account_overview(account_id: str) -> dict[str, Any]:
     get = (lambda k: acc.get(k)) if isinstance(acc, dict) else (lambda k: getattr(acc, k, None))
     bal = view.get("balance")
     delinq = view.get("delinquency")
-    return {
+    return _for_model({
         "ok": True,
         "account_id": account_id,
         "status": get("account_status"),
@@ -81,7 +92,7 @@ def get_account_overview(account_id: str) -> dict[str, Any]:
         "block_codes": [b if isinstance(b, dict)
                         else {"alias": getattr(b, "block_code_alias_name", None)}
                         for b in view.get("block_codes") or []],
-    }
+    })
 
 
 @tool("answer_customer_query")
@@ -105,7 +116,7 @@ def answer_customer_query(account_id: str, query_code: str,
         ctx.session_id, action_type="QUERY", reference_type="SERVICE_REQUEST",
         reference_id=res.get("service_request_id"),
         description=f"Answered query {query_code.upper()}")
-    return {"ok": True, **res}
+    return _for_model({"ok": True, **res})
 
 
 @tool("list_waivable_transactions")
@@ -118,7 +129,7 @@ def list_waivable_transactions(account_id: str, fee_type: str = "") -> dict[str,
             account_id, fee_type=fee_type.upper() if fee_type else None)
     except ApiError as exc:
         return {"ok": False, "error": exc.code, "message": exc.message}
-    return {"ok": True, **res}
+    return _for_model({"ok": True, **res})
 
 
 @tool("check_permissible_policy")
@@ -134,7 +145,7 @@ def check_permissible_policy(account_id: str, service_request_code: str,
             requested_amount_paise=requested_amount_paise if requested_amount_paise > 0 else None)
     except ApiError as exc:
         return {"ok": False, "error": exc.code, "message": exc.message}
-    return {"ok": True, **res}
+    return _for_model({"ok": True, **res})
 
 
 @tool("list_cards")

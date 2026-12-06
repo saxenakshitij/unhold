@@ -12,6 +12,19 @@ from agents.telephony import (
 )
 
 
+def _script_a_balance_answer(engine, world):
+    """Two scripted turns: the question (the harness asks the caller to verify) and then the
+    caller's verification, after which the query specialist answers from Core CMS."""
+    from cms.tests.harness_support import coord, done, spec, tool, verify_details
+
+    engine.add(coord(intents=["OUTSTANDING_BALANCE"]))
+    engine.add(coord(verification=verify_details()),
+               spec("query_specialist",
+                    tool("answer_customer_query",
+                         {"account_id": world.acc, "query_code": "OUTSTANDING_BALANCE"}),
+                    done("DONE", "Your total outstanding is shown on your statement.")))
+
+
 def test_ulaw_pcm_audio_transcoding_roundtrip():
     # Generate 24 kHz sine-like PCM16 signal (300 samples -> 100 8kHz mu-law bytes)
     samples_24k = [int(8000 * ((i % 24) / 12.0 - 1.0)) for i in range(300)]
@@ -73,9 +86,14 @@ def test_twilio_inbound_webhook_and_config(client, session, account):
     assert "<Hangup/>" in r_unknown.text
 
 
-def test_twilio_media_stream_ws_and_session_issues_persistence(client, session, account):
-    acc = account["account"]
-    session.commit()
+def test_twilio_media_stream_ws_and_session_issues_persistence(client, voice_world, scripted_engine):
+    """An inbound phone call runs on the voice harness (text events until the voice layer
+    returns): the caller is asked to verify, the query is answered and logged, and the call is
+    on the TELEPHONY channel."""
+    from cms.tests.harness_support import DOB, MOBILE_LAST4
+
+    acc = type("Acc", (), {"account_id": voice_world.acc})
+    _script_a_balance_answer(scripted_engine, voice_world)
 
     session_id = None
     with client.websocket_connect("/api/cms/v1/telephony/twilio/stream") as ws:
@@ -93,8 +111,11 @@ def test_twilio_media_stream_ws_and_session_issues_persistence(client, session, 
             },
         })
         ws.send_json({"event": "text", "text": "What is my current balance?"})
+        asked = ws.receive_json()
+        assert asked["event"] == "transcript" and "date of birth" in asked["text"]
+        ws.send_json({"event": "text", "text": f"{DOB} {MOBILE_LAST4}"})
         resp = ws.receive_json()
-        assert resp["event"] == "transcript"
+        assert resp["event"] == "transcript" and resp["session_id"] == asked["session_id"]
         session_id = resp["session_id"]
         assert session_id
         ws.send_json({"event": "stop"})
@@ -105,7 +126,7 @@ def test_twilio_media_stream_ws_and_session_issues_persistence(client, session, 
     d = detail.json()
     assert d["session"]["channel"] == "TELEPHONY"
     assert d["session"]["status"] == "COMPLETED"
-    assert len(d["transcript"]) >= 2
+    assert d["agent"]["name"] and len(d["transcript"]) >= 4
     assert len(d["actions"]) >= 1
     assert d["issue_counts"]["total"] >= 1
     assert d["issue_counts"]["queries"] >= 1
@@ -119,7 +140,7 @@ def test_twilio_media_stream_ws_and_session_issues_persistence(client, session, 
     assert len(ij["queries"]) >= 1
 
 
-def test_inr_humanization_prevents_paise_as_lakhs(session, account):
+def test_inr_humanization_prevents_paise_as_lakhs(session, account, outbound_agent):
     """Tool outputs must replace raw *_paise integers with formatted INR strings."""
     from agents.tools import _format_inr, _humanize_inr_payload, answer_customer_query
 
@@ -143,9 +164,9 @@ def test_inr_humanization_prevents_paise_as_lakhs(session, account):
     assert res["result"]["total_outstanding_inr"].startswith("INR ")
 
 
-def test_kba_randomized_security_verification_and_fallback(session, account):
-    """Live voice KBA blocks account tools until caller answers a randomized security
-    question (with automatic fallback to another question on miss)."""
+def test_kba_randomized_security_verification_and_fallback(session, account, outbound_agent):
+    """Live voice KBA (outbound live calls) blocks account tools until caller answers a
+    randomized security question (with automatic fallback to another question on miss)."""
     from agents.tools import (
         CURRENT_ACCOUNT_ID,
         CURRENT_CALLER_VERIFIED,
@@ -236,7 +257,12 @@ def test_kba_randomized_security_verification_and_fallback(session, account):
 
 def test_live_ws_by_mobile_number_without_account_selection(client, session, account):
     """Connecting to /unhold/live?caller_phone=... resolves the customer by mobile
-    number and starts the session with KBA verification required."""
+    number and starts the session with KBA verification required. Live voice is for the
+    outbound campaign agents: an inbound live call is the voice harness's, and is refused
+    until its voice layer exists."""
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
+
     acc = account["account"]
     cust = account["customer"]
     session.commit()
@@ -250,6 +276,7 @@ def test_live_ws_by_mobile_number_without_account_selection(client, session, acc
     # Registered number connects directly without account_id and requires KBA
     with client.websocket_connect(
         f"/api/cms/v1/unhold/live?caller_phone={cust.customer_mobile_number}&actor=ops.one"
+        "&mode=PRE_DUE_REMINDER"
     ) as ws:
         sess = ws.receive_json()
         assert sess["type"] == "session"
@@ -258,19 +285,31 @@ def test_live_ws_by_mobile_number_without_account_selection(client, session, acc
         assert sess["kba_required"] is True
         ws.send_json({"type": "close"})
 
+    # an inbound live call is not run on the legacy runtime
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect(
+            f"/api/cms/v1/unhold/live?caller_phone={cust.customer_mobile_number}&actor=ops.one"
+        ):
+            pass
+    assert exc.value.code == 4409
 
-def test_session_detail_mood_csat_action_confidence_and_human_eval(client, session, account):
+
+def test_session_detail_mood_csat_action_confidence_and_human_eval(client, voice_world,
+                                                                    scripted_engine):
     """Session detail returns mood, agent CSAT, per-action confidence, issues, transcript,
     and supports human QA evaluation + model learning eval export."""
-    acc = account["account"]
-    session.commit()
+    from cms.tests.harness_support import DOB, MOBILE_LAST4
 
-    chat = client.post(
+    _script_a_balance_answer(scripted_engine, voice_world)
+    first = client.post(
         "/api/cms/v1/unhold/chat",
-        json={"account_id": acc.account_id, "message": "What is my total outstanding balance? Thank you!"},
-    )
-    assert chat.status_code == 200
-    sid = chat.json()["session_id"]
+        json={"account_id": voice_world.acc,
+              "message": "What is my total outstanding balance? Thank you!"})
+    assert first.status_code == 200
+    sid = first.json()["session_id"]
+    chat = client.post("/api/cms/v1/unhold/chat", json={
+        "account_id": voice_world.acc, "session_id": sid, "message": f"{DOB} {MOBILE_LAST4}"})
+    assert chat.status_code == 200 and chat.json()["state"] == "LISTENING"
 
     # 1. Fetch session detail -> mood, agent CSAT, action confidence, issues, transcript
     det = client.get(f"/api/cms/v1/unhold/sessions/{sid}")

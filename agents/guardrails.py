@@ -244,14 +244,22 @@ def score_turn(utterance: Confidence, tool_traces: list[dict[str, Any]]) -> Conf
     reasons = list(utterance.reasons)
     failed = [t for t in tool_traces or []
               if isinstance(t.get("result"), dict) and t["result"].get("ok") is False
-              and t["result"].get("error") not in ("LOW_CONFIDENCE", "CUSTOMER_NEEDS_CARE")]
+              # asking the caller to confirm is how a change normally starts, not a failure
+              and t["result"].get("error") not in (*GUARD_ERRORS, "NEEDS_CONFIRMATION")]
     if failed:
         score -= 15 * min(len(failed), 3)
         reasons.append(f"{len(failed)} action(s) failed or were refused")
     return Confidence(max(score, 0), tuple(reasons))
 
 
+GUARD_ERRORS = ("LOW_CONFIDENCE", "CUSTOMER_NEEDS_CARE", "OUT_OF_SCOPE")
+
+
 def guard_message(guard: str) -> dict[str, Any]:
+    if guard.startswith("OUT_OF_SCOPE"):
+        return {"ok": False, "error": "OUT_OF_SCOPE",
+                "message": ("That request is outside what this assistant handles. Nothing "
+                            "was changed.")}
     if guard == "LOW_CONFIDENCE":
         return {"ok": False, "error": "LOW_CONFIDENCE",
                 "message": ("Not sure what the customer wants. Ask them to confirm in their "
@@ -310,20 +318,29 @@ def begin_turn(account_id: str, session_id: str, message: str,
     return TurnCheck(utterance, signals, raised, guard, care_reply, lang, oos, oos_reply)
 
 
-def end_turn(session_id: str, check: TurnCheck,
-             tool_traces: list[dict[str, Any]]) -> dict[str, Any]:
-    """Record the turn's confidence; escalate after repeated low turns or a care stop."""
+def care_escalation_reason(check: TurnCheck) -> str | None:
+    """Why a care stop hands the call to a person (None when this turn is no care stop)."""
+    if not check.care_reply:
+        return None
+    return "Customer needs care: " + ", ".join(
+        s.signal_type.lower().replace("_", " ") for s in check.signals)
+
+
+def end_turn(session_id: str, check: TurnCheck, tool_traces: list[dict[str, Any]],
+             *, handed_off: bool = False) -> dict[str, Any]:
+    """Record the turn's confidence; escalate after repeated low turns or a care stop.
+
+    ``handed_off``: the call was already handed to a person this turn (the voice harness does
+    it through its hand-off tool). The score is recorded and the result still reports the
+    escalation, but the session is not marked, nor the action logged, a second time."""
     from agents.gateway import DEFAULT_GATEWAY
 
     turn = score_turn(check.utterance, tool_traces)
-    escalate_reason = None
-    if check.care_reply:
-        escalate_reason = "Customer needs care: " + ", ".join(
-            s.signal_type.lower().replace("_", " ") for s in check.signals)
+    escalate_reason = care_escalation_reason(check)
     streak = DEFAULT_GATEWAY.record_turn_confidence(session_id, turn.pct, turn.low)
     if not escalate_reason and streak >= ESCALATE_AFTER_LOW_TURNS:
         escalate_reason = f"Low confidence on {streak} turns in a row"
-    if escalate_reason:
+    if escalate_reason and not handed_off:
         DEFAULT_GATEWAY.mark_session_escalated(session_id, escalate_reason)
         DEFAULT_GATEWAY.record_voice_action(
             session_id, action_type="ESCALATION", reference_type="VOICE_SESSION",

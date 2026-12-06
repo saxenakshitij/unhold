@@ -137,6 +137,8 @@ def test_every_example_passes_or_fails_the_real_validation_as_stated(db_ready):
 
     checked = 0
     for spec in rs.load_all().values():
+        if spec.kind == "query":                 # a read: nothing to validate before it is raised
+            continue
         examples = spec.get("examples") or {}
         assert examples.get("valid"), f"{spec.code} has no valid example"
         for example in examples["valid"]:

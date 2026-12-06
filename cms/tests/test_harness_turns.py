@@ -508,6 +508,7 @@ def test_a_request_without_a_template_uses_the_model_wording_until_specs_are_com
         world, monkeypatch):
     from cms.domain import request_specs
 
+    monkeypatch.setattr(request_specs, "COVERAGE_COMPLETE", False)     # the transitional mode
     monkeypatch.setattr(request_specs, "get", lambda code: None)       # as if CARD_BLOCK had no spec
     res = reach_confirmation(world, model_says="Shall I block the card ending 4242?")
     assert res.state == "CONFIRMING" and "Shall I block the card ending 4242?" in res.reply
@@ -825,10 +826,11 @@ def test_a_genuinely_new_request_while_an_offer_waits_moves_on(world):
 
 # ---- fail closed: a code without a pinned spec never reaches a specialist ------------------
 def test_a_code_without_a_pinned_spec_is_refused_and_no_specialist_runs(world, monkeypatch):
-    from cms.domain import request_specs
+    from agents.harness import orchestrator
 
-    monkeypatch.setattr(request_specs, "SPEC_REQUIRED_AGENTS",
-                        request_specs.SPEC_REQUIRED_AGENTS | {"credit_specialist"})
+    real = orchestrator.supported_codes
+    monkeypatch.setattr(orchestrator, "supported_codes",
+                        lambda s, agent: set() if agent == "credit_specialist" else real(s, agent))
     engine = ScriptedEngine([coord(intents=["LIMIT_INCREASE"], verification=verify_details())])
     res = run(world, engine, f"raise my limit, born {DOB}, mobile ends {MOBILE_LAST4}")
     assert res.reply == say("NOT_YET", "en-IN") and res.state == "LISTENING"
@@ -837,13 +839,14 @@ def test_a_code_without_a_pinned_spec_is_refused_and_no_specialist_runs(world, m
 
 
 def test_the_coordinator_is_not_offered_codes_that_have_no_pinned_spec(world, monkeypatch, session):
-    from cms.domain import request_specs
+    from sqlalchemy import select as _select
+
+    from cms.models import VoiceAgent
     from cms.services import prompt_manager as pm
 
-    monkeypatch.setattr(request_specs, "SPEC_REQUIRED_AGENTS",
-                        request_specs.SPEC_REQUIRED_AGENTS | {"credit_specialist"})
-    from cms.models import VoiceAgent
-
-    direction = session.scalar(select(VoiceAgent.direction).where(VoiceAgent.agent_code == "coordinator"))
+    real = pm.supported_codes
+    monkeypatch.setattr(pm, "supported_codes",
+                        lambda s, agent: set() if agent == "credit_specialist" else real(s, agent))
+    direction = session.scalar(_select(VoiceAgent.direction).where(VoiceAgent.agent_code == "coordinator"))
     table = pm.routing_table(session, direction, "coordinator")
     assert "credit_specialist" not in table and "CARD_BLOCK" in table["card_specialist"]

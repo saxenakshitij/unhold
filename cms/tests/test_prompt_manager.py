@@ -365,13 +365,17 @@ def test_a_code_that_changes_owner_moves_in_the_coordinators_table_with_no_promp
 
     # Ownership moves (Core UPDATE: released configs are frozen against ORM edits, and this
     # test is only about what the coordinator is told, not about the release process).
+    pin = world["svc"].active("query_specialist").config["specs"]["TICKET_STATUS"]
     for agent, change in (("query_specialist", lambda c: c - {"TICKET_STATUS"}),
                           ("servicing_specialist", lambda c: c | {"TICKET_STATUS"})):
         version = world["svc"].active(agent)
         owns = sorted(change(set(version.config["owns_codes"])))
+        specs = dict(version.config.get("specs") or {})
+        if agent == "servicing_specialist":              # the new owner pins the spec (fail closed otherwise)
+            specs["TICKET_STATUS"] = pin
         session.execute(update(AgentVersion).where(
             AgentVersion.agent_version_id == version.agent_version_id)
-            .values(config={**version.config, "owns_codes": owns}))
+            .values(config={**version.config, "owns_codes": owns, "specs": specs}))
     session.expire_all()
 
     after = prompt(session, world, "coordinator")

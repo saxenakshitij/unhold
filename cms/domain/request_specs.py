@@ -32,9 +32,9 @@ from cms.domain.catalogue import BY_CODE
 SPECS_DIR = BASE_DIR / "specs" / "requests"
 SCHEMA_PATH = BASE_DIR / "specs" / "request_spec.schema.json"
 
-#: Flipped to True when every non-query code has a spec (end of W6 slice 3). Until then a
-#: missing spec is reported by ``coverage`` but does not block a release.
-COVERAGE_COMPLETE = False
+#: True once every catalogue code an inbound specialist owns has a spec (W6 slice 3): a missing
+#: spec is then a release blocker and the harness refuses the code (fail closed).
+COVERAGE_COMPLETE = True
 
 #: Fail closed: for these agents a request code runs through the harness only if the agent's ACTIVE
 #: version pins a published spec for it (the coordinator is not offered the code, and the harness

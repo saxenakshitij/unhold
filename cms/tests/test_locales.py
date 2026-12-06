@@ -207,3 +207,22 @@ def test_a_version_without_locale_pins_is_refused(session):
     config.pop("locales")
     draft = svc.create_draft("loan_specialist", config, actor="maker", change_note="no pins")
     assert svc.problems(draft) == ["config is missing 'locales'"]
+
+
+# ---- the script a caller writes in decides the language where it can -------------------------
+@pytest.mark.parametrize("text,expected", [
+    ("मेरा कार्ड खो गया है", "hi-IN"), ("मेरा card block कर दो", "hi-IN"), ("मेरा card kho gaya hai", None),
+    ("my card is lost", None), ("Mera card kho gaya hai", None), ("1234 4242", None), ("", None)])
+def test_devanagari_is_hindi_and_latin_text_is_left_to_the_model(text, expected):
+    assert locale.locale_for_script(text) == expected
+
+
+def test_another_script_resolves_only_when_one_locale_uses_it(packs):
+    ta = packs / "ta-IN"
+    shutil.copytree(packs / "hi-IN", ta)
+    meta = yaml.safe_load((ta / "locale.yaml").read_text(encoding="utf-8"))
+    meta.update(id="ta-IN", name="Tamil", script="Taml")
+    (ta / "locale.yaml").write_text(yaml.safe_dump(meta, allow_unicode=True), encoding="utf-8")
+    locale.reload()
+    assert locale.locale_for_script("என் அட்டை தொலைந்துவிட்டது") == "ta-IN"
+    assert locale.locale_for_script("मेरा कार्ड खो गया है") == "hi-IN"

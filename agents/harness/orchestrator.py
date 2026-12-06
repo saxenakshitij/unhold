@@ -72,7 +72,8 @@ DENIED: the program policy or a rule says no, or there is nothing to change (alr
 DONE: you have everything the caller asked for (answers, figures). Not for a change: a change is DONE only after the system has made it, which is not your step.
 HANDOFF: a person must take over. FAILED: you could not do it and nothing changed.
 follow_up_intents: something else the caller now needs, such as CARD_BLOCK after a fraud report.
-Never say a change is made unless a tool result shows it. Changes need the caller's yes first."""
+Never say a change is made unless a tool result shows it. Changes need the caller's yes first.
+The system reads every change back itself and asks the caller to confirm, from what you passed to the tool. So never ask "shall I go ahead?" or "is this the card?" before raising a change: as soon as you have what the tool needs, call it, then finish with NEEDS_CONFIRMATION. Ask the caller a question only for information you are missing, and never for something they already said (see the conversation)."""
 #: Protect first, report second: stop further use of a card before filing the complaint.
 SAFETY_ORDER = ("CARD_BLOCK", "TEMP_CARD_BLOCK_UNBLOCK", "PERM_CARD_BLOCK_UNBLOCK",
                 "ACCOUNT_TEMP_BLOCK", "FRAUD")
@@ -223,6 +224,9 @@ class _Turn:
         #: The caller spoke verification details this turn: the stored utterance is replaced
         #: wholesale (a bare four-digit number cannot be found by pattern masking).
         self.redact_customer_turn = False
+        #: the digits the caller spoke *as verification* (kept only for this turn, in memory):
+        #: they are never a card lookup key, whichever digits the same sentence also holds
+        self._verification_digits: set[str] = set()
         self._owners: dict[str, list[str]] | None = None
 
     # -- bookkeeping --------------------------------------------------------------
@@ -300,6 +304,11 @@ class _Turn:
             extra.append(f"OPEN TASK: {task['code']} ({task['status']}) with {task['agent']}")
         if self.snap["conf"]:
             extra.append("A CONFIRMATION IS WAITING FOR THE CALLER'S ANSWER.")
+        elif self.active.get("offer"):
+            offer = self.active["offer"]
+            extra.append(f"AN OFFER IS WAITING FOR THE CALLER'S ANSWER: the assistant just offered "
+                         f"to help with {offer['code']}. confirmation yes if the caller accepts, "
+                         f"no if they decline; anything else is none.")
         if self.queue:
             extra.append("QUEUED REQUESTS: " + ", ".join(i["code"] for i in self.queue))
         user_text = ctxmod.user_message(history, self.message, *extra)
@@ -330,6 +339,11 @@ class _Turn:
             spoken = out.verification
             if spoken and (spoken.dob or spoken.card_last4 or spoken.mobile_last4):
                 self.redact_customer_turn = True
+                # only digits actually in this sentence: a model may fill card_last4 from an
+                # earlier turn, and that must not hide the card the caller named before
+                said = self.message.translate(ctxmod.DEVANAGARI_DIGITS)
+                self._verification_digits = {d for d in (spoken.card_last4, spoken.mobile_last4)
+                                             if d and d in said}
             kept = out.model_copy(update={"verification": None})
             self._span("coordinator", "COORDINATOR", result, version_id=prompt.agent_version_id,
                        prompt_hash=prompt.prompt_hash,
@@ -393,6 +407,80 @@ class _Turn:
                 if (op := db.get(Operation, r.operation_id)) is not None
                 and op.status == "COMPLETED"]
 
+    # -- 2b. which card: found by the harness, never guessed ---------------------------------------
+    @staticmethod
+    def _needs_card(code: str) -> bool:
+        spec = request_specs.get(code)
+        return bool(spec) and any(r["field"] == "card_id" and r["source"] == "tool:list_cards"
+                                  and not r.get("optional") for r in spec.get("required", []))
+
+    def _card_label(self, card: dict[str, Any]) -> str:
+        network = readback.NETWORKS.get(str(card.get("network", "")).upper(),
+                                        str(card.get("network", "")).title())
+        return locale.text("CARD_LABEL", self.language, variant=network,
+                           last4=locale.digits(str(card.get("last4", "")), self.language))
+
+    async def resolve_card(self, task: dict[str, Any], prefix: str) -> None:
+        """For a request that acts on one card: when the caller has said the last four digits,
+        look the card up through the same checkpoint the specialist uses (allow-list,
+        verification, account scope, trace) and hand the result to the specialist, so it does not
+        ask what it was already told. No digits: ask once. No match or several: ask. Never
+        picks a card on its own, and never invents a lookup path around the tool controls."""
+        code, mode = task["code"], self.language
+        if not self._needs_card(code) or task.get("card"):
+            return
+        # an utterance that also carried verification details is never stored or shown to a
+        # model, but it may still say which card: its other four-digit numbers count, the
+        # verification digits do not
+        digits = await _db(lambda s: ctxmod.four_digit_mentions(
+            s, self.vs_id, since_seq=task.get("started_seq"), exclude_turn_id=self.turn_id,
+            current=self.message, ignore=self._verification_digits))
+        if not digits:
+            if task.get("card_asked"):                  # asked once: the caller does not know them
+                task["card_unknown"] = True
+                return
+            task["card_asked"], task["status"] = True, "NEED_INFO"
+            self.reply_with(prefix + say("ASK_CARD_DIGITS", mode), State.SPECIALIST_ACTIVE)
+            raise _Done()
+        if not self.deadline.can_start(1.0):
+            return                                      # no time: the specialist will look itself
+        ctx = await self._ctx(task["agent"], code)
+        found: dict[str, dict[str, Any]] = {}
+        for last4 in digits[:3]:
+            try:
+                res = await asyncio.wait_for(
+                    asyncio.to_thread(_call_tool, REGISTRY["list_cards"].wrapped, ctx,
+                                      account_id=self.account_id, last4=last4),
+                    timeout=self.deadline.budget(settings.harness_specialist_timeout_s))
+            except Exception:                           # timeout or a crash: fall back, never block
+                res = {"ok": False, "error": "LOOKUP_FAILED"}
+            if res.get("ok") is False:
+                self.warnings.append(f"card lookup failed: {res.get('error')}")
+                task["card_lookup_failed"] = True
+                return
+            for card in res.get("matches") or []:
+                found[card["card_id"]] = card
+        task.pop("card_lookup_failed", None)
+        if not found:
+            task["status"] = "NEED_INFO"
+            self.reply_with(prefix + say("CARD_NO_MATCH", mode, last4=locale.digits(digits[0], mode)),
+                            State.SPECIALIST_ACTIVE)
+            raise _Done()
+        if len(found) > 1:
+            labels = []
+            for card in found.values():
+                expiry = card.get("expiry")
+                labels.append(self._card_label(card) + (
+                    ", " + locale.text("CARD_EXPIRY", mode, expiry=expiry) if expiry else ""))
+            task["status"] = "NEED_INFO"
+            self.reply_with(prefix + say("ASK_CARD_WHICH", mode,
+                                         cards=f" {locale.text('WORD_OR', mode)} ".join(labels)),
+                            State.SPECIALIST_ACTIVE)
+            raise _Done()
+        card = next(iter(found.values()))
+        task["card"] = {"card_id": card["card_id"], "last4": card["last4"],
+                        "network": card.get("network"), "status": card.get("status")}
+
     # -- 3. the specialist -----------------------------------------------------------------------
     async def run_specialist(self, task: dict[str, Any]) -> SpecialistResult:
         if not self.deadline.can_start(SPECIALIST_MIN_S):
@@ -404,8 +492,22 @@ class _Turn:
         history = await _db(lambda s: ctxmod.history_block(
             s, self.vs_id, exclude_turn_id=self.turn_id, max_turns=ctxmod.SPECIALIST_TURNS,
             since_seq=task.get("started_seq")))
+        # what the caller said to verify is never shown to a model: the request is in the history
+        current = "[the caller has just verified]" if self.redact_customer_turn else self.message
+        hint = ""
+        if task.get("card"):
+            c = task["card"]
+            hint = (f"RESOLVED CARD (looked up by the system on this account): card_id={c['card_id']}, "
+                    f"{c.get('network')} ending {c['last4']}, status {c.get('status')}. Use this card_id. "
+                    "Do not call list_cards and do not ask which card.")
+        elif task.get("card_unknown"):
+            hint = ("The caller does not know the card's digits. Call list_cards with no digits, "
+                    "describe each active card by network and last four digits, and ask which one.")
+        elif task.get("card_lookup_failed"):
+            hint = "The system's card lookup failed. Call list_cards yourself with the digits the caller said."
         user_text = ctxmod.user_message(
-            history, self.message, f"TASK: {code}" + (f" - {task['summary']}" if task.get("summary") else ""))
+            history, current, f"TASK: {code}" + (f" - {task['summary']}" if task.get("summary") else ""),
+            hint)
         ctx = await self._ctx(agent, code, intent_id=task.get("retry_intent_id"))
         tools = adk_tools(agent)
         hint = SPECIALIST_CONTRACT
@@ -502,14 +604,41 @@ class _Turn:
             return SAFETY_ORDER.index(i["code"]) if i["code"] in SAFETY_ORDER else len(SAFETY_ORDER)
         return sorted(intents, key=rank)          # stable: same rank keeps the order spoken
 
-    def _merge_queue(self, new_items: list[contracts.Intent]) -> None:
+    def _merge_queue(self, new_items: list[contracts.Intent], after: str | None = None,
+                     card: dict[str, Any] | None = None) -> None:
+        """Add requested intents to the queue. ``after`` marks a follow-up a specialist
+        proposed while working on that request: it is dropped if that request is declined."""
         have = {i["code"] for i in self.queue}
         for item in new_items:
             if item.code in BY_CODE and item.code not in have:
                 summary = "" if self.redact_customer_turn else mask_text(item.summary)
-                self.queue.append({"code": item.code, "summary": summary})
+                entry = {"code": item.code, "summary": summary, "seq": self.turn_seq}
+                if after:
+                    entry["after"] = after
+                    if card:                       # a proposal about the same card is not re-asked
+                        entry["card"] = card
+                self.queue.append(entry)
                 have.add(item.code)
         self.queue = self._order(self.queue)
+
+    def _queue_offers(self, code: str | None, exec_args: dict[str, Any] | None) -> None:
+        """What the request's spec says to offer once it is done, decided from the arguments
+        the caller confirmed (for example reason_code LOST, STOLEN or DAMAGED), never from
+        a model's wording. So a replacement is never offered to a caller who merely wants to
+        stop using a card."""
+        spec = request_specs.get(code or "")
+        queued = {i["code"] for i in self.queue}
+        values = readback.values_of(spec, exec_args or {}) if spec else {}
+        card = (self.active.get("task") or {}).get("card")
+        for rule in (spec.get("after_success") or []) if spec else []:
+            wanted = {str(v).upper() for v in rule["when"]["in"]}
+            on = str(values.get(rule["when"]["field"]) or "").upper() in wanted
+            if on and rule["offer"] in BY_CODE and rule["offer"] not in queued and rule["offer"] != code:
+                entry = {"code": rule["offer"], "summary": "", "seq": self.turn_seq, "after": code or ""}
+                if card:                      # the same card: the caller is not asked again
+                    entry["card"] = card
+                self.queue.append(entry)
+                queued.add(rule["offer"])
 
     def _close_task(self, outcome: str, ref: Any = None) -> None:
         task = self.active.get("task") or {}
@@ -536,13 +665,18 @@ class _Turn:
             task = self.active["task"]
             task["turns"] = int(task.get("turns", 0)) + 1
         else:
+            # the specialist reads the conversation from where the request was first stated,
+            # which can be turns earlier (the caller had to verify first)
             task = {"code": code, "agent": owner, "summary": target.get("summary", ""),
-                    "status": "NEED_INFO", "started_seq": self.turn_seq, "turns": 1}
+                    "status": "NEED_INFO", "started_seq": target.get("seq", self.turn_seq), "turns": 1}
+            if target.get("card"):
+                task["card"] = target["card"]
             self.active["task"] = task
         if task["turns"] > MAX_TASK_TURNS:
             await self.escalate("too many turns on one request", "HANDOFF")
         self.move(State.SPECIALIST_ACTIVE)
         self.agent, self.route_name = owner, f"specialist:{owner}"
+        await self.resolve_card(task, prefix)           # may ask the caller and end the turn
         result = await self.run_specialist(task)
         await self.after_specialist(result, task, prefix)
 
@@ -554,7 +688,7 @@ class _Turn:
             self.entities[str(key)[:48]] = {
                 "value": mask_json(value), "source": "CONVERSATION", "authoritative": False,
                 "observed_at": datetime.now(timezone.utc).isoformat()}
-        self._merge_queue(result.follow_ups)
+        self._merge_queue(result.follow_ups, after=task["code"], card=task.get("card"))
         self.queue = [i for i in self.queue if i["code"] != task["code"]]
 
         if status == "NO_TIME":
@@ -644,10 +778,10 @@ class _Turn:
             raise _Done()
         self._span(f"execute:{tool}", "TOOL", None, meta={
             "latency_ms": int((time.monotonic() - started) * 1000), "ok": bool(result.get("ok"))})
-        await self.finish_confirmed(conf, result, task_ref)
+        await self.finish_confirmed(conf, result, task_ref, exec_args)
 
     async def finish_confirmed(self, conf: dict[str, Any], result: dict[str, Any],
-                               task_ref: str | None) -> None:
+                               task_ref: str | None, exec_args: dict[str, Any] | None = None) -> None:
         mode = self.language
         self.move(State.RESPONDING)
         if result.get("ok") is not False:
@@ -660,12 +794,18 @@ class _Turn:
                 self.reply_with(say("FAILED", mode), State.LISTENING)
                 return
             facts = await _db(lambda s: _request_facts(s, sr_id))
+            self._queue_offers(task_ref, exec_args)
             self._close_task("done", facts.get("number"))
             # The outcome of a change is stated in fixed words built only from the database
             # (what it was, its number, whether it is done or waiting). A model never words it:
             # the first live run had one claim a card was blocked when only a complaint was filed.
-            self.reply_with(_outcome_sentence(facts, mode) + " " + say("ANYTHING_ELSE", mode),
-                            State.LISTENING)
+            tail = say("ANYTHING_ELSE", mode)
+            if self.queue:
+                # something else was asked for or proposed: offer it, never start it unasked
+                offer = self.queue.pop(0)
+                self.active["offer"] = {k: v for k, v in offer.items() if k in ("code", "summary", "card")}
+                tail = say("OFFER_NEXT", mode, name=locale.request_name(offer["code"], mode))
+            self.reply_with(_outcome_sentence(facts, mode) + " " + tail, State.LISTENING)
             return
         error = str(result.get("error") or "")
         if error in RETRYABLE_ERRORS:               # the confirmation stays CONFIRMED: retry, same key
@@ -726,7 +866,8 @@ class _Turn:
             # a confirmation changes the account: the caller's own words must agree
             self.warnings.append("coordinator read a yes that the words do not contain")
             coord = coord.model_copy(update={"confirmation": "none"})
-        self.language = mode = coord.language
+        # the script the caller used decides when it can (Devanagari is Hindi); else the model
+        self.language = mode = locale.locale_for_script(self.message) or coord.language
         codes = [i.code for i in coord.intents]
         account_intents = [i for i in coord.intents if i.code in BY_CODE]
         task = self.active.get("task")
@@ -735,7 +876,9 @@ class _Turn:
         if "HUMAN" in codes:
             await self.escalate("the caller asked for a human", "HANDOFF")
 
-        self._merge_queue(coord.intents)        # kept even if verification fails this turn
+        # kept even if verification fails this turn. A model often restates the request in hand
+        # while the caller is only saying yes: that is not a new request.
+        self._merge_queue([i for i in coord.intents if not (task and i.code == task["code"])])
         prefix = "" if self.verified else await self.try_verify(coord)
 
         switched = coord.topic_switch or bool(
@@ -748,6 +891,8 @@ class _Turn:
                     return
                 if coord.confirmation == "no":
                     await _db(lambda s: ConfirmationService(s).cancel(self.vs_id, reason="caller declined"))
+                    if task:     # what was proposed alongside it goes with it
+                        self.queue = [i for i in self.queue if i.get("after") != task["code"]]
                     self._close_task("declined by caller")
                     self.move(State.RESPONDING)
                     self.reply_with(say("CANCELLED", mode), State.LISTENING)
@@ -766,6 +911,30 @@ class _Turn:
 
         if "CLOSING" in codes and not account_intents:
             return await self.close_call(coord)
+
+        offer = self.active.get("offer")
+        if offer:
+            self.active["offer"] = None              # an offer is answered or let go, once
+            named = {i.code for i in account_intents}
+            # a model often answers an offer by restating it as an intent (with or without a yes)
+            accepted = ((named == {offer["code"]} and coord.confirmation != "no")
+                        or (not named and coord.confirmation == "yes"))
+            if accepted:
+                self.queue = [i for i in self.queue if i["code"] != offer["code"]]
+                self.queue.insert(0, {k: v for k, v in offer.items() if k in ("code", "summary", "card")})
+            elif coord.confirmation == "no" and named <= {offer["code"]}:
+                self.queue = [i for i in self.queue if i["code"] != offer["code"]]
+                self.move(State.RESPONDING)
+                if self.queue:                       # something else is waiting: offer that next
+                    nxt = self.queue.pop(0)
+                    self.active["offer"] = {k: v for k, v in nxt.items() if k in ("code", "summary", "card")}
+                    self.reply_with(say("OFFER_NEXT", mode, name=locale.request_name(nxt["code"], mode)),
+                                    State.LISTENING)
+                else:
+                    self.reply_with(say("OK_ANYTHING_ELSE", mode), State.LISTENING)
+                return
+            else:                                    # the caller moved on: proposals go with the offer
+                self.queue = [i for i in self.queue if "after" not in i]
 
         sticky = bool(task and task.get("status") == "NEED_INFO" and not switched
                       and (not account_intents or task["code"] in [i.code for i in account_intents]))
@@ -861,12 +1030,14 @@ def _outcome_sentence(facts: dict[str, Any], mode: str) -> str:
     ref = locale.reference(facts.get("number") or "", mode) if facts.get("number") else ""
     if facts.get("status") in ("RESOLVED", "EXECUTED", "CLOSED", "APPROVED"):
         return say("DONE_ACTION", mode, action=action, ref=ref)
+    # waiting for approval says so; a request that is only open with our team says that
+    approval = facts.get("status") == "PENDING_APPROVAL"
     due = facts.get("due")
     if due is not None:
-        return say("PENDING_ACTION", mode, action=action, ref=ref,
+        return say("PENDING_ACTION" if approval else "TEAM_ACTION", mode, action=action, ref=ref,
                    date=locale.spoken_date(due.date() if hasattr(due, "date") else due, mode,
                                            today=datetime.now(timezone.utc).date()))
-    return say("PENDING_ACTION_NODATE", mode, action=action, ref=ref)
+    return say("PENDING_ACTION_NODATE" if approval else "TEAM_ACTION_NODATE", mode, action=action, ref=ref)
 
 
 # ---------------------------------------------------------------------------

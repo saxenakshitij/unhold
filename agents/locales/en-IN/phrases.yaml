@@ -32,4 +32,17 @@ REFUSED: I could not do that. {reason}
 DONE_REF: Done. Your request number is {ref}.
 YOUR_REQUEST: your request
 CARD_LABEL: the {variant} card ending {last4}
-...
+OFFER_NEXT: Next, would you like me to help with {name}?
+OK_ANYTHING_ELSE: Okay. Is there anything else I can help with?
+EFFECT_NOW: It takes effect straight away.
+EFFECT_APPROVAL: It needs approval from our team, usually within {sla}.
+STATE_ON: 'on'
+STATE_OFF: 'off'
+CARD_ALL: all your usable cards
+TEAM_ACTION: 'I have raised this: {action}. Your request number is {ref}. Our team will take it up and it is expected by {date}.'
+TEAM_ACTION_NODATE: 'I have raised this: {action}. Your request number is {ref}. Our team will take it up.'
+ASK_CARD_DIGITS: Please tell me the last four digits of the card.
+CARD_NO_MATCH: I could not find a card ending {last4} on your account. Please tell me the last four digits again.
+ASK_CARD_WHICH: 'More than one card matches. Which one do you mean: {cards}?'
+WORD_OR: or
+CARD_EXPIRY: expiring {expiry}

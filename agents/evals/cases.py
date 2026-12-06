@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from cms.core.config import BASE_DIR
 from cms.core.ids import new
@@ -39,8 +39,20 @@ class Turn(_Strict):
 
 
 class ExpectedRequest(_Strict):
-    code: str
+    code: str | None = None
+    #: any of these counts (codes the catalogue leaves overlapping, such as SET and UPDATE)
+    code_in: list[str] | None = None
     count: int = 1
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "ExpectedRequest":
+        if bool(self.code) == bool(self.code_in):
+            raise ValueError("give exactly one of code / code_in")
+        return self
+
+    @property
+    def codes(self) -> set[str]:
+        return {self.code} if self.code else set(self.code_in or [])
     status_in: list[str] | None = None
 
 

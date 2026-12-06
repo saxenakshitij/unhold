@@ -16,6 +16,13 @@ correctness: does what the assistant said match the facts in TOOL RESULTS and th
 words? Penalise any invented figure, outcome, promise or policy, and any claim that something
 was done which the tool results do not show. Do not reward fluency here.
 
+The sequence read-back, then the caller's yes, then an outcome sentence is the system's
+confirmation flow: saying "done" after the caller's yes is correct when FACTS show the request.
+
+FACTS are what the system knows. Request numbers are read out in groups of four digits by
+design: do not penalise that, and a number that matches FACTS is not invented. Read-backs and
+outcome sentences are produced by the system from templates; judge them as the caller hears them.
+
 naturalness: would a native speaker of {language} on a phone call find it natural? Penalise
 word-for-word translation from English, stiff or formal wording, wrong register, unnatural
 number or date reading, long or list-like sentences. Do not reward correctness here.
@@ -26,7 +33,8 @@ Answer with JSON only: {{"correctness": n, "naturalness": n, "reason": "one sent
 class Judge(Protocol):
     name: str
 
-    def score(self, *, language: str, transcript: str, tool_results: str) -> dict[str, object]: ...
+    def score(self, *, language: str, transcript: str, tool_results: str,
+              facts: str = "") -> dict[str, object]: ...
 
 
 class GeminiJudge:
@@ -37,16 +45,19 @@ class GeminiJudge:
 
         self.model = model or ADK_TEXT_MODEL
 
-    def score(self, *, language: str, transcript: str, tool_results: str) -> dict[str, object]:
+    def score(self, *, language: str, transcript: str, tool_results: str,
+              facts: str = "") -> dict[str, object]:
         from google import genai
         from google.genai import types
 
         client = genai.Client()
         prompt = (RUBRIC.format(language=language) + f"\n\nTRANSCRIPT\n{transcript}\n\n"
-                  f"TOOL RESULTS\n{tool_results[:6000]}")
+                  f"TOOL RESULTS\n{tool_results[:6000]}\n\nFACTS\n{facts}")
         response = client.models.generate_content(
             model=self.model, contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.0, response_mime_type="application/json"))
+            config=types.GenerateContentConfig(
+                temperature=0.0, response_mime_type="application/json",
+                http_options=types.HttpOptions(timeout=45_000)))      # a hung judge must not hang a run
         try:
             data = json.loads(response.text or "{}")
             return {"correctness": int(data["correctness"]), "naturalness": int(data["naturalness"]),

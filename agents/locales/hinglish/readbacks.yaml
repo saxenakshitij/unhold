@@ -1,1 +1,17 @@
-CARD_BLOCK: Main {card} abhi block kar dunga, aur yeh turant kaam karna band kar dega. Kya main aage badhoon?
+CARD_BLOCK: Main {card} block kar dunga. {effect} Kya main aage badhoon?
+CARD_UNBLOCK: Main {card} par laga block hatane ka request karunga. {effect} Kya main aage badhoon?
+TEMP_CARD_BLOCK_UNBLOCK_BLOCK: Main {card} ko pause kar dunga, jab tak aap ise dobara on nahi karte yeh use nahi hoga. {effect} Kya main aage badhoon?
+TEMP_CARD_BLOCK_UNBLOCK_UNBLOCK: Main {card} ko dobara on kar dunga. {effect} Kya main aage badhoon?
+PERM_CARD_BLOCK_UNBLOCK: Main {card} ko hamesha ke liye block kar dunga. Ise wapas nahi kiya ja sakta. {effect} Kya main aage badhoon?
+CARD_REPLACEMENT: Main {card} ki jagah naya card mangwaunga. Naya card issue hone par purana card band ho jayega. {effect} Kya main aage badhoon?
+CARD_ACTIVATION: Main {card} activate kar dunga. {effect} Kya main aage badhoon?
+CARD_PIN_RESET: Main aapke registered mobile par {card} ka naya PIN set karne ka link bhejunga. Kya main aage badhoon?
+CARD_UPGRADE_TO: Main {card} ko {variant} variant mein upgrade karne ka request karunga. {effect} Kya main aage badhoon?
+CARD_UPGRADE_NEXT: Main {card} ko agle variant mein upgrade karne ka request karunga. {effect} Kya main aage badhoon?
+SUPPLEMENTARY_CARD: Main aapke {relationship} {name} ke liye supplementary card ka request karunga. {effect} Kya main aage badhoon?
+ADDON_CARD: Main aapke {relationship} {name} ke liye add-on card ka request karunga. {effect} Kya main aage badhoon?
+DOMESTIC_INTL_USAGE: Main {cards} par {scope} usage {state} kar dunga. {effect} Kya main aage badhoon?
+CHANNEL_LIMIT_TOGGLE: Main {channel} ko {state} karne ka request karunga. Kya main aage badhoon?
+CHANNEL_LIMIT_SET: Main {channel} ki limit per transaction {per} aur roz ki {daily} karne ka request karunga. {effect} Kya main aage badhoon?
+UPI_HANDLE_TOGGLE: Main aapki credit line par UPI {state} kar dunga. {effect} Kya main aage badhoon?
+CHANNEL_LIMIT_UPDATE: Main {channel} ko {state} karne aur limit per transaction {per} tatha roz ki {daily} rakhne ka request karunga. {effect} Kya main aage badhoon?

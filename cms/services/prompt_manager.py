@@ -160,6 +160,26 @@ def routing_table(session: Session, direction: str, exclude: str) -> dict[str, l
     return {agent: sorted(codes) for agent, codes in sorted(table.items())}
 
 
+def route_hints(session: Session, direction: str, exclude: str) -> dict[str, str]:
+    """code -> the one-line hint from the spec its owner's ACTIVE version pinned, so what the
+    coordinator reads is released the same way as everything else."""
+    hints: dict[str, str] = {}
+    for code, agents in code_owners(session, direction=direction).items():
+        owner = next((a for a in agents if a != exclude), None)
+        if owner is None:
+            continue
+        version = session.scalar(
+            select(AgentVersion).join(VoiceAgent, VoiceAgent.voice_agent_id == AgentVersion.voice_agent_id)
+            .where(VoiceAgent.agent_code == owner, AgentVersion.status == "ACTIVE"))
+        digest = ((version.config if version else {}) or {}).get("specs", {}).get(code)
+        row = digest and session.scalar(select(RequestSpec).where(
+            RequestSpec.code == code, RequestSpec.content_hash == digest))
+        hint = row and (row.content or {}).get("route_hint")
+        if hint:
+            hints[code] = hint
+    return hints
+
+
 def _policy_text(item: dict[str, Any]) -> str:
     p: Policy = item["policy"]
     if item["kind"] == "REQUEST":
@@ -346,6 +366,7 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
     specs = _pinned_specs(session, version, owned)
     routing = routing_table(session, agent.direction, agent.agent_code) \
         if agent.kind == "coordinator" else {}
+    hints = route_hints(session, agent.direction, agent.agent_code) if routing else {}
     budget = budget_for(agent.kind)
     dropped: list[str] = []
     warnings: list[str] = []
@@ -378,7 +399,9 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
         if routing:
             built.append(("REQUEST CODES", "Use only these codes in intents; the system picks "
                           "the specialist.\n" + "\n".join(
-                              f"{agent}: {', '.join(codes)}" for agent, codes in routing.items())))
+                              f"{agent}: " + ", ".join(
+                                  f"{c} ({hints[c]})" if c in hints else c for c in codes)
+                              for agent, codes in routing.items())))
         built.append(("LIVE CONTEXT", _render_items(context + memory)))
         return built
 

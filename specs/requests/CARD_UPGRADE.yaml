@@ -1,0 +1,96 @@
+code: CARD_UPGRADE
+kind: request
+version: 1
+intent: Move the customer to the next card variant the program offers.
+journeys:
+- card.upgrade
+preconditions:
+  verification: required
+  policy_checks:
+  - disallow_current_delinquency
+  - max_historic_dpd
+  - min_account_age_days
+  - max_utilisation_pct
+  - disallow_restrictive_block_code
+  - disallow_open_duplicate
+  - cooldown_days
+  account:
+  - the program has an upgrade path and the card is not on its top variant
+required:
+- field: card_id
+  type: record_id
+  source: tool:list_cards
+  ask: Which card is it? You can tell me the last four digits.
+- field: target_variant
+  type: text
+  source: cms
+  optional: true
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: identify_card
+  tool: list_cards
+  do: Find the card by its last four digits. If the caller does not know which, describe each active card by network
+    and last four digits and ask. Never ask for the full card number.
+- step: check_policy
+  tool: check_permissible_policy
+  do: Call check_permissible_policy for CARD_UPGRADE. If it is not permitted, finish with status DENIED and explain
+    the reason in plain words, never the thresholds.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with CARD_UPGRADE, the card_id and, if the policy names it, the target_variant. It
+    returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the policy says the upgrade is not allowed
+  then: refuse
+  note: Finish with status DENIED and give the reason in plain words. Never reveal thresholds or suggest workarounds.
+- when: the policy names the next variant
+  then: explain
+  note: Say which variant it is and any fee a tool returned before the read-back; never invent a fee.
+- when: the caller asks for a variant the program does not offer
+  then: explain
+  note: Say what the next variant is.
+confirmation:
+  template: CARD_UPGRADE
+  variants:
+  - present: target_variant
+    suffix: TO
+  - suffix: NEXT
+  args:
+    card:
+      field: card_id
+      render: card
+    variant:
+      field: target_variant
+      render: text
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CARD_UPGRADE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The upgrade waits for approval; no promise is made about the outcome.
+examples:
+  valid:
+  - parameters:
+      card_id: '{card_id}'
+  invalid:
+  - parameters:
+      card_id: '{card_id}'
+      target_variant: NOT_A_VARIANT
+    error: UNKNOWN_VARIANT

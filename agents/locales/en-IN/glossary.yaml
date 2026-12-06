@@ -14,3 +14,10 @@ request_number: request number
 approval: approval
 reference: reference
 complaint: complaint
+channel_pos: card machines
+channel_contactless: tap payments
+channel_online: online payments
+channel_upi: UPI
+channel_atm: ATM withdrawals
+scope_domestic: domestic
+scope_international: international

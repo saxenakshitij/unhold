@@ -1,0 +1,83 @@
+code: CARD_UNBLOCK
+kind: request
+version: 1
+route_hint: lift a block the customer did not apply themselves (bank or review block); needs approval
+intent: Lift a block on a card so it can be used again, for example a block made by mistake.
+journeys:
+- card.pause_or_mistake
+preconditions:
+  verification: required
+  account:
+  - the card has a block that can be lifted here
+  - a permanently blocked card cannot be unblocked
+required:
+- field: card_id
+  type: record_id
+  source: tool:list_cards
+  ask: Which card is it? You can tell me the last four digits.
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: identify_card
+  tool: list_cards
+  do: Find the card by its last four digits. If the caller does not know which, describe each active card by network
+    and last four digits and ask. Never ask for the full card number.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with CARD_UNBLOCK, the card_id from list_cards and the reason in the caller's words.
+    It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the unblock request and reports its real status from the operation record.
+decision_rules:
+- when: the card has no block on it
+  then: explain
+  note: Nothing to lift. Finish with status DENIED and tell the caller the card is not blocked.
+- when: the card is permanently blocked
+  then: explain
+  note: A permanent block cannot be lifted here. Finish with status DENIED and say so plainly; suggest no workaround.
+- when: the caller wants a pause they can undo rather than an unblock
+  then: offer
+  note: Use TEMP_CARD_BLOCK_UNBLOCK instead.
+confirmation:
+  template: CARD_UNBLOCK
+  args:
+    card:
+      field: card_id
+      render: card
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CARD_UNBLOCK
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A colleague approves lifting the block; the caller is told the real status and when to expect it.
+examples:
+  valid:
+  - parameters:
+      card_id: '{card_id}'
+    setup:
+    - card_blocked
+  invalid:
+  - parameters:
+      card_id: '{card_id}'
+    error: NO_ACTIVE_CARD_BLOCK
+  - parameters:
+      card_id: '{card_id}'
+    setup:
+    - card_perm_blocked
+    error: PERM_BLOCK_IRREVERSIBLE
+  - parameters: {}
+    error: CARD_REQUIRED

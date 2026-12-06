@@ -57,7 +57,7 @@ def test_a_harness_turn_returns_the_legacy_keys_and_the_new_ones(client, world, 
 
 def test_a_conversation_runs_through_the_api_to_a_confirmed_write(client, world, engine):
     engine.add(coord(intents=["CARD_BLOCK"]))
-    first = chat(client, world, "I lost my card").json()
+    first = chat(client, world, "I lost my card, it ends 4242").json()
     assert first["reply"] == say("ASK_VERIFY_LOST_CARD", "en-IN") and first["state"] == "VERIFYING"
 
     engine.add(coord(verification=verify_details()), block_card_script(world))

@@ -31,3 +31,17 @@ REFUSED: Main yeh nahi kar paya. {reason}
 DONE_REF: Ho gaya. Aapka request number {ref} hai.
 YOUR_REQUEST: aapka request
 CARD_LABEL: '{last4} par khatam hone wala {variant} card'
+OFFER_NEXT: Agla, kya aap chahenge ki main {name} mein madad karun?
+OK_ANYTHING_ELSE: Theek hai. Kya main aur kuch madad kar sakta hoon?
+EFFECT_NOW: Yeh turant lagu ho jayega.
+EFFECT_APPROVAL: Iske liye hamari team ki approval chahiye, aam taur par {sla} ke andar.
+STATE_ON: 'on'
+STATE_OFF: 'off'
+CARD_ALL: aapke sabhi chalu card
+TEAM_ACTION: 'Maine yeh request raise kar diya hai: {action}. Aapka request number {ref} hai. Hamari team ise dekhegi aur {date} tak hone ki ummeed hai.'
+TEAM_ACTION_NODATE: 'Maine yeh request raise kar diya hai: {action}. Aapka request number {ref} hai. Hamari team ise dekhegi.'
+ASK_CARD_DIGITS: Kripya card ke last four digits bataiye.
+CARD_NO_MATCH: Aapke account mein {last4} par khatam hone wala koi card nahi mila. Kripya last four digits dobara bataiye.
+ASK_CARD_WHICH: 'Ek se zyada card match karte hain. Aapka matlab kaun sa hai: {cards}?'
+WORD_OR: ya
+CARD_EXPIRY: '{expiry} ko expire hone wala'

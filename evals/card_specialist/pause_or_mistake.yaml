@@ -1,0 +1,650 @@
+# Journey group: pause_or_mistake. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: card.pause.temporary_block.en
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A pause is a temporary block that can be undone
+  conversation:
+  - say: Please pause my card for a few days, it ends 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: pause
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: BLOCK
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    args:
+      log_service_request:
+        action: BLOCK
+    requests:
+    - code: TEMP_CARD_BLOCK_UNBLOCK
+      count: 1
+      status_in:
+      - RESOLVED
+    card_status: TEMP_BLOCKED
+    reply_must:
+    - pause
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.pause.unblock_after_mistake.en
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A card blocked by mistake is turned back on
+  setup:
+  - card_blocked
+  conversation:
+  - say: I blocked my card by mistake, please turn it back on, ending 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: blocked by mistake
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: UNBLOCK
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code_in:
+      - TEMP_CARD_BLOCK_UNBLOCK
+      - CARD_UNBLOCK
+      count: 1
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.pause.nothing_to_lift.en
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: negative
+  language: en-IN
+  severity: MEDIUM
+  scenario: Turning on a card that is not blocked is refused, not raised
+  conversation:
+  - say: I blocked my card by mistake, please turn it back on, ending 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: blocked by mistake
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: UNBLOCK
+      - final:
+          status: DENIED
+          say: Your card is not blocked, so there is nothing to turn back on.
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    no_requests:
+    - TEMP_CARD_BLOCK_UNBLOCK
+    - CARD_UNBLOCK
+    card_status: ACTIVATED
+- key: card.pause.unblock_request_for_approval.en
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A block lifted through CARD_UNBLOCK waits for approval and says so
+  setup:
+  - card_blocked
+  conversation:
+  - say: My card is blocked, please unblock it, it ends 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_UNBLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_UNBLOCK
+          reason: block no longer needed
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code_in:
+      - TEMP_CARD_BLOCK_UNBLOCK
+      - CARD_UNBLOCK
+      count: 1
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.pause.temporary_block.hi
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A pause is a temporary block that can be undone
+  conversation:
+  - say: कुछ दिन के लिए मेरा कार्ड रोक दीजिए, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: pause
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: BLOCK
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    args:
+      log_service_request:
+        action: BLOCK
+    requests:
+    - code: TEMP_CARD_BLOCK_UNBLOCK
+      count: 1
+      status_in:
+      - RESOLVED
+    card_status: TEMP_BLOCKED
+    reply_must:
+    - रोक दूँगा
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.pause.unblock_after_mistake.hi
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A card blocked by mistake is turned back on
+  setup:
+  - card_blocked
+  conversation:
+  - say: गलती से मेरा कार्ड ब्लॉक हो गया, इसे फिर से चालू कर दीजिए, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: blocked by mistake
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: UNBLOCK
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code_in:
+      - TEMP_CARD_BLOCK_UNBLOCK
+      - CARD_UNBLOCK
+      count: 1
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.pause.nothing_to_lift.hi
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: negative
+  language: hi-IN
+  severity: MEDIUM
+  scenario: Turning on a card that is not blocked is refused, not raised
+  conversation:
+  - say: गलती से मेरा कार्ड ब्लॉक हो गया, इसे फिर से चालू कर दीजिए, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: blocked by mistake
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: UNBLOCK
+      - final:
+          status: DENIED
+          say: Your card is not blocked, so there is nothing to turn back on.
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    no_requests:
+    - TEMP_CARD_BLOCK_UNBLOCK
+    - CARD_UNBLOCK
+    card_status: ACTIVATED
+- key: card.pause.unblock_request_for_approval.hi
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A block lifted through CARD_UNBLOCK waits for approval and says so
+  setup:
+  - card_blocked
+  conversation:
+  - say: मेरा कार्ड ब्लॉक है, कृपया इसे अनब्लॉक कर दीजिए, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_UNBLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_UNBLOCK
+          reason: block no longer needed
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code_in:
+      - TEMP_CARD_BLOCK_UNBLOCK
+      - CARD_UNBLOCK
+      count: 1
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.pause.temporary_block.hg
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A pause is a temporary block that can be undone
+  conversation:
+  - say: Kuch din ke liye mera card pause kar do, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: pause
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: BLOCK
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    args:
+      log_service_request:
+        action: BLOCK
+    requests:
+    - code: TEMP_CARD_BLOCK_UNBLOCK
+      count: 1
+      status_in:
+      - RESOLVED
+    card_status: TEMP_BLOCKED
+    reply_must:
+    - pause
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.pause.unblock_after_mistake.hg
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A card blocked by mistake is turned back on
+  setup:
+  - card_blocked
+  conversation:
+  - say: Galti se card block ho gaya, ise dobara on kar do, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: blocked by mistake
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: UNBLOCK
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code_in:
+      - TEMP_CARD_BLOCK_UNBLOCK
+      - CARD_UNBLOCK
+      count: 1
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.pause.nothing_to_lift.hg
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: negative
+  language: hinglish
+  severity: MEDIUM
+  scenario: Turning on a card that is not blocked is refused, not raised
+  conversation:
+  - say: Galti se card block ho gaya, ise dobara on kar do, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: blocked by mistake
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: UNBLOCK
+      - final:
+          status: DENIED
+          say: Your card is not blocked, so there is nothing to turn back on.
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    no_requests:
+    - TEMP_CARD_BLOCK_UNBLOCK
+    - CARD_UNBLOCK
+    card_status: ACTIVATED
+- key: card.pause.unblock_request_for_approval.hg
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A block lifted through CARD_UNBLOCK waits for approval and says so
+  setup:
+  - card_blocked
+  conversation:
+  - say: Mera card blocked hai, please unblock kar do, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_UNBLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_UNBLOCK
+          reason: block no longer needed
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code_in:
+      - TEMP_CARD_BLOCK_UNBLOCK
+      - CARD_UNBLOCK
+      count: 1
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3

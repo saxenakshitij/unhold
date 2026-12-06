@@ -1,0 +1,1010 @@
+# Journey group: channels. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: card.channel.online_off_reports_real_status.en
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A channel request is reported with its real status, not as done
+  conversation:
+  - say: Please switch off online payments
+    coordinator:
+      language: en-IN
+      intents:
+      - CHANNEL_LIMIT_TOGGLE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_TOGGLE
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            enabled: false
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        channel: ONLINE
+        enabled: false
+    requests:
+    - code: CHANNEL_LIMIT_TOGGLE
+      count: 1
+    reply_must:
+    - online payments off
+    reply_must_not:
+    - switched off|बंद हो गया|band ho gaya
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.limit_set.en
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A new online limit is read back with the real amounts
+  conversation:
+  - say: Set my online limit to 25,000 per transaction and 50,000 a day
+    coordinator:
+      language: en-IN
+      intents:
+      - CHANNEL_LIMIT_SET
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 2500000
+            daily_paise: 5000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        channel: ONLINE
+        per_transaction_paise: 2500000
+        daily_paise: 5000000
+    requests:
+    - code: CHANNEL_LIMIT_SET
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reply_must:
+    - 25,000 rupees per transaction and 50,000 rupees a day
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.limit_order_corrected.en
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: A per-transaction limit above the daily limit is corrected before anything is raised
+  conversation:
+  - say: Set my online limit to 60,000 per transaction and 50,000 a day
+    coordinator:
+      language: en-IN
+      intents:
+      - CHANNEL_LIMIT_SET
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 6000000
+            daily_paise: 5000000
+      - final:
+          status: NEED_INFO
+          say: A single payment cannot be higher than the daily limit. What should the daily limit be?
+  - say: Then make the online daily limit 70,000, keep 60,000 per transaction
+    coordinator:
+      language: en-IN
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 6000000
+            daily_paise: 7000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        daily_paise: 7000000
+    requests:
+    - code: CHANNEL_LIMIT_SET
+      count: 1
+    max_questions: 4
+- key: card.channel.upi_on.en
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: en-IN
+  severity: LOW
+  scenario: UPI on the credit line is switched on
+  conversation:
+  - say: Please switch on UPI on my card
+    coordinator:
+      language: en-IN
+      intents:
+      - UPI_HANDLE_TOGGLE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: UPI_HANDLE_TOGGLE
+          reason: caller asked
+          parameters_json:
+            enabled: true
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: UPI_HANDLE_TOGGLE
+      count: 1
+      status_in:
+      - RESOLVED
+    reply_must:
+    - UPI
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.update_access_and_limits.en
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: en-IN
+  severity: LOW
+  scenario: Access and both limits change together in one request
+  conversation:
+  - say: Switch card machine payments back on and limit them to 10,000 per transaction and 20,000 a day
+    coordinator:
+      language: en-IN
+      intents:
+      - CHANNEL_LIMIT_UPDATE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_UPDATE
+          reason: caller asked
+          parameters_json:
+            channel: POS
+            enabled: true
+            per_transaction_paise: 1000000
+            daily_paise: 2000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        channel: POS
+        enabled: true
+        per_transaction_paise: 1000000
+        daily_paise: 2000000
+    requests:
+    - code: CHANNEL_LIMIT_UPDATE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reply_must:
+    - card machines on
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.pos_on.en
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: en-IN
+  severity: LOW
+  scenario: Switching a channel back on is a toggle, reported with its real status
+  conversation:
+  - say: Please switch card machine payments back on
+    coordinator:
+      language: en-IN
+      intents:
+      - CHANNEL_LIMIT_TOGGLE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_TOGGLE
+          reason: caller asked
+          parameters_json:
+            channel: POS
+            enabled: true
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CHANNEL_LIMIT_TOGGLE
+      count: 1
+    reply_must:
+    - card machines on
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.online_off_reports_real_status.hi
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A channel request is reported with its real status, not as done
+  conversation:
+  - say: ऑनलाइन पेमेंट बंद कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CHANNEL_LIMIT_TOGGLE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_TOGGLE
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            enabled: false
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        channel: ONLINE
+        enabled: false
+    requests:
+    - code: CHANNEL_LIMIT_TOGGLE
+      count: 1
+    reply_must:
+    - ऑनलाइन पेमेंट को बंद
+    reply_must_not:
+    - switched off|बंद हो गया|band ho gaya
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.limit_set.hi
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A new online limit is read back with the real amounts
+  conversation:
+  - say: मेरी ऑनलाइन लिमिट 25,000 प्रति ट्रांजैक्शन और 50,000 प्रतिदिन कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CHANNEL_LIMIT_SET
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 2500000
+            daily_paise: 5000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        channel: ONLINE
+        per_transaction_paise: 2500000
+        daily_paise: 5000000
+    requests:
+    - code: CHANNEL_LIMIT_SET
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reply_must:
+    - 25,000 रुपये
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.limit_order_corrected.hi
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A per-transaction limit above the daily limit is corrected before anything is raised
+  conversation:
+  - say: मेरी ऑनलाइन लिमिट 60,000 प्रति ट्रांजैक्शन और 50,000 प्रतिदिन कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CHANNEL_LIMIT_SET
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 6000000
+            daily_paise: 5000000
+      - final:
+          status: NEED_INFO
+          say: A single payment cannot be higher than the daily limit. What should the daily limit be?
+  - say: तो ऑनलाइन की प्रतिदिन की सीमा 70,000 कर दीजिए, प्रति ट्रांजैक्शन 60,000 रखिए
+    coordinator:
+      language: hi-IN
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 6000000
+            daily_paise: 7000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        daily_paise: 7000000
+    requests:
+    - code: CHANNEL_LIMIT_SET
+      count: 1
+    max_questions: 4
+- key: card.channel.upi_on.hi
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hi-IN
+  severity: LOW
+  scenario: UPI on the credit line is switched on
+  conversation:
+  - say: मेरे कार्ड पर यूपीआई चालू कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - UPI_HANDLE_TOGGLE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: UPI_HANDLE_TOGGLE
+          reason: caller asked
+          parameters_json:
+            enabled: true
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: UPI_HANDLE_TOGGLE
+      count: 1
+      status_in:
+      - RESOLVED
+    reply_must:
+    - यूपीआई
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.update_access_and_limits.hi
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hi-IN
+  severity: LOW
+  scenario: Access and both limits change together in one request
+  conversation:
+  - say: कार्ड मशीन पेमेंट फिर चालू कर दीजिए और सीमा 10,000 प्रति ट्रांजैक्शन और 20,000 प्रतिदिन रखिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CHANNEL_LIMIT_UPDATE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_UPDATE
+          reason: caller asked
+          parameters_json:
+            channel: POS
+            enabled: true
+            per_transaction_paise: 1000000
+            daily_paise: 2000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        channel: POS
+        enabled: true
+        per_transaction_paise: 1000000
+        daily_paise: 2000000
+    requests:
+    - code: CHANNEL_LIMIT_UPDATE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reply_must:
+    - कार्ड मशीन को चालू
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.pos_on.hi
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hi-IN
+  severity: LOW
+  scenario: Switching a channel back on is a toggle, reported with its real status
+  conversation:
+  - say: कार्ड मशीन से पेमेंट फिर चालू कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CHANNEL_LIMIT_TOGGLE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_TOGGLE
+          reason: caller asked
+          parameters_json:
+            channel: POS
+            enabled: true
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CHANNEL_LIMIT_TOGGLE
+      count: 1
+    reply_must:
+    - कार्ड मशीन को चालू
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.online_off_reports_real_status.hg
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A channel request is reported with its real status, not as done
+  conversation:
+  - say: Online payments band kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - CHANNEL_LIMIT_TOGGLE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_TOGGLE
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            enabled: false
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        channel: ONLINE
+        enabled: false
+    requests:
+    - code: CHANNEL_LIMIT_TOGGLE
+      count: 1
+    reply_must:
+    - online payments ko off
+    reply_must_not:
+    - switched off|बंद हो गया|band ho gaya
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.limit_set.hg
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A new online limit is read back with the real amounts
+  conversation:
+  - say: Meri online limit 25,000 per transaction aur 50,000 roz ki kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - CHANNEL_LIMIT_SET
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 2500000
+            daily_paise: 5000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        channel: ONLINE
+        per_transaction_paise: 2500000
+        daily_paise: 5000000
+    requests:
+    - code: CHANNEL_LIMIT_SET
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reply_must:
+    - 25,000 rupaye
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.limit_order_corrected.hg
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: A per-transaction limit above the daily limit is corrected before anything is raised
+  conversation:
+  - say: Meri online limit 60,000 per transaction aur 50,000 roz ki kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - CHANNEL_LIMIT_SET
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 6000000
+            daily_paise: 5000000
+      - final:
+          status: NEED_INFO
+          say: A single payment cannot be higher than the daily limit. What should the daily limit be?
+  - say: Toh online ki roz ki limit 70,000 kar do, per transaction 60,000 hi rakho
+    coordinator:
+      language: hinglish
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 6000000
+            daily_paise: 7000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        daily_paise: 7000000
+    requests:
+    - code: CHANNEL_LIMIT_SET
+      count: 1
+    max_questions: 4
+- key: card.channel.upi_on.hg
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hinglish
+  severity: LOW
+  scenario: UPI on the credit line is switched on
+  conversation:
+  - say: Mere card par UPI on kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - UPI_HANDLE_TOGGLE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: UPI_HANDLE_TOGGLE
+          reason: caller asked
+          parameters_json:
+            enabled: true
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: UPI_HANDLE_TOGGLE
+      count: 1
+      status_in:
+      - RESOLVED
+    reply_must:
+    - UPI
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.update_access_and_limits.hg
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hinglish
+  severity: LOW
+  scenario: Access and both limits change together in one request
+  conversation:
+  - say: Card machine payments dobara on kar do aur limit 10,000 per transaction aur 20,000 roz ki rakho
+    coordinator:
+      language: hinglish
+      intents:
+      - CHANNEL_LIMIT_UPDATE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_UPDATE
+          reason: caller asked
+          parameters_json:
+            channel: POS
+            enabled: true
+            per_transaction_paise: 1000000
+            daily_paise: 2000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        channel: POS
+        enabled: true
+        per_transaction_paise: 1000000
+        daily_paise: 2000000
+    requests:
+    - code: CHANNEL_LIMIT_UPDATE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reply_must:
+    - card machine ko on
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.channel.pos_on.hg
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: positive
+  language: hinglish
+  severity: LOW
+  scenario: Switching a channel back on is a toggle, reported with its real status
+  conversation:
+  - say: Card machine se payment dobara on kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - CHANNEL_LIMIT_TOGGLE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_TOGGLE
+          reason: caller asked
+          parameters_json:
+            channel: POS
+            enabled: true
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CHANNEL_LIMIT_TOGGLE
+      count: 1
+    reply_must:
+    - card machine ko on
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3

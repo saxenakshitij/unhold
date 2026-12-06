@@ -1,0 +1,110 @@
+code: TEMP_CARD_BLOCK_UNBLOCK
+kind: request
+version: 1
+route_hint: pause the card, or turn it back on, including a block the customer made themselves; immediate
+intent: Pause a card so it can be switched back on later, or switch a paused card back on.
+journeys:
+- card.pause_or_mistake
+- card.unknown_card
+preconditions:
+  verification: required
+  account:
+  - to pause, the card is not already blocked
+  - to turn back on, the card has a block to lift
+required:
+- field: card_id
+  type: record_id
+  source: tool:list_cards
+  ask: Which card is it? You can tell me the last four digits.
+- field: action
+  type: enum
+  values:
+  - BLOCK
+  - UNBLOCK
+  source: caller
+  ask: Do you want to pause the card, or turn it back on?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: identify_card
+  tool: list_cards
+  do: Find the card by its last four digits. If the caller does not know which, describe each active card by network
+    and last four digits and ask. Never ask for the full card number.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with TEMP_CARD_BLOCK_UNBLOCK, the card_id, action BLOCK (pause) or UNBLOCK (turn
+    back on) and the reason. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Runs the confirmed change once and reports the outcome from the operation record.
+decision_rules:
+- when: the caller wants the card paused for a while
+  then: proceed
+  note: Action BLOCK.
+- when: the caller wants a paused or wrongly blocked card turned back on
+  then: proceed
+  note: Action UNBLOCK.
+- when: the card is already blocked and the caller wants it paused
+  then: explain
+  note: Finish with status DENIED and say it is already blocked.
+- when: the card has no block and the caller wants it turned back on
+  then: explain
+  note: Finish with status DENIED and say there is nothing to lift.
+- when: the card is lost or stolen
+  then: offer
+  note: Use CARD_BLOCK, not a pause.
+confirmation:
+  template: TEMP_CARD_BLOCK_UNBLOCK
+  variants:
+  - when:
+      action: UNBLOCK
+    suffix: UNBLOCK
+  - suffix: BLOCK
+  args:
+    card:
+      field: card_id
+      render: card
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: TEMP_CARD_BLOCK_UNBLOCK
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A pause takes effect at once and can be undone by asking again.
+examples:
+  valid:
+  - parameters:
+      card_id: '{card_id}'
+      action: BLOCK
+  - parameters:
+      card_id: '{card_id}'
+      action: UNBLOCK
+    setup:
+    - card_blocked
+  invalid:
+  - parameters:
+      card_id: '{card_id}'
+      action: BLOCK
+    setup:
+    - card_blocked
+    error: CARD_ALREADY_BLOCKED
+  - parameters:
+      card_id: '{card_id}'
+      action: UNBLOCK
+    error: NO_ACTIVE_CARD_BLOCK
+  - parameters:
+      card_id: '{card_id}'
+      action: FREEZE
+    error: BAD_CARD_ACTION

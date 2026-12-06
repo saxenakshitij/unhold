@@ -1,0 +1,86 @@
+code: SUPPLEMENTARY_CARD
+kind: request
+version: 1
+route_hint: a card for a family member in the account holder's name
+intent: Issue a supplementary card to a family member of the account holder.
+journeys:
+- card.add_family_card
+preconditions:
+  verification: required
+  policy_checks:
+  - disallow_current_delinquency
+  - min_cycle_txn_count
+  - min_cycle_txn_value_paise
+  - max_historic_dpd
+  - disallow_restrictive_block_code
+  account:
+  - the program policy allows it
+  - the card is for a relative of the account holder
+required:
+- field: holder_name
+  type: text
+  source: caller
+  ask: What name should be on the card?
+- field: relationship
+  type: text
+  source: caller
+  ask: How is this person related to you?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: check_policy
+  tool: check_permissible_policy
+  do: First, before asking the caller anything, call check_permissible_policy for SUPPLEMENTARY_CARD. If it is not
+    permitted, finish with status DENIED and explain the reason in plain words, never the thresholds.
+- step: collect
+  do: 'Only if it is permitted: ask for the holder''s name and relationship, one question at a time.'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with SUPPLEMENTARY_CARD, the holder_name, the relationship and the reason. It returns
+    NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the policy says it is not allowed
+  then: refuse
+  note: Finish with status DENIED and give the reason in plain words, never the thresholds.
+- when: the person is not a relative of the account holder
+  then: refuse
+  note: An add-on card is only for a relative; say so and finish with status DENIED.
+- when: the caller asks whether it will be approved
+  then: explain
+  note: Never promise approval; say the team decides.
+confirmation:
+  template: SUPPLEMENTARY_CARD
+  args:
+    name:
+      field: holder_name
+      render: text
+    relationship:
+      field: relationship
+      render: text
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: SUPPLEMENTARY_CARD
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The request may wait for approval; the caller is told the real status.
+examples:
+  valid:
+  - parameters:
+      holder_name: Asha Test
+      relationship: spouse

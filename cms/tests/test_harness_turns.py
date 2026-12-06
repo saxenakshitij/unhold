@@ -68,7 +68,7 @@ def test_an_account_request_is_not_routed_until_the_caller_is_verified(world):
 
 
 def test_a_lost_card_asks_for_the_mobile_not_the_card(world):
-    res = run(world, ScriptedEngine([coord(intents=["CARD_BLOCK"])]), "I lost my card")
+    res = run(world, ScriptedEngine([coord(intents=["CARD_BLOCK"])]), "I lost my card, it ends 4242")
     assert res.reply == say("ASK_VERIFY_LOST_CARD", "en-IN")
     assert "mobile" in res.reply and "card" not in res.reply.replace("lost card", "")
 
@@ -85,7 +85,7 @@ def test_verifying_then_routing_in_one_turn_and_the_details_are_kept_nowhere(wor
         coord(intents=["CARD_BLOCK"]),
         coord(verification=verify_details()),
         block_card_script(world)])
-    run(world, engine, "I lost my card")
+    run(world, engine, "I lost my card, it ends 4242")
     res = run(world, engine, f"my date of birth is {DOB} and my mobile ends {MOBILE_LAST4}")
     assert res.reply.startswith(say("VERIFIED", "en-IN")) and res.state == "CONFIRMING"
     assert res.route == "specialist:card_specialist"
@@ -102,13 +102,13 @@ def test_verifying_then_routing_in_one_turn_and_the_details_are_kept_nowhere(wor
     # the utterance that carried the details is replaced wholesale, so even the bare
     # four digits (which no pattern can find) are not at rest
     customer_turns = [t.text for t in turns(world.sid) if t.speaker == "CUSTOMER"]
-    assert customer_turns == ["I lost my card", "[caller gave verification details]"]
+    assert customer_turns == ["I lost my card, it ends 4242", "[caller gave verification details]"]
 
 
 def test_the_coordinators_raw_verification_output_is_never_traced(world):
     engine = ScriptedEngine([coord(intents=["CARD_BLOCK"]), coord(verification=verify_details()),
                              block_card_script(world)])
-    run(world, engine, "lost card")
+    run(world, engine, "lost card, it ends 4242")
     run(world, engine, "details")
     coordinator_spans = [s for s in spans(world.sid) if s.name == "coordinator"]
     assert coordinator_spans and all("dob" not in json.dumps(s.span_metadata) for s in coordinator_spans)
@@ -373,8 +373,12 @@ def test_the_outcome_of_a_change_is_stated_from_the_database_not_a_model(world):
     waiting = {"number": 7, "code": "CHANNEL_LIMIT_TOGGLE", "action": "Switch a channel",
                "status": "OPEN",
                "due": datetime(datetime.now(timezone.utc).year, 12, 5, tzinfo=timezone.utc)}
-    assert "waiting for approval and is expected by 5 December" in _outcome_sentence(waiting, "en-IN")
-    assert "approval" in _outcome_sentence({**waiting, "due": None}, "hinglish")
+    assert "Our team will take it up and it is expected by 5 December" in _outcome_sentence(waiting, "en-IN")
+    assert "waiting for approval" not in _outcome_sentence(waiting, "en-IN")          # it is open, not awaiting approval
+    approval = {**waiting, "status": "PENDING_APPROVAL"}
+    assert "waiting for approval and is expected by 5 December" in _outcome_sentence(approval, "en-IN")
+    assert "approval" in _outcome_sentence({**approval, "due": None}, "hinglish")
+    assert "team ise dekhegi" in _outcome_sentence({**waiting, "due": None}, "hinglish")
     assert "कार्ड ब्लॉक" in _outcome_sentence(done_facts, "hi-IN")
 
 
@@ -472,16 +476,15 @@ def reach_confirmation(world, lang="en-IN", model_says="Shall I block the Visa c
     engine = ScriptedEngine([
         coord(lang=lang, intents=["CARD_BLOCK"], verification=verify_details()),
         block_card_script(world, say=model_says)])
-    return run(world, engine, "I lost my card")
+    return run(world, engine, "I lost my card, it ends 4242")
 
 
 EXPECTED_READBACK = {
-    "en-IN": "I will block the Visa card ending 4 2 4 2 now, and it will stop working "
-             "straight away. Shall I go ahead?",
-    "hi-IN": "मैं 4 2 4 2 पर समाप्त होने वाला Visa कार्ड अभी ब्लॉक कर दूँगा, और यह तुरंत काम करना "
-             "बंद कर देगा। क्या मैं आगे बढ़ूँ?",
-    "hinglish": "Main 4 2 4 2 par khatam hone wala Visa card abhi block kar dunga, aur yeh turant "
-                "kaam karna band kar dega. Kya main aage badhoon?",
+    "en-IN": "I will block the Visa card ending 4 2 4 2. It takes effect straight away. Shall I go ahead?",
+    "hi-IN": "मैं 4 2 4 2 पर समाप्त होने वाला Visa कार्ड ब्लॉक कर दूँगा। यह तुरंत लागू हो जाएगा। "
+             "क्या मैं आगे बढ़ूँ?",
+    "hinglish": "Main 4 2 4 2 par khatam hone wala Visa card block kar dunga. Yeh turant lagu ho "
+                "jayega. Kya main aage badhoon?",
 }
 
 
@@ -505,23 +508,234 @@ def test_a_request_without_a_template_uses_the_model_wording_until_specs_are_com
         world, monkeypatch):
     from cms.domain import request_specs
 
-    def script():
-        return spec("card_specialist",
-                    ("tool", "list_cards", {"account_id": world.acc}),
-                    ("tool", "log_service_request", lambda prev: {
-                        "account_id": world.acc, "service_request_code": "CARD_UNBLOCK",
-                        "reason": "found it", "parameters_json": json.dumps(
-                            {"card_id": prev[0]["cards"][0]["card_id"]})}),
-                    done("NEEDS_CONFIRMATION", "Shall I unblock the card ending 4242?"))
-
-    with session_scope() as db:
-        db.get(Card, world.card_id).card_status = "BLOCKED"
-    engine = ScriptedEngine([coord(intents=["CARD_UNBLOCK"], verification=verify_details()), script()])
-    res = run(world, engine, "unblock my card")
-    assert res.state == "CONFIRMING" and "Shall I unblock the card ending 4242?" in res.reply
+    monkeypatch.setattr(request_specs, "get", lambda code: None)       # as if CARD_BLOCK had no spec
+    res = reach_confirmation(world, model_says="Shall I block the card ending 4242?")
+    assert res.state == "CONFIRMING" and "Shall I block the card ending 4242?" in res.reply
 
     monkeypatch.setattr(request_specs, "COVERAGE_COMPLETE", True)
-    world2 = World(acc=world.acc, customer=world.customer, card_id=world.card_id)
-    engine2 = ScriptedEngine([coord(intents=["CARD_UNBLOCK"], verification=verify_details()), script()])
-    blocked = run(world2, engine2, "unblock my card", new_session=True)
+    other = World(acc=world.acc, customer=world.customer, card_id=world.card_id)
+    engine = ScriptedEngine([coord(intents=["CARD_BLOCK"], verification=verify_details()),
+                             block_card_script(other)])
+    blocked = run(other, engine, "I lost my card", new_session=True)
     assert blocked.state != "CONFIRMING" and any("no read-back" in w for w in blocked.warnings)
+
+
+# ---- offers: what a specialist proposes is offered after the change, never started unasked ----
+def block_with_follow_ups(world, follow_ups):
+    return spec(
+        "card_specialist",
+        ("tool", "list_cards", {"account_id": world.acc, "last4": "4242"}),
+        ("tool", "log_service_request", lambda prev: {
+            "account_id": world.acc, "service_request_code": "CARD_BLOCK", "reason": "lost card",
+            "parameters_json": json.dumps({"card_id": prev[0]["cards"][0]["card_id"], "reason_code": "OTHER"})}),
+        done("NEEDS_CONFIRMATION", "x", follow_up_intents=[{"code": c, "summary": ""} for c in follow_ups]))
+
+
+def replacement_script(world):
+    return spec(
+        "card_specialist",
+        ("tool", "list_cards", {"account_id": world.acc, "last4": "4242"}),
+        ("tool", "log_service_request", lambda prev: {
+            "account_id": world.acc, "service_request_code": "CARD_REPLACEMENT", "reason": "lost card",
+            "parameters_json": json.dumps({"card_id": prev[0]["cards"][0]["card_id"]})}),
+        done("NEEDS_CONFIRMATION", "Shall I order a replacement?"))
+
+
+def blocked_with_offer(world, follow_ups=("CARD_REPLACEMENT",)):
+    engine = ScriptedEngine([
+        coord(intents=["CARD_BLOCK"], verification=verify_details()),
+        block_with_follow_ups(world, follow_ups), coord(confirmation="yes")])
+    run(world, engine, "I lost my card, it ends 4242")
+    return run(world, engine, "yes please"), engine
+
+
+def test_after_a_confirmed_change_the_next_request_is_offered_not_started(world):
+    res, _ = blocked_with_offer(world)
+    assert res.state == "LISTENING" and requests_of("CARD_BLOCK") == 1
+    assert "Card block" in res.reply and res.reply.endswith(
+        say("OFFER_NEXT", "en-IN", name=locale.request_name("CARD_REPLACEMENT")))
+    assert requests_of("CARD_REPLACEMENT") == 0                       # offered, not raised
+    assert session_row(world.sid).active_task["offer"]["code"] == "CARD_REPLACEMENT"
+
+
+def test_accepting_an_offer_takes_it_up_and_it_is_offered_only_once(world):
+    _, engine = blocked_with_offer(world)
+    engine.add(coord(confirmation="yes"), replacement_script(world))
+    res = run(world, engine, "yes, please")
+    assert res.agent == "card_specialist" and res.state == "CONFIRMING"
+    assert "replacement" in res.reply.lower()
+    assert session_row(world.sid).active_task.get("offer") is None
+
+
+def test_declining_an_offer_ends_it(world):
+    _, engine = blocked_with_offer(world)
+    engine.add(coord(confirmation="no"))
+    res = run(world, engine, "no thanks")
+    assert res.reply == say("OK_ANYTHING_ELSE", "en-IN") and res.state == "LISTENING"
+    assert requests_of("CARD_REPLACEMENT") == 0
+    assert session_row(world.sid).active_task.get("offer") is None
+
+
+def test_an_offer_the_caller_ignores_is_not_brought_back_later(world):
+    _, engine = blocked_with_offer(world)
+    engine.add(coord(intents=["GENERAL"], reply="Sure."))
+    run(world, engine, "what time do you close?")
+    assert session_row(world.sid).active_task.get("offer") is None
+    engine.add(coord(intents=["GENERAL"], reply="Anything else?"))
+    later = run(world, engine, "hmm")
+    assert "replacement" not in later.reply.lower() and requests_of("CARD_REPLACEMENT") == 0
+
+
+def test_a_yes_the_words_do_not_contain_does_not_accept_an_offer(world):
+    _, engine = blocked_with_offer(world)
+    engine.add(coord(confirmation="yes", reply="ok"))
+    res = run(world, engine, "what does that cost")
+    assert requests_of("CARD_REPLACEMENT") == 0 and res.state != "CONFIRMING"
+    assert any("do not contain" in w for w in res.warnings)
+
+
+def test_declining_a_change_drops_what_was_proposed_alongside_it(world):
+    engine = ScriptedEngine([
+        coord(intents=["CARD_BLOCK"], verification=verify_details()),
+        block_with_follow_ups(world, ["CARD_REPLACEMENT"]), coord(confirmation="no")])
+    run(world, engine, "I lost my card, it ends 4242")
+    res = run(world, engine, "no, don't")
+    assert res.reply == say("CANCELLED", "en-IN")
+    assert session_row(world.sid).pending_intents == []
+    assert requests_of("CARD_BLOCK") == 0 and requests_of("CARD_REPLACEMENT") == 0
+
+
+def test_a_fraud_report_asked_for_with_a_block_is_offered_after_the_block(world):
+    engine = ScriptedEngine([
+        coord(intents=["FRAUD", "CARD_BLOCK"], verification=verify_details()),
+        block_card_script(world), coord(confirmation="yes")])
+    run(world, engine, "my card is lost and there are spends I did not make, it ends 4242")
+    res = run(world, engine, "yes")
+    assert res.reply.endswith(say("OFFER_NEXT", "en-IN", name=locale.request_name("FRAUD")))
+    assert requests_of("CARD_BLOCK") == 1 and requests_of("FRAUD") == 0
+
+
+# ---- a live coordinator restates the request while the caller is only saying yes -------------
+def test_restating_the_request_while_confirming_is_not_offered_back(world):
+    engine = ScriptedEngine([
+        coord(intents=["CARD_BLOCK"], verification=verify_details()),
+        block_card_script(world),
+        coord(intents=["CARD_BLOCK"], confirmation="yes")])      # what a live model often does
+    run(world, engine, "I lost my card, it ends 4242")
+    res = run(world, engine, "yes please")
+    assert requests_of("CARD_BLOCK") == 1
+    assert "OFFER" not in res.reply and res.reply.endswith(say("ANYTHING_ELSE", "en-IN")), res.reply
+    assert session_row(world.sid).active_task.get("offer") is None
+
+
+def test_the_specialist_sees_the_request_as_first_stated_not_only_the_turn_after_verifying(world):
+    engine = ScriptedEngine([
+        coord(intents=["CARD_BLOCK"]),
+        coord(verification=verify_details()),
+        block_card_script(world)])
+    run(world, engine, "I lost my card, it ends 4242")
+    run(world, engine, f"{DOB} {MOBILE_LAST4}")
+    specialist_input = [r for r in engine.requests if r["role"] == "specialist"][0]["user"]
+    assert "it ends 4242" in specialist_input
+
+
+# ---- the spec decides what is offered after a change; the model only sets a flag ---------------
+def block_with_reason(world, reason_code):
+    return spec(
+        "card_specialist",
+        ("tool", "list_cards", {"account_id": world.acc, "last4": "4242"}),
+        ("tool", "log_service_request", lambda prev: {
+            "account_id": world.acc, "service_request_code": "CARD_BLOCK", "reason": "caller's words",
+            "parameters_json": json.dumps({"card_id": prev[0]["cards"][0]["card_id"],
+                                           "reason_code": reason_code})}),
+        done("NEEDS_CONFIRMATION", "x"))
+
+
+def block_confirmed(world, reason_code):
+    engine = ScriptedEngine([
+        coord(intents=["CARD_BLOCK"], verification=verify_details()),
+        block_with_reason(world, reason_code), coord(confirmation="yes")])
+    run(world, engine, "block my card, it ends 4242")
+    return run(world, engine, "yes")
+
+
+@pytest.mark.parametrize("reason_code", ["LOST", "STOLEN", "DAMAGED"])
+def test_a_replacement_is_offered_when_the_card_is_unusable(world, reason_code):
+    res = block_confirmed(world, reason_code)
+    assert res.reply.endswith(say("OFFER_NEXT", "en-IN", name=locale.request_name("CARD_REPLACEMENT")))
+    assert requests_of("CARD_REPLACEMENT") == 0
+
+
+def test_a_replacement_is_never_offered_to_a_caller_who_only_wants_to_stop_using_the_card(world):
+    res = block_confirmed(world, "OTHER")
+    assert res.reply.endswith(say("ANYTHING_ELSE", "en-IN")), res.reply
+    assert session_row(world.sid).active_task.get("offer") is None
+
+
+def test_a_block_without_a_reason_code_is_sent_back_for_one_not_raised(world):
+    engine = ScriptedEngine([
+        coord(intents=["CARD_BLOCK"], verification=verify_details()),
+        spec("card_specialist",
+             ("tool", "list_cards", {"account_id": world.acc, "last4": "4242"}),
+             ("tool", "log_service_request", lambda prev: {
+                 "account_id": world.acc, "service_request_code": "CARD_BLOCK", "reason": "lost",
+                 "parameters_json": json.dumps({"card_id": prev[0]["cards"][0]["card_id"]})}),
+             ("tool", "log_service_request", lambda prev: {
+                 "account_id": world.acc, "service_request_code": "CARD_BLOCK", "reason": "lost",
+                 "parameters_json": json.dumps({"card_id": prev[0]["cards"][0]["card_id"], "reason_code": "LOST"})}),
+             done("NEEDS_CONFIRMATION", "x"))])
+    res = run(world, engine, "I lost my card, it ends 4242")
+    calls = tool_calls(world.sid, "log_service_request")
+    assert [c.status for c in calls] == ["ERROR", "NEEDS_CONFIRMATION"]
+    assert calls[0].error_code == "FIELD_REQUIRED" and res.state == "CONFIRMING"
+
+
+def test_the_coordinator_is_told_which_code_means_what(session, account):
+    from cms.services.prompt_manager import assemble
+
+    seed_voice_platform(session)
+    session.commit()
+    text = assemble(session, agent_code="coordinator", account_id=account["account"].account_id).text
+    assert "PERM_CARD_BLOCK_UNBLOCK (block the card for good because it is no longer wanted" in text
+    assert "CARD_BLOCK (lost or stolen card" in text
+    assert "devanagari" in text.lower() and "never hinglish" in text.lower()
+
+
+def test_declining_one_offer_makes_the_next_one_and_moving_on_drops_the_rest(world):
+    engine = ScriptedEngine([
+        coord(intents=["FRAUD", "CARD_BLOCK"], verification=verify_details()),
+        block_with_reason(world, "STOLEN"), coord(confirmation="yes")])
+    run(world, engine, "my card is stolen and there are spends I did not make, it ends 4242")
+    first = run(world, engine, "yes")
+    assert first.reply.endswith(say("OFFER_NEXT", "en-IN", name=locale.request_name("FRAUD")))
+    engine.add(coord(confirmation="no"))
+    second = run(world, engine, "no")
+    assert second.reply == say("OFFER_NEXT", "en-IN", name=locale.request_name("CARD_REPLACEMENT"))
+    engine.add(coord(confirmation="no"))
+    third = run(world, engine, "no")
+    assert third.reply == say("OK_ANYTHING_ELSE", "en-IN")
+    assert session_row(world.sid).pending_intents == []
+
+
+def test_moving_on_drops_proposed_follow_ups_but_keeps_what_the_caller_asked_for(world):
+    engine = ScriptedEngine([
+        coord(intents=["CARD_BLOCK"], verification=verify_details()),
+        block_with_reason(world, "STOLEN"), coord(confirmation="yes")])
+    run(world, engine, "I lost my card, it ends 4242")
+    run(world, engine, "yes")
+    engine.add(coord(intents=["GENERAL"], reply="Sure."))
+    run(world, engine, "what are your hours?")
+    assert session_row(world.sid).pending_intents == []
+
+
+def test_a_devanagari_caller_gets_hindi_even_when_the_model_says_hinglish(world):
+    engine = ScriptedEngine([coord(lang="hinglish", intents=["OUTSTANDING_BALANCE"])])
+    res = run(world, engine, "मेरा बकाया कितना है")
+    assert res.language == "hi-IN" and res.reply == say("ASK_VERIFY", "hi-IN")
+    assert session_row(res.session_id).language == "hi-IN"
+
+
+def test_a_roman_script_caller_keeps_the_models_choice(world):
+    engine = ScriptedEngine([coord(lang="hinglish", intents=["OUTSTANDING_BALANCE"])])
+    res = run(world, engine, "mera bakaya kitna hai")
+    assert res.language == "hinglish"

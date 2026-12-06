@@ -190,6 +190,10 @@ class InProcessCmsGateway:
         self, account_id: str, sr_code: str, *, fee_policy_code: str | None = None,
         fee_charge_id: str | None = None, requested_amount_paise: int | None = None
     ) -> dict[str, Any]:
+        # a fee type only means something for a fee waiver; models pass a policy code here
+        # for other requests, which the engine then reads as "no policy configured"
+        if sr_code != "FEE_WAIVER":
+            fee_policy_code = None
         with _uow() as session:
             return ServiceRequestPolicyService(session).evaluate(
                 account_id,

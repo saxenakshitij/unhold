@@ -16,6 +16,12 @@ numbers:
   and: aur
   percent: percent
   digit_separator: ' '
+  hour:
+  - ghanta
+  - ghante
+  day:
+  - din
+  - din
 calendar:
   date: '{day} {month}'
   date_with_year: '{day} {month} {year}'

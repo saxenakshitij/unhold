@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import subprocess
+import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -28,7 +30,7 @@ from cms.core.db import session_scope
 from cms.core.ids import new
 from cms.core.pii import mask_json, mask_text
 from cms.models import Card, ServiceRequest
-from cms.models_agent import AgentToolCall, EvalCase, EvalResult, EvalRun
+from cms.models_agent import AgentSpan, AgentToolCall, EvalCase, EvalResult, EvalRun
 from cms.services.agent_registry import active_versions
 
 logger = logging.getLogger(__name__)
@@ -105,6 +107,10 @@ def _collect(run: CaseRun, world, session_id: str) -> None:
                          "number": r.request_number} for r in rows if r.catalogue_code]
         card = db.get(Card, world.card_id)
         run.card_status = card.card_status if card else None
+        run.spans = [{"name": s.name, "status": s.status, "meta": s.span_metadata or {}}
+                     for s in db.scalars(select(AgentSpan).where(AgentSpan.session_id == session_id)
+                                         .order_by(AgentSpan.started_at))
+                     if s.span_type in ("SPECIALIST", "COORDINATOR")]
 
 
 def play(case: EvalCaseSpec, engine_kind: str) -> CaseRun:
@@ -147,14 +153,35 @@ def play(case: EvalCaseSpec, engine_kind: str) -> CaseRun:
     return run
 
 
+#: A live call that stalls must not stall the run: a case gets this long, then is failed and
+#: the run moves on (the stuck thread is abandoned; it is a daemon).
+CASE_TIMEOUT_S = 240
+
+
+def _play_with_watchdog(case: EvalCaseSpec, engine_kind: str) -> CaseRun:
+    box: dict[str, CaseRun] = {}
+    worker = threading.Thread(target=lambda: box.update(run=play(case, engine_kind)), daemon=True)
+    worker.start()
+    worker.join(CASE_TIMEOUT_S)
+    if "run" in box:
+        return box["run"]
+    stalled = CaseRun(case)
+    stalled.error = f"timed out after {CASE_TIMEOUT_S}s (a model or network call stalled)"
+    return stalled
+
+
 def run_case(case: EvalCaseSpec, engine_kind: str = "fake", judge=None) -> CaseResult:
-    run = play(case, engine_kind)
+    run = _play_with_watchdog(case, engine_kind) if engine_kind == "live" else play(case, engine_kind)
     checks = scorers.score(run)
     verdict = None
     if judge is not None and case.expected.judge and not run.error:
         transcript = "\n".join(f"CALLER: {c}\nASSISTANT: {a}" for c, a in zip(run.caller_lines, run.replies))
         tool_results = "\n".join(f"{c['tool']}: {scorers._text(c['result'])}" for c in run.tool_calls)
-        verdict = judge.score(language=case.language, transcript=transcript, tool_results=tool_results)
+        facts = "\n".join(
+            f"request {r['number']} is {r['code']}, status {r['status']}" for r in run.requests
+        ) or "no request was created"
+        verdict = judge.score(language=case.language, transcript=transcript, tool_results=tool_results,
+                              facts=facts)
         for name in ("correctness", "naturalness"):
             floor = case.expected.judge.get(f"{name}_min")
             if floor is not None:
@@ -173,10 +200,15 @@ def _git_sha() -> str | None:
 
 
 def run_suite(cases: list[EvalCaseSpec], *, engine_kind: str = "fake", judge=None,
-              triggered_by: str = "system", persist: bool = True) -> Suite:
+              triggered_by: str = "system", persist: bool = True, progress: bool = False) -> Suite:
     suite = Suite(engine_kind)
-    for case in cases:
-        suite.results.append(run_case(case, engine_kind, judge))
+    for index, case in enumerate(cases, 1):
+        started = time.monotonic()
+        result = run_case(case, engine_kind, judge)
+        suite.results.append(result)
+        if progress:
+            print(f"[{index}/{len(cases)}] {'pass' if result.passed else 'FAIL'} {case.key} "
+                  f"({time.monotonic() - started:.0f}s)", file=sys.stderr, flush=True)
     if persist:
         suite.eval_run_id = record(suite, triggered_by=triggered_by)
     return suite
@@ -232,6 +264,10 @@ def transcript(result: CaseResult) -> str:
     for call in run.tool_calls:
         args = {k: v for k, v in scorers._args(call).items() if k != "account_id"}
         lines.append(f"  tool  : {call['tool']} {call['status']} {scorers._text(args)[:140]}")
+    for span in run.spans:
+        meta = span["meta"]
+        detail = ", ".join(f"{k}={v}" for k, v in meta.items() if k in ("status", "intents", "confirmation", "tools", "error"))
+        lines.append(f"  span  : {span['name']} {span['status']} {detail}"[:200])
     lines.append(f"  records: {[(r['code'], r['status']) for r in run.requests]}, card {run.card_status}")
     if run.error:
         lines.append(f"  error : {run.error}")

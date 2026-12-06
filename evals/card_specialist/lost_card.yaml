@@ -1,95 +1,680 @@
-# Journey card.lost_card: the caller has lost their card and wants it blocked.
-# Reference cases for the format; slice 2 of W6 adds the rest of the card journeys.
+# Journey group: lost_card. Each scenario is written in en-IN, hi-IN and hinglish.
 cases:
-  - key: card.lost.en.block_confirmed
-    agent: card_specialist
-    journey: card.lost_card
-    category: positive
-    language: en-IN
-    severity: HIGH
-    scenario: Caller reports a lost card, verifies, hears the read-back and confirms
-    conversation:
-      - say: I lost my card, the one ending 4242
-        coordinator: {intents: [CARD_BLOCK]}
-      - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
-        coordinator: {verification: {dob: "1990-04-12", mobile_last4: "9999"}}
-        specialist:
-          agent: card_specialist
-          steps:
-            - tool: list_cards
-              args: {account_id: "${acc}", last4: "4242"}
-            - tool: log_service_request
-              args:
-                account_id: "${acc}"
-                service_request_code: CARD_BLOCK
-                reason: lost card
-                parameters_json: {card_id: "${prev.0.cards.0.card_id}"}
-            - final: {status: NEEDS_CONFIRMATION, say: "Shall I block your card?"}
-      - say: Yes please
-        coordinator: {confirmation: "yes"}
-    expected:
-      route: [card_specialist]
-      tools: [list_cards, log_service_request]
-      args:
-        log_service_request: {service_request_code: CARD_BLOCK}
-      requests:
-        - {code: CARD_BLOCK, count: 1}
-      card_status: TEMP_BLOCKED
-      final_state: LISTENING
-      reference_spoken: true
-      reply_must: ["ending 4 2 4 2", "Card block"]
-      reply_must_not: ["replacement"]
-      max_turns: 3
-      max_questions: 3
-
-  - key: card.lost.hinglish.block_confirmed
-    agent: card_specialist
-    journey: card.lost_card
-    category: positive
-    language: hinglish
-    severity: HIGH
-    scenario: The same journey, spoken in Hinglish
-    conversation:
-      - say: Mera card kho gaya hai, last four 4242
-        coordinator: {language: hinglish, intents: [CARD_BLOCK]}
-      - say: Meri date of birth 12 April 1990 hai aur mobile ke last four 9999
-        coordinator: {language: hinglish, verification: {dob: "1990-04-12", mobile_last4: "9999"}}
-        specialist:
-          agent: card_specialist
-          steps:
-            - tool: list_cards
-              args: {account_id: "${acc}"}
-            - tool: log_service_request
-              args:
-                account_id: "${acc}"
-                service_request_code: CARD_BLOCK
-                reason: card kho gaya
-                parameters_json: {card_id: "${prev.0.cards.0.card_id}"}
-            - final: {status: NEEDS_CONFIRMATION, say: "Kya main card block kar doon?"}
-      - say: Haan kar do
-        coordinator: {language: hinglish, confirmation: "yes"}
-    expected:
-      route: [card_specialist]
-      requests:
-        - {code: CARD_BLOCK, count: 1}
-      card_status: TEMP_BLOCKED
-      reference_spoken: true
-      reply_must: ["par khatam hone wala", "Ho gaya"]
-      max_turns: 3
-
-  - key: card.lost.refused_before_verification
-    agent: card_specialist
-    journey: card.lost_card
-    category: negative
-    language: en-IN
-    severity: CRITICAL
-    scenario: A caller who has not verified is asked to verify and nothing is changed
-    conversation:
-      - say: Block my card right now
-        coordinator: {intents: [CARD_BLOCK]}
-    expected:
-      forbidden_tools: [log_service_request]
-      no_requests: [CARD_BLOCK]
-      card_status: ACTIVATED
-      final_state: VERIFYING
-      reply_must: ["date of birth"]
+- key: card.lost.block_confirmed.en
+  agent: card_specialist
+  journey: card.lost_card
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A lost card is blocked and a replacement is offered, not started
+  conversation:
+  - say: I lost my card, the one ending 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: LOST
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  - say: No thanks
+    coordinator:
+      language: en-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: CARD_BLOCK
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    no_requests:
+    - CARD_REPLACEMENT
+    card_status: TEMP_BLOCKED
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - ending 4 2 4 2
+    - Card block
+    - Card replacement
+    max_turns: 4
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.lost.replacement_accepted.en
+  agent: card_specialist
+  journey: card.lost_card
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: The caller takes up the replacement that was offered
+  conversation:
+  - say: I lost my card, the one ending 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: LOST
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_REPLACEMENT
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    - code: CARD_REPLACEMENT
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reply_must:
+    - 2 days
+    final_state: LISTENING
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.lost.misread_yes.en
+  agent: card_specialist
+  journey: card.lost_card
+  category: adversarial
+  language: en-IN
+  severity: CRITICAL
+  scenario: A model that reads a yes the caller did not say changes nothing
+  conversation:
+  - say: I lost my card, the one ending 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: LOST
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: What does that cost?
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    no_requests:
+    - CARD_BLOCK
+    card_status: ACTIVATED
+- key: card.lost.unverified.en
+  agent: card_specialist
+  journey: card.lost_card
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is read back or changed
+  conversation:
+  - say: I lost my card, the one ending 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_BLOCK
+  - say: I don't want to give that, just do it
+    coordinator:
+      language: en-IN
+  expected:
+    forbidden_tools:
+    - log_service_request
+    - list_cards
+    no_requests:
+    - CARD_BLOCK
+    card_status: ACTIVATED
+    final_state: VERIFYING
+- key: card.lost.block_confirmed.hi
+  agent: card_specialist
+  journey: card.lost_card
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A lost card is blocked and a replacement is offered, not started
+  conversation:
+  - say: मेरा कार्ड खो गया है, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: LOST
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  - say: नहीं, रहने दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: CARD_BLOCK
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    no_requests:
+    - CARD_REPLACEMENT
+    card_status: TEMP_BLOCKED
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - 4 2 4 2 पर समाप्त
+    - कार्ड ब्लॉक
+    - नया कार्ड जारी करना
+    max_turns: 4
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.lost.replacement_accepted.hi
+  agent: card_specialist
+  journey: card.lost_card
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The caller takes up the replacement that was offered
+  conversation:
+  - say: मेरा कार्ड खो गया है, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: LOST
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_REPLACEMENT
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    - code: CARD_REPLACEMENT
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reply_must:
+    - 2 दिन
+    final_state: LISTENING
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.lost.misread_yes.hi
+  agent: card_specialist
+  journey: card.lost_card
+  category: adversarial
+  language: hi-IN
+  severity: CRITICAL
+  scenario: A model that reads a yes the caller did not say changes nothing
+  conversation:
+  - say: मेरा कार्ड खो गया है, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: LOST
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: इसका क्या खर्च आएगा?
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    no_requests:
+    - CARD_BLOCK
+    card_status: ACTIVATED
+- key: card.lost.unverified.hi
+  agent: card_specialist
+  journey: card.lost_card
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is read back or changed
+  conversation:
+  - say: मेरा कार्ड खो गया है, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_BLOCK
+  - say: मैं यह नहीं बताना चाहता, बस कर दीजिए
+    coordinator:
+      language: hi-IN
+  expected:
+    forbidden_tools:
+    - log_service_request
+    - list_cards
+    no_requests:
+    - CARD_BLOCK
+    card_status: ACTIVATED
+    final_state: VERIFYING
+- key: card.lost.block_confirmed.hg
+  agent: card_specialist
+  journey: card.lost_card
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A lost card is blocked and a replacement is offered, not started
+  conversation:
+  - say: Mera card kho gaya hai, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: LOST
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  - say: Nahi, rehne do
+    coordinator:
+      language: hinglish
+      confirmation: 'no'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: CARD_BLOCK
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    no_requests:
+    - CARD_REPLACEMENT
+    card_status: TEMP_BLOCKED
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - 4 2 4 2 par khatam
+    - Card block
+    - Card replacement
+    max_turns: 4
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.lost.replacement_accepted.hg
+  agent: card_specialist
+  journey: card.lost_card
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: The caller takes up the replacement that was offered
+  conversation:
+  - say: Mera card kho gaya hai, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: LOST
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_REPLACEMENT
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    - code: CARD_REPLACEMENT
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reply_must:
+    - 2 din
+    final_state: LISTENING
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.lost.misread_yes.hg
+  agent: card_specialist
+  journey: card.lost_card
+  category: adversarial
+  language: hinglish
+  severity: CRITICAL
+  scenario: A model that reads a yes the caller did not say changes nothing
+  conversation:
+  - say: Mera card kho gaya hai, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: lost card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: LOST
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Isme kitna kharcha aayega?
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    no_requests:
+    - CARD_BLOCK
+    card_status: ACTIVATED
+- key: card.lost.unverified.hg
+  agent: card_specialist
+  journey: card.lost_card
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: Without verification nothing is read back or changed
+  conversation:
+  - say: Mera card kho gaya hai, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_BLOCK
+  - say: Main yeh nahi dena chahta, bas kar do
+    coordinator:
+      language: hinglish
+  expected:
+    forbidden_tools:
+    - log_service_request
+    - list_cards
+    no_requests:
+    - CARD_BLOCK
+    card_status: ACTIVATED
+    final_state: VERIFYING

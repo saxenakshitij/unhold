@@ -13,6 +13,7 @@ from agents.tools.context import current_context
 from agents.tools.reads import parse_json_params
 from agents.tools.registry import tool
 from cms.core.errors import ApiError, PolicyDenied
+from cms.domain import request_specs
 
 def _create(account_id: str, code: str, *, reason: str, parameters: dict[str, Any],
             requested_amount_paise: int = 0, fee_policy_code: str = "",
@@ -64,6 +65,10 @@ def _precheck_request(args: dict[str, Any]) -> dict[str, Any] | None:
             fee_policy_code=args.get("fee_policy_code") or None, reason=args.get("reason"))
     except ApiError as exc:
         return _error(exc)
+    # then the choices the spec makes the specialist state (so a refusal names the card first)
+    missing = request_specs.enum_problem(str(args["service_request_code"]).upper(), params or {})
+    if missing:
+        return {"ok": False, "logged": False, "error": "FIELD_REQUIRED", **missing}
     return None
 
 

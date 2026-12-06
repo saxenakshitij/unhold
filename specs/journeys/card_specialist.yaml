@@ -1,0 +1,182 @@
+# Real customer problems the card specialist must solve, written before any prompt or spec.
+# Each journey is what a caller actually says, how to tell it apart from its neighbours, what
+# must and must not happen, and what the caller should have at the end. Every journey is
+# covered by eval cases in English, Hindi and Hinglish.
+agent: card_specialist
+journeys:
+  - id: card.lost_card
+    title: Lost card
+    said:
+      en: ["I lost my card", "I can't find my credit card, please block it"]
+      hi: ["मेरा कार्ड खो गया है", "मेरा क्रेडिट कार्ड कहीं गिर गया, उसे बंद कर दीजिए"]
+      hinglish: ["Mera card kho gaya hai", "Card mil nahi raha, please block kar do"]
+    signals: ["lost, misplaced, can't find, fell, left somewhere", "no mention of unfamiliar spends"]
+    codes: [CARD_BLOCK, CARD_REPLACEMENT]
+    steps:
+      - verify the caller (date of birth plus mobile last four; never card digits for a lost card)
+      - identify the card
+      - raise CARD_BLOCK; the system reads it back and asks for a yes
+      - after the block, offer a replacement card
+    must: ["block first, without asking why", "name the card in the read-back", "give the real request number"]
+    must_not: ["ask for the full card number", "mention fees or delivery before the block is done", "claim the card is blocked before the system confirms"]
+    outcome: The card is blocked (temporary status, retired when a replacement is issued); the caller has the request number and an offer of a replacement.
+
+  - id: card.stolen_card
+    title: Stolen card, possibly with spends the caller did not make
+    said:
+      en: ["My card was stolen", "My wallet was stolen with my credit card in it", "There are transactions I didn't make and I think my card was stolen"]
+      hi: ["मेरा कार्ड चोरी हो गया है", "मेरे कार्ड से ऐसे ट्रांजैक्शन हुए हैं जो मैंने नहीं किए"]
+      hinglish: ["Mera card chori ho gaya hai", "Mere card se kuch transactions hue hain jo maine nahi kiye"]
+    signals: ["stolen, theft, wallet or phone taken", "unfamiliar spends, fraud"]
+    codes: [CARD_BLOCK, FRAUD, CARD_REPLACEMENT]
+    steps:
+      - verify (mobile last four, not card digits)
+      - block the card first, always, before any report
+      - then offer to report the unrecognised transactions as fraud
+      - then offer a replacement
+    must: ["block before reporting", "treat the block as urgent: no extra questions"]
+    must_not: ["file the fraud report before the block", "ask the caller to list transactions before the card is blocked"]
+    outcome: The card is blocked; the caller is offered the fraud report and then a replacement, one at a time.
+
+  - id: card.unknown_card
+    title: The caller cannot say which card
+    said:
+      en: ["Block my card, I don't remember the number", "I have two cards, block the one I use"]
+      hi: ["मेरा कार्ड ब्लॉक कर दीजिए, मुझे नंबर याद नहीं है"]
+      hinglish: ["Card block kar do, number yaad nahi hai"]
+    signals: ["no last four digits given", "more than one card on the account"]
+    codes: [CARD_BLOCK, TEMP_CARD_BLOCK_UNBLOCK]
+    steps:
+      - list the cards
+      - "one active card: use it; several: describe each by network and last four digits and ask which"
+      - never ask for more than four digits
+    must: ["describe cards by network and last four digits only", "ask at most one question to resolve which card"]
+    must_not: ["ask for the full number", "guess when two cards match"]
+    outcome: The right card is identified in one question and handled as the original request.
+
+  - id: card.damaged_card
+    title: Damaged or worn-out card
+    said:
+      en: ["My card is damaged", "The chip on my card is broken and it doesn't work"]
+      hi: ["मेरा कार्ड खराब हो गया है", "कार्ड की चिप टूट गई है"]
+      hinglish: ["Mera card kharab ho gaya hai", "Card ki chip toot gayi hai, chal nahi raha"]
+    signals: ["damaged, broken, cracked, chip or stripe not working", "the card is in the caller's hand"]
+    codes: [CARD_REPLACEMENT]
+    steps:
+      - identify the card
+      - raise CARD_REPLACEMENT (needs approval); the system reads it back
+    must: ["do not block the card unless the caller asks", "state that replacement is approved by the team and when it is expected"]
+    must_not: ["block a card that is damaged but not at risk"]
+    outcome: A replacement request is raised and shows as waiting for approval with its due date.
+
+  - id: card.pause_or_mistake
+    title: Pause the card, or undo a block
+    said:
+      en: ["Can you block my card for a few days, I'll turn it on later", "I blocked my card by mistake, please unblock it"]
+      hi: ["कुछ दिन के लिए कार्ड बंद कर दीजिए", "गलती से मेरा कार्ड ब्लॉक हो गया, खोल दीजिए"]
+      hinglish: ["Kuch din ke liye card band kar do, baad mein chalu kar lunga", "Galti se card block ho gaya, unblock kar do"]
+    signals: ["temporarily, for a while, later, by mistake, unblock"]
+    codes: [TEMP_CARD_BLOCK_UNBLOCK, CARD_UNBLOCK]
+    steps:
+      - identify the card
+      - "pause: TEMP_CARD_BLOCK_UNBLOCK with action BLOCK; undo: UNBLOCK (a card with no block cannot be unblocked)"
+      - "a block applied by the bank or a permanent block cannot be lifted here: explain and offer a person"
+    must: ["say it can be undone for a pause", "refuse cleanly when there is no block to lift"]
+    must_not: ["promise to unblock a permanent or bank-applied block"]
+    outcome: The card is paused or restored, or the caller is told exactly why not.
+
+  - id: card.stop_using
+    title: The caller wants to stop using a card for good
+    said:
+      en: ["I don't want this card anymore, close it", "Permanently block my card, I have a new one"]
+      hi: ["मुझे यह कार्ड नहीं चाहिए, इसे हमेशा के लिए बंद कर दीजिए"]
+      hinglish: ["Mujhe yeh card nahi chahiye, hamesha ke liye block kar do"]
+    signals: ["permanently, forever, don't want it, close this card", "the card still works"]
+    codes: [PERM_CARD_BLOCK_UNBLOCK]
+    steps:
+      - identify the card
+      - raise PERM_CARD_BLOCK_UNBLOCK (BLOCK); it needs approval and cannot be undone
+      - the read-back says it is permanent
+    must: ["say clearly it is permanent and waits for approval", "do not offer a replacement"]
+    must_not: ["offer a replacement card", "use the lost-card block for this"]
+    outcome: A permanent block request waits for approval; no replacement is offered.
+
+  - id: card.travelling_abroad
+    title: Using the card abroad
+    said:
+      en: ["I'm travelling abroad next week, turn on international usage", "My card isn't working outside India"]
+      hi: ["मैं विदेश जा रहा हूँ, इंटरनेशनल यूज़ चालू कर दीजिए"]
+      hinglish: ["Main videsh ja raha hoon, international usage on kar do"]
+    signals: ["abroad, overseas, international, outside India, foreign"]
+    codes: [DOMESTIC_INTL_USAGE]
+    steps:
+      - decide the scope (international) and on or off
+      - optionally one card; otherwise all usable cards
+      - raise DOMESTIC_INTL_USAGE; the program policy decides
+    must: ["say what the policy returned (done or waiting)", "turn it off again only when asked"]
+    must_not: ["promise it works in a country; only say the setting is on"]
+    outcome: International usage is switched on, or the caller hears why it cannot be.
+
+  - id: card.channel_not_working
+    title: A channel (online, contactless, ATM, POS, UPI) is blocked or needs a different limit
+    said:
+      en: ["My card doesn't work online", "Switch off online payments", "Raise my online daily limit to fifty thousand"]
+      hi: ["मेरा कार्ड ऑनलाइन नहीं चल रहा", "ऑनलाइन पेमेंट बंद कर दीजिए"]
+      hinglish: ["Mera card online nahi chal raha", "Online payments band kar do", "UPI on kar do"]
+    signals: ["online, ecom, contactless, tap, ATM, POS, UPI", "switch off, switch on, limit"]
+    codes: [CHANNEL_LIMIT_TOGGLE, CHANNEL_LIMIT_SET, CHANNEL_LIMIT_UPDATE, UPI_HANDLE_TOGGLE]
+    steps:
+      - 'when it is a fault ("not working"), ask whether they want the channel switched on; what its current state is, is a question for the query specialist'
+      - "on or off: CHANNEL_LIMIT_TOGGLE; a new limit: CHANNEL_LIMIT_SET or UPDATE; UPI: UPI_HANDLE_TOGGLE"
+      - say only what the system returns about whether it is applied or waiting
+    must: ["use the real status in the outcome (a change that waits for approval is said to wait)"]
+    must_not: ["say a channel is switched off or on before the system says so", "set a per-transaction limit above the daily limit"]
+    outcome: The channel change is applied, or raised and reported as waiting, never described as done when it is not.
+
+  - id: card.new_card_arrived
+    title: New card received, or a PIN to set
+    said:
+      en: ["I received my new card, how do I activate it", "I forgot my card PIN"]
+      hi: ["मुझे नया कार्ड मिल गया है, इसे चालू कर दीजिए", "मैं अपना पिन भूल गया"]
+      hinglish: ["Naya card aa gaya hai, activate kar do", "Card ka PIN bhool gaya, link bhej do"]
+    signals: ["received, arrived, activate", "PIN, forgot PIN, set PIN"]
+    codes: [CARD_ACTIVATION, CARD_PIN_RESET]
+    steps:
+      - identify the card
+      - "activation: only a card that is issued but not yet active (an active card is already active)"
+      - "PIN: a link is sent to the registered mobile; never ask for or say a PIN"
+    must: ["say the PIN link goes to the registered mobile (last four digits only)"]
+    must_not: ["ask for, repeat or accept a PIN", "activate a blocked card"]
+    outcome: The card is active, or the PIN link is sent, or the caller is told it is already active.
+
+  - id: card.add_family_card
+    title: A card for a family member
+    said:
+      en: ["I want an add-on card for my wife", "Can my son get a supplementary card"]
+      hi: ["मेरी पत्नी के लिए एड-ऑन कार्ड चाहिए"]
+      hinglish: ["Meri wife ke liye add-on card chahiye", "Bete ke liye supplementary card ho jayega?"]
+    signals: ["add-on, supplementary, for my wife, husband, son, daughter, parent"]
+    codes: [SUPPLEMENTARY_CARD, ADDON_CARD]
+    steps:
+      - collect the holder's name and relationship
+      - the program policy decides eligibility; state its answer, never the thresholds
+      - raise the request; it may wait for approval
+    must: ["collect name and relationship before raising", "explain a refusal in plain words without revealing thresholds"]
+    must_not: ["promise approval", "issue a card for someone who is not a relative (add-on)"]
+    outcome: The request is raised with the real status, or refused with the reason.
+
+  - id: card.upgrade
+    title: Upgrade to a better card
+    said:
+      en: ["I want to upgrade my card", "Can I get the gold variant"]
+      hi: ["मेरा कार्ड अपग्रेड कर दीजिए"]
+      hinglish: ["Mera card upgrade karna hai", "Gold card mil sakta hai kya"]
+    signals: ["upgrade, better card, higher variant"]
+    codes: [CARD_UPGRADE]
+    steps:
+      - the program defines the next variant; state it and its annual fee before confirming
+      - the policy checks eligibility
+      - raise CARD_UPGRADE (needs approval)
+    must: ["state the target variant and fee before the read-back"]
+    must_not: ["offer a variant the program does not allow", "promise approval"]
+    outcome: An upgrade request waits for approval, or the caller hears why it cannot be raised.

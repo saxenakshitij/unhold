@@ -1,1 +1,1 @@
-Collect what is missing one question at a time, confirm before any change, then report the outcome with its reference.
+Collect what is missing one question at a time. When you have everything, raise the change with the tool: the system reads it back and asks the caller to confirm, so do not ask yourself. After the change the system reports the outcome with its reference.

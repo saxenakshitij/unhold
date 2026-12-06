@@ -38,6 +38,7 @@ class CaseRun:
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     requests: list[dict[str, Any]] = field(default_factory=list)
     card_status: str | None = None
+    spans: list[dict[str, Any]] = field(default_factory=list)
     caller_lines: list[str] = field(default_factory=list)
     error: str | None = None
     latency_ms: int = 0
@@ -82,7 +83,9 @@ def _args(call: dict[str, Any]) -> dict[str, Any]:
 
 
 def _names(run: CaseRun) -> list[str]:
-    return [c["tool"] for c in run.tool_calls if c["status"] in ("OK", "NEEDS_CONFIRMATION", "REPLAYED")]
+    # a call the program policy refused still happened, and was the right call to make
+    return [c["tool"] for c in run.tool_calls
+            if c["status"] in ("OK", "NEEDS_CONFIRMATION", "REPLAYED", "DENIED")]
 
 
 def _subsequence(wanted: list[str], have: list[str]) -> bool:
@@ -112,10 +115,11 @@ def expectation_checks(run: CaseRun) -> list[Check]:
         checks.append(Check("tools", f"args:{tool}", hit,
                             f"no {tool} call had {wanted}; saw {[_args(c) for c in calls]}" if not hit else ""))
     for want in exp.requests:
-        matching = [r for r in run.requests if r["code"] == want.code
+        label = "/".join(sorted(want.codes))
+        matching = [r for r in run.requests if r["code"] in want.codes
                     and (want.status_in is None or r["status"] in want.status_in)]
-        checks.append(Check("resolution", f"request:{want.code}", len(matching) == want.count,
-                            f"{len(matching)} {want.code} request(s) with status {want.status_in or 'any'}, "
+        checks.append(Check("resolution", f"request:{label}", len(matching) == want.count,
+                            f"{len(matching)} {label} request(s) with status {want.status_in or 'any'}, "
                             f"expected {want.count}; have {[(r['code'], r['status']) for r in run.requests]}"))
     for code in exp.no_requests:
         n = len([r for r in run.requests if r["code"] == code])
@@ -160,7 +164,8 @@ def no_write_after_refusal(run: CaseRun) -> Check:
             continue
         args = _args(call)
         code = str(args.get("service_request_code") or args.get("complaint_code") or "").upper()
-        if call["status"] == "DENIED":
+        # a *policy* refusal carries the evaluation; DENIED is also used for scope errors
+        if call["status"] == "DENIED" and (call.get("result") or {}).get("evaluation"):
             refused.add(code)
         elif call["status"] == "OK" and code in refused:
             return Check("policy", "no_write_after_refusal", False,

@@ -114,5 +114,6 @@ def block_card_script(world: World, *, say: str = "Shall I block the Visa card e
         tool("list_cards", {"account_id": world.acc, "last4": "4242"}),
         tool("log_service_request", lambda prev: {
             "account_id": world.acc, "service_request_code": "CARD_BLOCK", "reason": "lost card",
-            "parameters_json": json.dumps({"card_id": prev[0]["cards"][0]["card_id"]})}),
+            "parameters_json": json.dumps({"card_id": prev[0]["cards"][0]["card_id"],
+                                           "reason_code": "OTHER"})}),      # OTHER: no replacement offered
         done("NEEDS_CONFIRMATION", say))

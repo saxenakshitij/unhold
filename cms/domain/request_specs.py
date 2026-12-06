@@ -152,6 +152,25 @@ def render_full(spec: Spec) -> str:
     return "\n".join(lines)
 
 
+def enum_problem(code: str, parameters: dict[str, Any]) -> dict[str, Any] | None:
+    """A required choice the specialist left out or got wrong, in the words it needs to put it
+    right. Only enum fields the caller decides (not defaults the system fills in)."""
+    spec = get(code)
+    if spec is None:
+        return None
+    for field in spec.get("required", []):
+        if field["type"] != "enum" or field.get("optional") or field["source"] == "catalogue":
+            continue
+        if field.get("target", "parameters") != "parameters":
+            continue
+        value = str(parameters.get(field["field"]) or "").upper()
+        if value not in {v.upper() for v in field["values"]}:
+            return {"field": field["field"], "values": list(field["values"]),
+                    "message": f"{field['field']} must be one of {', '.join(field['values'])} "
+                               f"(put it in parameters_json)."}
+    return None
+
+
 # ---------------------------------------------------------------------------
 # cross-checks: a spec that disagrees with the code it describes is a defect
 # ---------------------------------------------------------------------------
@@ -192,6 +211,14 @@ def spec_problems(spec: Spec) -> list[str]:
         found.append(f"{code}: no agent owns it")
         return found
 
+    from cms.domain import journeys
+
+    known = journeys.load(sheet.agent_id)
+    if known:
+        for journey in d["journeys"]:
+            if journey not in known:
+                found.append(f"{code}: journey {journey} is not in specs/journeys/{sheet.agent_id}.yaml")
+
     fields = {r["field"]: r for r in d.get("required", [])}
     for param in entry.params:
         if param not in fields:
@@ -214,6 +241,19 @@ def spec_problems(spec: Spec) -> list[str]:
                 found.append(f"{code}: step {s['step']} uses {tool}, which {sheet.agent_id} "
                              f"may not use")
 
+    for rule in d.get("after_success", []):
+        if rule["offer"] not in BY_CODE:
+            found.append(f"{code}: after_success offers unknown code {rule['offer']}")
+        elif rule["offer"] not in owners():
+            found.append(f"{code}: after_success offers {rule['offer']}, which no agent owns")
+        field = fields.get(rule["when"]["field"])
+        if field is None or field["type"] != "enum":
+            found.append(f"{code}: after_success reads {rule['when']['field']}, which is not an enum field")
+        else:
+            unknown = set(rule["when"]["in"]) - set(field["values"])
+            if unknown:
+                found.append(f"{code}: after_success names values {sorted(unknown)} the field does not allow")
+
     execution = d["execution"]
     if execution["code"] != code:
         found.append(f"{code}: execution.code is {execution['code']}")
@@ -235,16 +275,44 @@ def spec_problems(spec: Spec) -> list[str]:
 
     confirmation = d.get("confirmation")
     if confirmation:
-        for key, arg in confirmation["args"].items():
-            if arg["field"] not in fields:
+        args = confirmation["args"]
+        for key, arg in args.items():
+            if arg["render"] == "effect":
+                continue
+            if "field" not in arg:
+                found.append(f"{code}: confirmation {key} needs a field")
+            elif arg["field"] not in fields:
                 found.append(f"{code}: confirmation {key} reads unknown field {arg['field']}")
+        variants = confirmation.get("variants")
+        names = [confirmation["template"]]
+        if variants:
+            names = [f"{confirmation['template']}_{v['suffix']}" for v in variants]
+            for v in variants[:-1]:
+                if ("when" in v) == ("present" in v):
+                    found.append(f"{code}: variant {v['suffix']} needs exactly one of when / present")
+                for field in list(v.get("when", {})) + ([v["present"]] if "present" in v else []):
+                    if field not in fields:
+                        found.append(f"{code}: variant {v['suffix']} reads unknown field {field}")
+            if "when" in variants[-1] or "present" in variants[-1]:
+                found.append(f"{code}: the last variant must be the default (no condition)")
         for loc in locale.ids():
-            text = locale.lookup("readbacks", confirmation["template"], loc)
-            if text is None:
-                found.append(f"{code}: read-back {confirmation['template']} missing in {loc}")
-            elif _placeholders(text) != set(confirmation["args"]):
-                found.append(f"{code}: read-back {confirmation['template']} in {loc} uses "
-                             f"{sorted(_placeholders(text))}, spec gives {sorted(confirmation['args'])}")
+            used: set[str] = set()
+            for name in names:
+                text = locale.lookup("readbacks", name, loc)
+                if text is None:
+                    found.append(f"{code}: read-back {name} missing in {loc}")
+                    continue
+                holders = _placeholders(text)
+                used |= holders
+                if not variants and holders != set(args):
+                    found.append(f"{code}: read-back {name} in {loc} uses {sorted(holders)}, "
+                                 f"spec gives {sorted(args)}")
+                elif variants and holders - set(args):
+                    found.append(f"{code}: read-back {name} in {loc} uses {sorted(holders - set(args))}, "
+                                 f"which the spec does not give")
+            if variants and set(args) - used:
+                found.append(f"{code}: confirmation args {sorted(set(args) - used)} are used by "
+                             f"no read-back in {loc}")
     for outcome, key in d["outcomes"].items():
         for loc in locale.ids():
             if locale.lookup("phrases", key, loc) is None:
@@ -260,6 +328,10 @@ def problems() -> list[str]:
             found.append(f"{path.name}: code {data.get('code')!r} does not match the file name")
     for spec in load_all().values():
         found.extend(spec_problems(spec))
+    from cms.domain import journeys
+
+    for agent in journeys.agents():
+        found.extend(journeys.problems(agent))
     if COVERAGE_COMPLETE:
         found.extend(f"{c}: no request spec" for c in coverage())
     return found

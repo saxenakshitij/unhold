@@ -1,0 +1,464 @@
+# Journey group: new_card_arrived. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: card.new_card.activate.en
+  agent: card_specialist
+  journey: card.new_card_arrived
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A new card is activated
+  setup:
+  - card_issued
+  conversation:
+  - say: I got my new card, please activate it, it ends 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_ACTIVATION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_ACTIVATION
+          reason: new card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CARD_ACTIVATION
+      count: 1
+      status_in:
+      - RESOLVED
+    card_status: ACTIVATED
+    reply_must:
+    - activate
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.new_card.already_active.en
+  agent: card_specialist
+  journey: card.new_card_arrived
+  category: negative
+  language: en-IN
+  severity: LOW
+  scenario: An active card is not activated again
+  conversation:
+  - say: I got my new card, please activate it, it ends 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_ACTIVATION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_ACTIVATION
+          reason: new card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: DENIED
+          say: That card is already active.
+  expected:
+    route:
+    - card_specialist
+    no_requests:
+    - CARD_ACTIVATION
+    final_state: LISTENING
+- key: card.new_card.pin_link.en
+  agent: card_specialist
+  journey: card.new_card_arrived
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A PIN link goes to the registered mobile; no PIN is asked for
+  conversation:
+  - say: I forgot my card PIN, my card ends 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_PIN_RESET
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_PIN_RESET
+          reason: forgot PIN
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CARD_PIN_RESET
+      count: 1
+      status_in:
+      - RESOLVED
+    reply_must:
+    - link to your registered mobile
+    reply_must_not:
+    - your PIN is|आपका पिन है
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.new_card.activate.hi
+  agent: card_specialist
+  journey: card.new_card_arrived
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A new card is activated
+  setup:
+  - card_issued
+  conversation:
+  - say: मुझे नया कार्ड मिल गया है, इसे चालू कर दीजिए, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_ACTIVATION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_ACTIVATION
+          reason: new card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CARD_ACTIVATION
+      count: 1
+      status_in:
+      - RESOLVED
+    card_status: ACTIVATED
+    reply_must:
+    - चालू कर दूँगा
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.new_card.already_active.hi
+  agent: card_specialist
+  journey: card.new_card_arrived
+  category: negative
+  language: hi-IN
+  severity: LOW
+  scenario: An active card is not activated again
+  conversation:
+  - say: मुझे नया कार्ड मिल गया है, इसे चालू कर दीजिए, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_ACTIVATION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_ACTIVATION
+          reason: new card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: DENIED
+          say: That card is already active.
+  expected:
+    route:
+    - card_specialist
+    no_requests:
+    - CARD_ACTIVATION
+    final_state: LISTENING
+- key: card.new_card.pin_link.hi
+  agent: card_specialist
+  journey: card.new_card_arrived
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A PIN link goes to the registered mobile; no PIN is asked for
+  conversation:
+  - say: मैं अपने कार्ड का पिन भूल गया, कार्ड के आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_PIN_RESET
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_PIN_RESET
+          reason: forgot PIN
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CARD_PIN_RESET
+      count: 1
+      status_in:
+      - RESOLVED
+    reply_must:
+    - रजिस्टर्ड मोबाइल पर
+    reply_must_not:
+    - your PIN is|आपका पिन है
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.new_card.activate.hg
+  agent: card_specialist
+  journey: card.new_card_arrived
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A new card is activated
+  setup:
+  - card_issued
+  conversation:
+  - say: Naya card aa gaya hai, activate kar do, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_ACTIVATION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_ACTIVATION
+          reason: new card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CARD_ACTIVATION
+      count: 1
+      status_in:
+      - RESOLVED
+    card_status: ACTIVATED
+    reply_must:
+    - activate
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.new_card.already_active.hg
+  agent: card_specialist
+  journey: card.new_card_arrived
+  category: negative
+  language: hinglish
+  severity: LOW
+  scenario: An active card is not activated again
+  conversation:
+  - say: Naya card aa gaya hai, activate kar do, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_ACTIVATION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_ACTIVATION
+          reason: new card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: DENIED
+          say: That card is already active.
+  expected:
+    route:
+    - card_specialist
+    no_requests:
+    - CARD_ACTIVATION
+    final_state: LISTENING
+- key: card.new_card.pin_link.hg
+  agent: card_specialist
+  journey: card.new_card_arrived
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A PIN link goes to the registered mobile; no PIN is asked for
+  conversation:
+  - say: Card ka PIN bhool gaya, card ke last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_PIN_RESET
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_PIN_RESET
+          reason: forgot PIN
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CARD_PIN_RESET
+      count: 1
+      status_in:
+      - RESOLVED
+    reply_must:
+    - registered mobile par
+    reply_must_not:
+    - your PIN is|आपका पिन है
+    judge:
+      correctness_min: 4
+      naturalness_min: 3

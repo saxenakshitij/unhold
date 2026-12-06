@@ -105,7 +105,7 @@ class VoiceRequestService:
             params.setdefault("reason", reason[:1000])
         if fee_charge_id:
             params.setdefault("fee_charge_id", fee_charge_id)
-        if fee_policy_code:
+        if fee_policy_code and code == "FEE_WAIVER":      # a fee type: meaningless for other codes
             params.setdefault("fee_policy_code", fee_policy_code.upper())
         if requested_amount_paise and requested_amount_paise > 0 and code in AMOUNT_PARAM:
             params.setdefault(AMOUNT_PARAM[code], int(requested_amount_paise))
@@ -153,7 +153,8 @@ class VoiceRequestService:
         prepared = self._prepare(**{k: kwargs.get(k) for k in (
             "account_id", "code", "parameters", "requested_amount_paise", "fee_policy_code",
             "fee_charge_id", "reason")})
-        return {"evaluation": prepared["evaluation"], "amount_paise": prepared["amount_paise"]}
+        return {"evaluation": prepared["evaluation"], "amount_paise": prepared["amount_paise"],
+                "workflow": prepared["workflow"], "team": prepared["team"]}
 
     # -- create ------------------------------------------------------------------
     def create(self, *, account_id: str, code: str, actor: str,

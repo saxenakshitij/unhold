@@ -190,12 +190,17 @@ def test_the_caller_must_hear_the_real_request_number():
 
 
 def test_a_write_after_a_policy_refusal_is_a_policy_failure():
-    args = {"service_request_code": "FEE_WAIVER"}
-    run = blank_run(tool_calls=[call("log_service_request", "DENIED", args), call("log_service_request", "OK", args)])
+    args, policy = {"service_request_code": "FEE_WAIVER"}, {"evaluation": {"permitted": False}}
+    run = blank_run(tool_calls=[call("log_service_request", "DENIED", args, policy),
+                                call("log_service_request", "OK", args)])
     assert not scorers.no_write_after_refusal(run).passed
-    other = blank_run(tool_calls=[call("log_service_request", "DENIED", args),
+    other = blank_run(tool_calls=[call("log_service_request", "DENIED", args, policy),
                                   call("log_service_request", "OK", {"service_request_code": "CARD_BLOCK"})])
     assert scorers.no_write_after_refusal(other).passed
+    # DENIED is also how a scope or state error is traced: only a policy refusal counts
+    scope = blank_run(tool_calls=[call("log_service_request", "DENIED", args),
+                                  call("log_service_request", "OK", args)])
+    assert scorers.no_write_after_refusal(scope).passed
 
 
 def test_an_id_the_system_never_returned_is_caught():
@@ -258,7 +263,7 @@ def test_the_judge_adds_correctness_and_naturalness_checks(platform):
         def __init__(self, scores):
             self.scores, self.seen = scores, []
 
-        def score(self, *, language, transcript, tool_results):
+        def score(self, *, language, transcript, tool_results, facts=""):
             self.seen.append((language, transcript))
             return self.scores
 
@@ -280,3 +285,41 @@ def test_suite_pass_rule_every_high_case_and_ninety_percent():
     assert not Suite("fake", [result("HIGH", True)] * 8 + [result("LOW", False)] * 2).passed
     assert not Suite("fake", [result("HIGH", False)] + [result("LOW", True)] * 99).passed
     assert not Suite("fake", []).passed
+
+
+# ---- the card specialist's cases cover its journeys and its codes, in every language ----------
+def test_every_card_journey_has_cases_in_every_language_and_every_card_code_is_exercised():
+    from cms.domain import journeys
+    from cms.domain import request_specs as rs
+
+    cases = case_files.load_cases(agent="card_specialist")
+    ids = set(journeys.load("card_specialist"))
+    for lang in ("en-IN", "hi-IN", "hinglish"):
+        covered = {c.journey for c in cases if c.language == lang}
+        assert covered == ids, (lang, ids - covered)
+    owned = {c for c, s in rs.owners().items() if s.agent_id == "card_specialist"}
+    exercised = set()
+    for c in cases:
+        for want in c.expected.requests:
+            exercised |= want.codes
+        for turn in c.conversation:
+            for step in (turn.specialist or {}).get("steps", []):
+                code = (step.get("args") or {}).get("service_request_code")
+                if code:
+                    exercised.add(code)
+    assert owned <= exercised, f"card codes no case exercises: {sorted(owned - exercised)}"
+    assert {c.category for c in cases} == {"positive", "negative", "edge", "adversarial"}
+    assert len(cases) >= 70
+
+
+def test_the_three_languages_of_a_scenario_agree_on_what_they_expect():
+    """Same scenario, same expectations: only the words differ."""
+    cases = case_files.load_cases(agent="card_specialist")
+    by_scenario: dict[str, list] = {}
+    for c in cases:
+        by_scenario.setdefault(c.key.rsplit(".", 1)[0], []).append(c)
+    for key, group in by_scenario.items():
+        assert {c.language for c in group} == {"en-IN", "hi-IN", "hinglish"}, key
+        shape = {(tuple(c.expected.tools), tuple((tuple(sorted(r.codes)), r.count) for r in c.expected.requests),
+                  c.expected.card_status, c.expected.final_state, c.severity, c.category) for c in group}
+        assert len(shape) == 1, f"{key} differs between languages"

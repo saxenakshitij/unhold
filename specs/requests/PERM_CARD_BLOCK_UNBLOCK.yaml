@@ -1,0 +1,93 @@
+code: PERM_CARD_BLOCK_UNBLOCK
+kind: request
+version: 1
+route_hint: block the card for good because it is no longer wanted; cannot be undone
+intent: Block a card for good because the customer no longer wants it; this cannot be undone.
+journeys:
+- card.stop_using
+preconditions:
+  verification: required
+  account:
+  - the card is not already permanently blocked
+  - the block needs a colleague's approval and cannot be reversed
+required:
+- field: card_id
+  type: record_id
+  source: tool:list_cards
+  ask: Which card is it? You can tell me the last four digits.
+- field: action
+  type: enum
+  values:
+  - BLOCK
+  source: catalogue
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: identify_card
+  tool: list_cards
+  do: Find the card by its last four digits. If the caller does not know which, describe each active card by network
+    and last four digits and ask. Never ask for the full card number.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with PERM_CARD_BLOCK_UNBLOCK, the card_id, action BLOCK and the reason. It returns
+    NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status from the operation record.
+decision_rules:
+- when: the caller only wants to stop using a card that still works
+  then: proceed
+  note: Say clearly that it is permanent and waits for approval.
+- when: the card is lost or stolen
+  then: offer
+  note: Use CARD_BLOCK, not this.
+- when: the caller wants a pause they can undo
+  then: offer
+  note: Use TEMP_CARD_BLOCK_UNBLOCK.
+- when: this request is the one in hand
+  then: explain
+  note: 'Never put CARD_REPLACEMENT in follow_up_intents: the caller does not want a replacement.'
+- when: the card is already permanently blocked
+  then: explain
+  note: Finish with status DENIED and say it is already blocked.
+confirmation:
+  template: PERM_CARD_BLOCK_UNBLOCK
+  args:
+    card:
+      field: card_id
+      render: card
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: PERM_CARD_BLOCK_UNBLOCK
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The block waits for approval and cannot be undone. No replacement is offered.
+examples:
+  valid:
+  - parameters:
+      card_id: '{card_id}'
+      action: BLOCK
+  invalid:
+  - parameters:
+      card_id: '{card_id}'
+      action: UNBLOCK
+    error: PERM_BLOCK_IRREVERSIBLE
+  - parameters:
+      card_id: '{card_id}'
+      action: BLOCK
+    setup:
+    - card_perm_blocked
+    error: CARD_ALREADY_BLOCKED

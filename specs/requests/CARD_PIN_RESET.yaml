@@ -1,0 +1,64 @@
+code: CARD_PIN_RESET
+kind: request
+version: 1
+intent: Send a link to the registered mobile so the customer can set a new card PIN.
+journeys:
+- card.new_card_arrived
+preconditions:
+  verification: required
+  account:
+  - the card is not permanently blocked, replaced or closed
+required:
+- field: card_id
+  type: record_id
+  source: tool:list_cards
+  ask: Which card is it? You can tell me the last four digits.
+workflow:
+- step: identify_card
+  tool: list_cards
+  do: Find the card by its last four digits. If the caller does not know which, describe each active card by network
+    and last four digits and ask. Never ask for the full card number.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with CARD_PIN_RESET and the card_id from list_cards. It returns NEEDS_CONFIRMATION;
+    finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Sends the link once and reports the outcome from the operation record.
+decision_rules:
+- when: the caller starts to say a PIN
+  then: refuse
+  note: 'Stop them: never ask for, repeat or accept a PIN.'
+- when: the card is permanently blocked or replaced
+  then: explain
+  note: Finish with status DENIED.
+confirmation:
+  template: CARD_PIN_RESET
+  args:
+    card:
+      field: card_id
+      render: card
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CARD_PIN_RESET
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The link goes only to the registered mobile (last four digits shown) and is valid for a short time.
+examples:
+  valid:
+  - parameters:
+      card_id: '{card_id}'
+  invalid:
+  - parameters:
+      card_id: '{card_id}'
+    setup:
+    - card_perm_blocked
+    error: CARD_NOT_USABLE

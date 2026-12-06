@@ -223,7 +223,8 @@ def test_a_valid_request_still_reaches_the_confirmation(call):
     verify(call)
     with as_agent("card_specialist", call):
         res = t.log_service_request(
-            call.acc, "CARD_BLOCK", "lost", parameters_json=json.dumps({"card_id": call.card}))
+            call.acc, "CARD_BLOCK", "lost",
+            parameters_json=json.dumps({"card_id": call.card, "reason_code": "LOST"}))
     assert res["error"] == "NEEDS_CONFIRMATION" and len(confirmations_of(call)) == 1
 
 
@@ -236,7 +237,7 @@ def test_a_request_missing_its_own_required_field_is_refused_so_the_model_can_fi
     assert confirmations_of(call) == []
     with as_agent("card_specialist", call):
         fixed = t.log_service_request(call.acc, "CARD_BLOCK", "lost my card",
-                                      parameters_json=json.dumps({"card_id": call.card}))
+                                      parameters_json=json.dumps({"card_id": call.card, "reason_code": "LOST"}))
     assert fixed["error"] == "NEEDS_CONFIRMATION"
 
 
@@ -244,7 +245,7 @@ def test_a_card_that_is_not_on_this_account_is_refused_before_confirmation(call)
     verify(call)
     with as_agent("card_specialist", call):
         res = t.log_service_request(call.acc, "CARD_BLOCK", "lost",
-                                    parameters_json=json.dumps({"card_id": "card_someone_elses"}))
+                                    parameters_json=json.dumps({"card_id": "card_someone_elses", "reason_code": "LOST"}))
     assert res["ok"] is False and confirmations_of(call) == []
 
 

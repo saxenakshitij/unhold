@@ -16,6 +16,12 @@ numbers:
   and: and
   percent: percent
   digit_separator: ' '
+  hour:
+  - hour
+  - hours
+  day:
+  - day
+  - days
 calendar:
   date: '{day} {month}'
   date_with_year: '{day} {month} {year}'

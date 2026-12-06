@@ -1,0 +1,115 @@
+code: CHANNEL_LIMIT_UPDATE
+kind: request
+version: 2
+route_hint: switch a channel on or off together with its limits, in one request
+intent: Change a channel's access and both its limits together, so no stale cap is left behind.
+journeys:
+- card.channel_not_working
+preconditions:
+  verification: required
+  account:
+  - on or off and both limits are given together
+  - the per-transaction limit does not exceed the daily limit
+required:
+- field: channel
+  type: enum
+  values:
+  - POS
+  - CONTACTLESS
+  - ONLINE
+  - UPI
+  - ATM
+  source: caller
+  ask: 'Which one: card machines, tap payments, online, UPI or ATM?'
+- field: enabled
+  type: boolean
+  source: caller
+  ask: Should it be on or off?
+- field: per_transaction_paise
+  type: paise
+  source: caller
+  ask: What is the most you want per transaction?
+- field: daily_paise
+  type: paise
+  source: caller
+  ask: And the most per day?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: collect
+  do: 'Get the channel, on or off, and both limits in one request. Convert rupees to paise: 50,000 rupees is 5000000
+    paise.'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with CHANNEL_LIMIT_UPDATE, the channel, enabled true or false, per_transaction_paise,
+    daily_paise and the reason. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller only wants the channel on or off
+  then: offer
+  note: Use CHANNEL_LIMIT_TOGGLE.
+- when: the caller only wants new limits and the channel stays as it is
+  then: offer
+  note: Use CHANNEL_LIMIT_SET.
+- when: the per-transaction limit is higher than the daily limit
+  then: ask
+  note: Say a single payment cannot be higher than the daily limit and ask again.
+confirmation:
+  template: CHANNEL_LIMIT_UPDATE
+  args:
+    channel:
+      field: channel
+      render: term:channel
+    state:
+      field: enabled
+      render: onoff
+    per:
+      field: per_transaction_paise
+      render: amount
+    daily:
+      field: daily_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CHANNEL_LIMIT_UPDATE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The change waits for approval; the caller is told the real status.
+examples:
+  valid:
+  - parameters:
+      channel: POS
+      enabled: true
+      per_transaction_paise: 1000000
+      daily_paise: 2000000
+  invalid:
+  - parameters:
+      channel: POS
+      enabled: true
+    error: CHANNEL_UPDATE_INCOMPLETE
+  - parameters:
+      channel: POS
+      per_transaction_paise: 1000000
+      daily_paise: 2000000
+    error: CHANNEL_UPDATE_INCOMPLETE
+  - parameters:
+      channel: POS
+      enabled: true
+      per_transaction_paise: 3000000
+      daily_paise: 2000000
+    error: CHANNEL_LIMIT_ORDERING

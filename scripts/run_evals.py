@@ -59,7 +59,8 @@ def main() -> int:
         print("no cases selected", file=sys.stderr)
         return 2
     judge = GeminiJudge() if args.engine == "live" and not args.no_judge else None
-    suite = run_suite(selected, engine_kind=args.engine, judge=judge, triggered_by="scripts/run_evals")
+    suite = run_suite(selected, engine_kind=args.engine, judge=judge, triggered_by="scripts/run_evals",
+                      progress=True)
     print(report(suite))
     if args.verbose:
         for result in suite.results:

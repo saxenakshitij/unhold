@@ -52,7 +52,7 @@ def count_sr(code: str) -> int:
 
 def start_block(world, engine) -> None:
     engine.add(coord(intents=["CARD_BLOCK"], verification=verify_details()), block_card_script(world))
-    assert run(world, engine, "block my card").state == "CONFIRMING"
+    assert run(world, engine, "block my card, it ends 4242").state == "CONFIRMING"
 
 
 def set_task(sid: str, **fields) -> None:
@@ -77,7 +77,7 @@ def test_a_claimed_done_with_no_completed_operation_becomes_failed(world):
     engine = ScriptedEngine([
         coord(intents=["CARD_BLOCK"], verification=verify_details()),
         spec("card_specialist", done("DONE", "Your card is blocked!"))])
-    res = run(world, engine, "block it")
+    res = run(world, engine, "block it, the card ends 4242")
     assert res.reply == say("FAILED", "en-IN") and "Your card is blocked" not in res.reply
     assert any("no completed operation" in w for w in res.warnings)
     assert count_sr("CARD_BLOCK") == 0
@@ -88,7 +88,7 @@ def test_a_claimed_confirmation_that_does_not_exist_is_refused(world):
     engine = ScriptedEngine([
         coord(intents=["CARD_BLOCK"], verification=verify_details()),
         spec("card_specialist", done("NEEDS_CONFIRMATION", "Shall I block it?"))])
-    res = run(world, engine, "block it")
+    res = run(world, engine, "block it, the card ends 4242")
     assert res.reply == say("FAILED", "en-IN") and res.confirmation is None
     assert any("confirmation that does not exist" in w for w in res.warnings)
     assert confirmations(world.sid) == []
@@ -525,7 +525,7 @@ def test_an_open_request_waiting_on_a_team_becomes_a_remembered_topic(world):
         coord(intents=["CLOSING"], reply="Goodbye!")])
     replies = [run(world, engine, text) for text in ("turn off online payments", "yes", "that's all")]
     res = replies[-1]
-    assert "waiting for approval" in replies[1].reply and "Channel on or off" in replies[1].reply
+    assert "Our team will take it up" in replies[1].reply and "Channel on or off" in replies[1].reply
     assert res.state == "COMPLETED"
     with session_scope() as db:
         topics = list(db.scalars(select(CustomerMemory).where(

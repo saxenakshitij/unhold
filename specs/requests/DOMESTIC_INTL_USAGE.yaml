@@ -1,0 +1,107 @@
+code: DOMESTIC_INTL_USAGE
+kind: request
+version: 1
+intent: Switch domestic or international use of the card on or off, for example before travelling abroad.
+journeys:
+- card.travelling_abroad
+preconditions:
+  verification: required
+  policy_checks:
+  - disallow_restrictive_block_code
+  account:
+  - at least one usable card, or the named card is usable
+required:
+- field: scope
+  type: enum
+  values:
+  - DOMESTIC
+  - INTERNATIONAL
+  source: caller
+  ask: Is that for use in India, or abroad?
+- field: enabled
+  type: boolean
+  source: caller
+  ask: Should I switch it on or off?
+- field: card_id
+  type: record_id
+  source: tool:list_cards
+  optional: true
+  ask: Is that for one card or all of them?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: scope
+  do: Work out the scope and on or off from what the caller said; ask only for what is missing.
+- step: identify_card
+  tool: list_cards
+  do: 'Only if the caller names one card: find it by its last four digits. Otherwise leave card_id out so it applies
+    to all usable cards.'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with DOMESTIC_INTL_USAGE, the scope, enabled true or false and, if named, the card_id.
+    It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Applies the setting once and reports the outcome from the operation record.
+decision_rules:
+- when: the caller is going abroad
+  then: proceed
+  note: Scope INTERNATIONAL, enabled true.
+- when: the caller asks whether the card will work in a specific country
+  then: explain
+  note: Say only that the setting is on; never promise it works everywhere.
+- when: the policy refuses
+  then: refuse
+  note: Finish with status DENIED and explain the reason.
+confirmation:
+  template: DOMESTIC_INTL_USAGE
+  args:
+    scope:
+      field: scope
+      render: term:scope
+    state:
+      field: enabled
+      render: onoff
+    cards:
+      field: card_id
+      render: card_or_all
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: DOMESTIC_INTL_USAGE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The setting applies to the named card or to every usable card.
+examples:
+  valid:
+  - parameters:
+      scope: INTERNATIONAL
+      enabled: true
+  - parameters:
+      scope: DOMESTIC
+      enabled: false
+      card_id: '{card_id}'
+  invalid:
+  - parameters:
+      scope: MARS
+      enabled: true
+    error: BAD_USAGE_SCOPE
+  - parameters:
+      scope: INTERNATIONAL
+      enabled: true
+      card_id: '{card_id}'
+    setup:
+    - card_perm_blocked
+    error: CARD_NOT_USABLE

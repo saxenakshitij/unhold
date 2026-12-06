@@ -1,0 +1,61 @@
+code: UPI_HANDLE_TOGGLE
+kind: request
+version: 1
+intent: Switch UPI on the credit line on or off.
+journeys:
+- card.channel_not_working
+preconditions:
+  verification: required
+required:
+- field: enabled
+  type: boolean
+  source: caller
+  ask: Should UPI be on or off?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: decide
+  do: Work out on or off from what the caller said; ask only if it is unclear.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with UPI_HANDLE_TOGGLE, enabled true or false and the reason. It returns NEEDS_CONFIRMATION;
+    finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Applies the setting once and reports the outcome from the operation record.
+decision_rules:
+- when: the caller says UPI is not working
+  then: ask
+  note: Ask whether they want it switched on.
+confirmation:
+  template: UPI_HANDLE_TOGGLE
+  args:
+    state:
+      field: enabled
+      render: onoff
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: UPI_HANDLE_TOGGLE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The setting applies to the account's cards and UPI handles.
+examples:
+  valid:
+  - parameters:
+      enabled: true
+  invalid:
+  - parameters: {}
+    error: ENABLED_REQUIRED

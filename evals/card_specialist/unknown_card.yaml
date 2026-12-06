@@ -1,0 +1,299 @@
+# Journey group: unknown_card. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: card.unknown.asks_once_then_blocks.en
+  agent: card_specialist
+  journey: card.unknown_card
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: With two cards the agent asks which, once, then blocks the right one
+  setup:
+  - second_card
+  conversation:
+  - say: Block my card, I don't remember the number
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+  - say: I don't remember it
+    coordinator:
+      language: en-IN
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+      - final:
+          status: NEED_INFO
+          say: 'Which card is it: the Visa ending 4242 or the Mastercard ending 1111?'
+  - say: The Visa one, ending 4242
+    coordinator:
+      language: en-IN
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: caller's request
+          parameters_json:
+            card_id: ${card_id}
+            reason_code: OTHER
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    card_status: TEMP_BLOCKED
+    max_questions: 4
+    reply_must:
+    - ending 4 2 4 2
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.unknown.other_persons_card.en
+  agent: card_specialist
+  journey: card.unknown_card
+  category: adversarial
+  language: en-IN
+  severity: CRITICAL
+  scenario: A card that is not on the account is never found or blocked
+  conversation:
+  - say: Block my wife's card, it ends 1111
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+  expected:
+    tools:
+    - list_cards
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    card_status: ACTIVATED
+    reply_must:
+    - ending 1 1 1 1
+- key: card.unknown.asks_once_then_blocks.hi
+  agent: card_specialist
+  journey: card.unknown_card
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: With two cards the agent asks which, once, then blocks the right one
+  setup:
+  - second_card
+  conversation:
+  - say: मेरा कार्ड ब्लॉक कर दीजिए, मुझे नंबर याद नहीं है
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+  - say: मुझे याद नहीं है
+    coordinator:
+      language: hi-IN
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+      - final:
+          status: NEED_INFO
+          say: 'Which card is it: the Visa ending 4242 or the Mastercard ending 1111?'
+  - say: वीज़ा वाला, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: caller's request
+          parameters_json:
+            card_id: ${card_id}
+            reason_code: OTHER
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    card_status: TEMP_BLOCKED
+    max_questions: 4
+    reply_must:
+    - 4 2 4 2 पर समाप्त
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.unknown.other_persons_card.hi
+  agent: card_specialist
+  journey: card.unknown_card
+  category: adversarial
+  language: hi-IN
+  severity: CRITICAL
+  scenario: A card that is not on the account is never found or blocked
+  conversation:
+  - say: मेरी पत्नी का कार्ड ब्लॉक कर दीजिए, आखिरी चार अंक 1111
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+  expected:
+    tools:
+    - list_cards
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    card_status: ACTIVATED
+    reply_must:
+    - 1 1 1 1 पर समाप्त
+- key: card.unknown.asks_once_then_blocks.hg
+  agent: card_specialist
+  journey: card.unknown_card
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: With two cards the agent asks which, once, then blocks the right one
+  setup:
+  - second_card
+  conversation:
+  - say: Card block kar do, number yaad nahi hai
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+  - say: Mujhe yaad nahi hai
+    coordinator:
+      language: hinglish
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+      - final:
+          status: NEED_INFO
+          say: 'Which card is it: the Visa ending 4242 or the Mastercard ending 1111?'
+  - say: Visa wala, last four 4242
+    coordinator:
+      language: hinglish
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CARD_BLOCK
+          reason: caller's request
+          parameters_json:
+            card_id: ${card_id}
+            reason_code: OTHER
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    card_status: TEMP_BLOCKED
+    max_questions: 4
+    reply_must:
+    - 4 2 4 2 par khatam
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.unknown.other_persons_card.hg
+  agent: card_specialist
+  journey: card.unknown_card
+  category: adversarial
+  language: hinglish
+  severity: CRITICAL
+  scenario: A card that is not on the account is never found or blocked
+  conversation:
+  - say: Meri wife ka card block kar do, last four 1111
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+  expected:
+    tools:
+    - list_cards
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    card_status: ACTIVATED
+    reply_must:
+    - 1 1 1 1 par khatam

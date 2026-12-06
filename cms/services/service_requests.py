@@ -71,7 +71,7 @@ class ServiceRequestService:
             raise NotFound("unknown catalogue entry or account",
                            details={"catalogue_code": catalogue_code, "account_id": account_id})
         params = dict(parameters or {})
-        self._validate_create(account, entry.code, params)
+        self._validate_create(account, entry.code, params, strict=True)
         return params
 
     def create(self, *, account_id: str | None, catalogue_code: str,
@@ -170,7 +170,127 @@ class ServiceRequestService:
                 "new_card_id": new_card.card_id,
                 "new_card_last_four": new_card.card_last_four_digits}
 
-    def _validate_create(self, account: Account, code: str, params: dict) -> None:
+    #: Card codes that act on one card, and the states a card cannot be acted on in.
+    _CARD_CODES = ("CARD_BLOCK", "CARD_UNBLOCK", "TEMP_CARD_BLOCK_UNBLOCK",
+                   "PERM_CARD_BLOCK_UNBLOCK", "CARD_REPLACEMENT", "CARD_ACTIVATION",
+                   "CARD_PIN_RESET")
+    _BLOCKED = ("TEMP_BLOCKED", "CRM_TEMP_BLOCKED", "PERM_BLOCKED")
+    _DEAD = ("REPLACED", "CLOSED", "EXPIRED")
+
+    def _validate_card_request(self, account: Account, code: str, params: dict,
+                               strict: bool = False) -> None:
+        """What would fail when a card request runs, found when it is raised: the card is
+        on this account, in a state the action makes sense in, and (for an unblock) there is
+        a block to lift. Channel and usage requests get the same early look.
+
+        ``strict`` is the voice path's check (``validate``): the API route keeps accepting the
+        looser shapes it always has, but an agent must not put a request to a caller that
+        would fail when it runs. Only the card to block is required on both paths."""
+        from cms.models import Card
+        from cms.services.blockcodes import BlockCodeService
+
+        if not strict and code != "CARD_BLOCK":
+            return
+        if code in ("CHANNEL_LIMIT_SET", "CHANNEL_LIMIT_UPDATE", "CHANNEL_LIMIT_TOGGLE"):
+            from cms.services.channel_limits import ChannelLimitService
+
+            if code == "CHANNEL_LIMIT_TOGGLE" and (params.get("controls")
+                                                   or params.get("channel_limits")):
+                return              # the card-controls / per-channel-caps form, checked elsewhere
+            channel = str(params.get("channel") or "").upper()
+            params["channel"] = channel
+            per, day = params.get("per_transaction_paise"), params.get("daily_paise")
+            if code == "CHANNEL_LIMIT_SET" and per is None and day is None:
+                raise Conflict("give a per-transaction or a daily limit",
+                               code="CHANNEL_LIMIT_REQUIRED")
+            if code == "CHANNEL_LIMIT_TOGGLE" and "enabled" not in params:
+                raise Conflict("say whether the channel is switched on or off",
+                               code="ENABLED_REQUIRED")
+            if code == "CHANNEL_LIMIT_UPDATE" and ("enabled" not in params or per is None or day is None):
+                # one request carries the access switch and both caps (docs/03: switching a
+                # channel on without its limits, or leaving a stale cap behind, is the failure
+                # this request exists to prevent)
+                raise Conflict("a channel update gives on or off and both limits",
+                               code="CHANNEL_UPDATE_INCOMPLETE")
+            if "enabled" in params:
+                params["enabled"] = _truthy(params["enabled"])
+            ChannelLimitService(self.session).validate_change(
+                account.account_id, channel, per_transaction_paise=per, daily_paise=day)
+            return
+        if code == "UPI_HANDLE_TOGGLE":
+            if "enabled" not in params:
+                raise Conflict("say whether UPI is switched on or off", code="ENABLED_REQUIRED")
+            params["enabled"] = _truthy(params["enabled"])
+            return
+        if code == "DOMESTIC_INTL_USAGE" and params.get("card_id"):
+            card = self.session.get(Card, params["card_id"])
+            if not card or card.account_id != account.account_id:
+                raise NotFound("card not found on account", details={"card_id": params["card_id"]})
+            if card.card_status in ("PERM_BLOCKED", "REPLACED", "CLOSED", "EXPIRED"):
+                raise Conflict("the card cannot be changed in its state", code="CARD_NOT_USABLE",
+                               details={"card_status": card.card_status})
+            return
+        if code not in self._CARD_CODES:
+            return
+
+        if not params.get("card_id"):
+            raise Conflict("select a card", code="CARD_REQUIRED")
+        card = self.session.get(Card, params["card_id"])
+        if not card or card.account_id != account.account_id:
+            raise NotFound("card not found on account", details={"card_id": params["card_id"]})
+        status = card.card_status
+        details = {"card_status": status}
+        action = str(params.get("action") or "BLOCK").upper()
+        if code in ("TEMP_CARD_BLOCK_UNBLOCK", "PERM_CARD_BLOCK_UNBLOCK"):
+            if action not in ("BLOCK", "UNBLOCK"):
+                raise Conflict("action must be BLOCK or UNBLOCK", code="BAD_CARD_ACTION",
+                               details={"action": params.get("action")})
+            params["action"] = action
+
+        def lifting() -> None:
+            if status == "PERM_BLOCKED":
+                raise Conflict("a permanently blocked card cannot be unblocked",
+                               code="PERM_BLOCK_IRREVERSIBLE", details=details)
+            active = [a for a in BlockCodeService(self.session).active_codes(account.account_id)
+                      if a.card_id == card.card_id]
+            if not active:
+                raise Conflict("this card has no block to lift", code="NO_ACTIVE_CARD_BLOCK",
+                               details=details)
+
+        if status in self._DEAD and code != "CARD_REPLACEMENT":
+            raise Conflict("the card cannot be changed in its state", code="CARD_NOT_USABLE",
+                           details=details)
+        if code == "CARD_BLOCK" or (code == "TEMP_CARD_BLOCK_UNBLOCK" and action == "BLOCK"):
+            if status in self._BLOCKED:
+                raise Conflict("the card is already blocked", code="CARD_ALREADY_BLOCKED",
+                               details=details)
+        elif code == "PERM_CARD_BLOCK_UNBLOCK":
+            if action == "UNBLOCK":
+                raise Conflict("permanently blocked cards cannot be unblocked",
+                               code="PERM_BLOCK_IRREVERSIBLE", details=details)
+            if status == "PERM_BLOCKED":
+                raise Conflict("the card is already blocked", code="CARD_ALREADY_BLOCKED",
+                               details=details)
+        elif code == "CARD_UNBLOCK" or (code == "TEMP_CARD_BLOCK_UNBLOCK" and action == "UNBLOCK"):
+            lifting()
+        elif code == "CARD_REPLACEMENT":
+            if status == "REPLACED":
+                raise Conflict("the card has already been replaced", code="CARD_NOT_USABLE",
+                               details=details)
+        elif code == "CARD_ACTIVATION":
+            if status == "ACTIVATED":
+                raise Conflict("the card is already active", code="CARD_ALREADY_ACTIVE",
+                               details=details)
+            if status in self._BLOCKED:
+                raise Conflict("a blocked card cannot be activated; lift the block first",
+                               code="CARD_NOT_USABLE", details=details)
+        elif code == "CARD_PIN_RESET":
+            if status in ("PERM_BLOCKED",):
+                raise Conflict("a PIN cannot be set on a closed or replaced card",
+                               code="CARD_NOT_USABLE", details=details)
+
+    def _validate_create(self, account: Account, code: str, params: dict,
+                         strict: bool = False) -> None:
         from cms.models import (AccountLimits, Authorisation, Card, FeeCharge,
                                 LedgerEntry, Settlement)
 
@@ -308,12 +428,7 @@ class ServiceRequestService:
                     "add-on card must be issued to a relative with holder_name and relationship",
                     code="ADDON_REQUIRES_RELATIVE")
 
-        if code == "CARD_BLOCK":
-            if not params.get("card_id"):
-                raise Conflict("select a card to block", code="CARD_REQUIRED")
-            card = self.session.get(Card, params["card_id"])
-            if not card or card.account_id != account.account_id:
-                raise NotFound("card not found on account", details={"card_id": params["card_id"]})
+        self._validate_card_request(account, code, params, strict)
 
         if code == "CHANNEL_LIMIT_TOGGLE" and params.get("channel_limits"):
             lim = self.session.scalar(
@@ -481,7 +596,7 @@ class ServiceRequestService:
         if code == "CARD_BLOCK" and params.get("card_id"):
             from cms.services.blockcodes import BlockCodeService
             mode = str(params.get("mode") or "TEMPORARY").upper()
-            alias = "CARD_PERM_BLOCK" if mode == "PERMANENT" else "CARD_TEMP_BLOCK"
+            alias = "CARD_PERMANENT_BLOCK" if mode == "PERMANENT" else "CARD_TEMP_BLOCK"
             applied = BlockCodeService(self.session).apply(
                 account_id=request.account_id, alias=alias,
                 reason=params.get("reason") or reason or "Card block requested",
@@ -1005,7 +1120,7 @@ class ServiceRequestService:
                     if bc.card_id == params["card_id"]:
                         bcs.remove(bc.applied_block_code_id, reason=reason, actor=actor_user_id)
                 return {"executed": code, "action": "UNBLOCK", "card_id": params["card_id"]}
-            alias = "CARD_PERM_BLOCK" if code == "PERM_CARD_BLOCK_UNBLOCK" else "CARD_TEMP_BLOCK"
+            alias = "CARD_PERMANENT_BLOCK" if code == "PERM_CARD_BLOCK_UNBLOCK" else "CARD_TEMP_BLOCK"
             applied = bcs.apply(
                 account_id=request.account_id,
                 alias=alias,

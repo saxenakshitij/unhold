@@ -1,0 +1,72 @@
+code: CARD_ACTIVATION
+kind: request
+version: 1
+intent: Switch on a new card that has been issued but not yet activated.
+journeys:
+- card.new_card_arrived
+preconditions:
+  verification: required
+  account:
+  - the card is issued and not yet active
+  - a blocked card cannot be activated
+required:
+- field: card_id
+  type: record_id
+  source: tool:list_cards
+  ask: Which card is it? You can tell me the last four digits.
+workflow:
+- step: identify_card
+  tool: list_cards
+  do: Find the card by its last four digits. If the caller does not know which, describe each active card by network
+    and last four digits and ask. Never ask for the full card number.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with CARD_ACTIVATION and the card_id from list_cards. It returns NEEDS_CONFIRMATION;
+    finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Activates the card once and reports the outcome from the operation record.
+decision_rules:
+- when: the card is already active
+  then: explain
+  note: Finish with status DENIED and say it is already active.
+- when: the card is blocked
+  then: explain
+  note: 'Finish with status DENIED: the block has to be lifted first.'
+confirmation:
+  template: CARD_ACTIVATION
+  args:
+    card:
+      field: card_id
+      render: card
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CARD_ACTIVATION
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The card is ready to use once activated.
+examples:
+  valid:
+  - parameters:
+      card_id: '{card_id}'
+    setup:
+    - card_issued
+  invalid:
+  - parameters:
+      card_id: '{card_id}'
+    error: CARD_ALREADY_ACTIVE
+  - parameters:
+      card_id: '{card_id}'
+    setup:
+    - card_blocked
+    error: CARD_NOT_USABLE

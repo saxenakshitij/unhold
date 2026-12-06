@@ -24,6 +24,7 @@ import json
 import logging
 import re
 import string
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -116,6 +117,36 @@ def normalise(language: str | None) -> str:
         if base and loc.id.split("-")[0].lower() == base:
             return loc.id
     return REFERENCE
+
+
+#: ISO 15924 script code -> the word Unicode uses in character names.
+_SCRIPT_WORDS = {"Deva": "DEVANAGARI", "Beng": "BENGALI", "Taml": "TAMIL", "Telu": "TELUGU",
+                 "Gujr": "GUJARATI", "Knda": "KANNADA", "Mlym": "MALAYALAM", "Guru": "GURMUKHI",
+                 "Orya": "ORIYA", "Arab": "ARABIC"}
+
+
+def locale_for_script(text: str) -> str | None:
+    """The locale a caller is speaking, when their words are written in a script only one locale
+    uses (Devanagari is always Hindi here). None for Latin text: English and Hinglish share it,
+    so a model decides. Deterministic where it can be: a wrong guess changes every word the
+    caller hears."""
+    # letters and the vowel signs that Indic scripts write as combining marks
+    letters = [ch for ch in text if unicodedata.category(ch)[0] in "LM"]
+    if not letters:
+        return None
+    counts: dict[str, int] = {}
+    for ch in letters:
+        word = unicodedata.name(ch, "").split(" ")[0]
+        counts[word] = counts.get(word, 0) + 1
+    counts.pop("LATIN", None)
+    if not counts:
+        return None
+    word, n = max(counts.items(), key=lambda kv: kv[1])
+    # Hindi is often spoken with English words in it, so a third of the letters is enough
+    if n < len(letters) * 0.3:
+        return None
+    matches = [loc.id for loc in registry().values() if _SCRIPT_WORDS.get(loc.script) == word]
+    return matches[0] if len(matches) == 1 else None
 
 
 def pack_hash(locale_id: str) -> str:
@@ -226,6 +257,16 @@ def spoken_date(day: date, locale_id: str = REFERENCE, today: date | None = None
     return pattern.format(day=day.day, month=month, year=day.year)
 
 
+def duration_hours(hours: int, locale_id: str = REFERENCE) -> str:
+    """4 -> '4 hours'; 48 -> '2 days' (whole days from a day up, in the locale's words)."""
+    loc = get(locale_id)
+    if hours >= 24 and hours % 24 == 0:
+        count, (one, many) = hours // 24, loc.numbers.get("day", ["day", "days"])
+    else:
+        count, (one, many) = hours, loc.numbers.get("hour", ["hour", "hours"])
+    return f"{count} {one if count == 1 else many}"
+
+
 def digits(value: str, locale_id: str = REFERENCE) -> str:
     """'4242' -> '4 2 4 2' so speech reads digits, not 'four thousand two hundred...'."""
     sep = get(locale_id).numbers.get("digit_separator", " ")
@@ -271,7 +312,7 @@ def problems(locale_id: str) -> list[str]:
     for name in ("date", "date_with_year"):
         if not loc.calendar.get(name):
             found.append(f"calendar.{name} is missing")
-    for word in ("rupee", "paise", "and", "percent"):
+    for word in ("rupee", "paise", "and", "percent", "hour", "day"):
         if not loc.numbers.get(word):
             found.append(f"numbers.{word} is missing")
     for table in set(ref.tables) | set(REQUIRED_TABLES):

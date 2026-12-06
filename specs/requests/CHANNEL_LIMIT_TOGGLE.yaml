@@ -1,0 +1,89 @@
+code: CHANNEL_LIMIT_TOGGLE
+kind: request
+version: 1
+route_hint: switch one channel on or off only, with no limits involved
+intent: Switch one payment channel (card machines, tap, online, UPI, ATM) on or off.
+journeys:
+- card.channel_not_working
+preconditions:
+  verification: required
+  account:
+  - the channel is one of POS, CONTACTLESS, ONLINE, UPI, ATM
+required:
+- field: channel
+  type: enum
+  values:
+  - POS
+  - CONTACTLESS
+  - ONLINE
+  - UPI
+  - ATM
+  source: caller
+  ask: 'Which one: card machines, tap payments, online, UPI or ATM?'
+- field: enabled
+  type: boolean
+  source: caller
+  ask: Should it be on or off?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: channel
+  do: Work out the channel and on or off from what the caller said; ask only for what is missing.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with CHANNEL_LIMIT_TOGGLE, the channel, enabled true or false and the reason. It
+    returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status from the operation record; the system does not claim the change
+    is applied unless the record says so.
+decision_rules:
+- when: the caller says a channel is not working
+  then: ask
+  note: Ask whether they want it switched on. What its current state is, is a question for the query specialist
+    (CHANNEL_CONTROLS_STATUS).
+- when: the caller wants a different limit rather than on or off
+  then: offer
+  note: Use CHANNEL_LIMIT_SET.
+- when: the request is raised
+  then: explain
+  note: Never say the channel is switched on or off yourself; the system states the real status.
+confirmation:
+  template: CHANNEL_LIMIT_TOGGLE
+  args:
+    channel:
+      field: channel
+      render: term:channel
+    state:
+      field: enabled
+      render: onoff
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CHANNEL_LIMIT_TOGGLE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'The caller is told the real status: applied, or raised and waiting.'
+examples:
+  valid:
+  - parameters:
+      channel: ONLINE
+      enabled: false
+  invalid:
+  - parameters:
+      channel: FAX
+      enabled: true
+    error: UNKNOWN_CHANNEL
+  - parameters:
+      channel: ONLINE
+    error: ENABLED_REQUIRED

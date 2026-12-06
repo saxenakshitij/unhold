@@ -154,27 +154,38 @@ class ChannelLimitService:
         row.daily_used_paise += amount_paise
 
     # -- changes -----------------------------------------------------------
-    def apply(self, account_id: str, channel: str, *, enabled: bool | None = None,
-              per_transaction_paise: int | None = None,
-              daily_paise: int | None = None) -> ChannelLimit:
+    def validate_change(self, account_id: str, channel: str, *,
+                        per_transaction_paise: int | None = None,
+                        daily_paise: int | None = None) -> ChannelLimit:
+        """The checks ``apply`` makes, without changing anything, so a request that could
+        never be applied is refused when it is raised, not when a team approves it."""
         if channel not in CHANNELS:
             raise Conflict("unknown channel", code="UNKNOWN_CHANNEL",
                            details={"channel": channel, "supported": list(CHANNELS)})
+        self.ensure_defaults(account_id)
         row = self.get(account_id, channel)
+        for value in (per_transaction_paise, daily_paise):
+            if value is not None and int(value) < 0:
+                raise Conflict("limit cannot be negative", code="INVALID_AMOUNT")
+        per = row.per_transaction_paise if per_transaction_paise is None else int(per_transaction_paise)
+        day = row.daily_paise if daily_paise is None else int(daily_paise)
+        if per and day and per > day:
+            raise Conflict("per-transaction limit cannot exceed the daily limit",
+                           code="CHANNEL_LIMIT_ORDERING",
+                           details={"per_transaction_paise": per, "daily_paise": day})
+        return row
+
+    def apply(self, account_id: str, channel: str, *, enabled: bool | None = None,
+              per_transaction_paise: int | None = None,
+              daily_paise: int | None = None) -> ChannelLimit:
+        row = self.validate_change(account_id, channel, per_transaction_paise=per_transaction_paise,
+                                   daily_paise=daily_paise)
         if enabled is not None:
             row.is_enabled = enabled
         if per_transaction_paise is not None:
-            if per_transaction_paise < 0:
-                raise Conflict("limit cannot be negative", code="INVALID_AMOUNT")
             row.per_transaction_paise = per_transaction_paise
         if daily_paise is not None:
-            if daily_paise < 0:
-                raise Conflict("limit cannot be negative", code="INVALID_AMOUNT")
             row.daily_paise = daily_paise
-        if row.per_transaction_paise and row.daily_paise and (
-                row.per_transaction_paise > row.daily_paise):
-            raise Conflict("per-transaction limit cannot exceed the daily limit",
-                           code="CHANNEL_LIMIT_ORDERING")
         self.session.flush()
         return row
 

@@ -41,7 +41,7 @@ def test_a_confirmed_block_is_credited_to_the_card_specialist_not_the_coordinato
     set_engine(engine)
     try:
         engine.add(coord(intents=["CARD_BLOCK"]))
-        chat(client, world, "I lost my card")
+        chat(client, world, "I lost my card, it ends 4242")
         engine.add(coord(verification=verify_details()), block_card_script(world))
         chat(client, world, f"{DOB} {MOBILE_LAST4}")
         engine.add(coord(confirmation="yes"))

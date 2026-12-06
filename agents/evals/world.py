@@ -71,10 +71,44 @@ def make_world(persona: Persona, setup: list[str] | None = None) -> EvalWorld:
         return world
 
 
+def _apply_block(session, world: EvalWorld, alias: str, *, permanent: bool = False) -> None:
+    from cms.services.blockcodes import BlockCodeService
+
+    BlockCodeService(session).apply(
+        account_id=world.account_id, alias=alias, reason="eval setup", actor="eval",
+        card_id=world.card_id, event="CRM_STP", allow_permanent=permanent)
+
+
 def _card_blocked(session, world: EvalWorld) -> None:
-    session.get(Card, world.card_id).card_status = "BLOCKED"
+    """A real temporary block on the card, as a customer's earlier block would leave it."""
+    _apply_block(session, world, "CARD_TEMP_BLOCK")
 
 
-#: Named starting states a case can ask for. Slices 2 and 3 add the ones their journeys need
-#: (an open late fee, a delinquent account, a loan, ...).
-SETUPS = {"card_blocked": _card_blocked}
+def _card_perm_blocked(session, world: EvalWorld) -> None:
+    _apply_block(session, world, "CARD_PERMANENT_BLOCK", permanent=True)
+
+
+def _card_issued(session, world: EvalWorld) -> None:
+    session.get(Card, world.card_id).card_status = "ISSUED"
+
+
+def _card_replaced(session, world: EvalWorld) -> None:
+    session.get(Card, world.card_id).card_status = "REPLACED"
+
+
+def _second_card(session, world: EvalWorld) -> None:
+    """A second active card (last four 1111) so 'which card?' is a real question."""
+    card = Card(card_id=new("card"), account_id=world.account_id, program_id=PROGRAM_CC,
+                card_network="MASTERCARD", card_category="VIRTUAL", card_status="ACTIVATED",
+                card_last_four_digits="1111", card_expiry_date=date(2030, 12, 31),
+                card_customer_name=world.persona.name.upper())
+    session.add(card)
+    session.add(AccountFormFactor(
+        account_form_factor_id=new("form_factor"), account_id=world.account_id,
+        account_form_factor_type="CARD", account_form_factor_entity_id=card.card_id))
+
+
+#: Named starting states a case or a spec example can ask for. Each slice adds the ones its
+#: journeys need (an open late fee, a delinquent account, a loan, ...).
+SETUPS = {"card_blocked": _card_blocked, "card_perm_blocked": _card_perm_blocked,
+          "card_issued": _card_issued, "card_replaced": _card_replaced, "second_card": _second_card}

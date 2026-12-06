@@ -16,6 +16,12 @@ numbers:
   and: और
   percent: प्रतिशत
   digit_separator: ' '
+  hour:
+  - घंटा
+  - घंटे
+  day:
+  - दिन
+  - दिन
 calendar:
   date: '{day} {month}'
   date_with_year: '{day} {month} {year}'

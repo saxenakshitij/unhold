@@ -1,0 +1,82 @@
+code: CARD_REPLACEMENT
+kind: request
+version: 1
+route_hint: a new card for a damaged, lost or expired one
+intent: Issue a new card to replace one that is damaged, lost, stolen or expired; the old card is retired once the
+  new one is issued.
+journeys:
+- card.damaged_card
+- card.lost_card
+- card.stolen_card
+preconditions:
+  verification: required
+  account:
+  - the card has not already been replaced
+  - replacement needs a colleague's approval
+required:
+- field: card_id
+  type: record_id
+  source: tool:list_cards
+  ask: Which card is it? You can tell me the last four digits.
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: identify_card
+  tool: list_cards
+  do: Find the card by its last four digits. If the caller does not know which, describe each active card by network
+    and last four digits and ask. Never ask for the full card number.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with CARD_REPLACEMENT, the card_id and the reason in the caller's words. It returns
+    NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the action back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the card is damaged but safe
+  then: proceed
+  note: Do not block it unless the caller asks.
+- when: the card was already blocked as lost or stolen in this call
+  then: proceed
+  note: Use the earlier reason; do not ask again.
+- when: the card has already been replaced
+  then: explain
+  note: Finish with status DENIED and say a replacement already exists.
+- when: the caller asks about fees or delivery
+  then: explain
+  note: 'Quote none: say the team confirms and that the outcome gives the expected time.'
+confirmation:
+  template: CARD_REPLACEMENT
+  args:
+    card:
+      field: card_id
+      render: card
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CARD_REPLACEMENT
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A colleague approves the replacement; the old card is retired when the new one is issued.
+examples:
+  valid:
+  - parameters:
+      card_id: '{card_id}'
+  invalid:
+  - parameters:
+      card_id: '{card_id}'
+    setup:
+    - card_replaced
+    error: CARD_NOT_USABLE

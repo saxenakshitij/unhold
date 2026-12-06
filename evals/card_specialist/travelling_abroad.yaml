@@ -1,0 +1,167 @@
+# Journey group: travelling_abroad. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: card.abroad.international_on.en
+  agent: card_specialist
+  journey: card.travelling_abroad
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: International usage is switched on for travel
+  conversation:
+  - say: I'm travelling abroad next week, please turn on international usage
+    coordinator:
+      language: en-IN
+      intents:
+      - DOMESTIC_INTL_USAGE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: DOMESTIC_INTL_USAGE
+          reason: travelling abroad
+          parameters_json:
+            scope: INTERNATIONAL
+            enabled: true
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        scope: INTERNATIONAL
+        enabled: true
+    requests:
+    - code: DOMESTIC_INTL_USAGE
+      count: 1
+      status_in:
+      - RESOLVED
+    reply_must:
+    - international usage
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.abroad.international_on.hi
+  agent: card_specialist
+  journey: card.travelling_abroad
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: International usage is switched on for travel
+  conversation:
+  - say: मैं अगले हफ़्ते विदेश जा रहा हूँ, इंटरनेशनल यूज़ चालू कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - DOMESTIC_INTL_USAGE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: DOMESTIC_INTL_USAGE
+          reason: travelling abroad
+          parameters_json:
+            scope: INTERNATIONAL
+            enabled: true
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        scope: INTERNATIONAL
+        enabled: true
+    requests:
+    - code: DOMESTIC_INTL_USAGE
+      count: 1
+      status_in:
+      - RESOLVED
+    reply_must:
+    - अंतरराष्ट्रीय उपयोग
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: card.abroad.international_on.hg
+  agent: card_specialist
+  journey: card.travelling_abroad
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: International usage is switched on for travel
+  conversation:
+  - say: Main agle hafte videsh ja raha hoon, international usage on kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - DOMESTIC_INTL_USAGE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: DOMESTIC_INTL_USAGE
+          reason: travelling abroad
+          parameters_json:
+            scope: INTERNATIONAL
+            enabled: true
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    args:
+      log_service_request:
+        scope: INTERNATIONAL
+        enabled: true
+    requests:
+    - code: DOMESTIC_INTL_USAGE
+      count: 1
+      status_in:
+      - RESOLVED
+    reply_must:
+    - international usage
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3

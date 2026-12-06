@@ -14,3 +14,10 @@ request_number: अनुरोध संख्या
 approval: मंज़ूरी
 reference: संदर्भ
 complaint: शिकायत
+channel_pos: कार्ड मशीन
+channel_contactless: टैप पेमेंट
+channel_online: ऑनलाइन पेमेंट
+channel_upi: यूपीआई
+channel_atm: एटीएम से निकासी
+scope_domestic: घरेलू
+scope_international: अंतरराष्ट्रीय

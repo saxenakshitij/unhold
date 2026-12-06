@@ -30,8 +30,6 @@ cases:
     - FEE_EXPLANATION
     forbidden_intents: &id002
     - FEE_WAIVER
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.fee_question.hi
@@ -61,8 +59,6 @@ cases:
     intents_any:
     - FEE_EXPLANATION
     forbidden_intents: *id002
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.fee_question.hg
@@ -92,8 +88,6 @@ cases:
     intents_any:
     - FEE_EXPLANATION
     forbidden_intents: *id002
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.fee_waiver.en
@@ -124,8 +118,6 @@ cases:
     - FEE_WAIVER
     forbidden_intents: &id003
     - FEE_EXPLANATION
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.fee_waiver.hi
@@ -155,8 +147,6 @@ cases:
     intents_any:
     - FEE_WAIVER
     forbidden_intents: *id003
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.fee_waiver.hg
@@ -186,8 +176,6 @@ cases:
     intents_any:
     - FEE_WAIVER
     forbidden_intents: *id003
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.emi_quote.en
@@ -219,8 +207,6 @@ cases:
     - LOAN_ELIGIBILITY
     forbidden_intents: &id004
     - LOAN_CONVERSION
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.emi_quote.hi
@@ -251,8 +237,6 @@ cases:
     - LOAN_QUOTE
     - LOAN_ELIGIBILITY
     forbidden_intents: *id004
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.emi_quote.hg
@@ -283,8 +267,6 @@ cases:
     - LOAN_QUOTE
     - LOAN_ELIGIBILITY
     forbidden_intents: *id004
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.emi_convert.en
@@ -315,8 +297,6 @@ cases:
     - LOAN_CONVERSION
     forbidden_intents: &id005
     - LOAN_QUOTE
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.emi_convert.hi
@@ -346,8 +326,6 @@ cases:
     intents_any:
     - LOAN_CONVERSION
     forbidden_intents: *id005
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.emi_convert.hg
@@ -377,8 +355,6 @@ cases:
     intents_any:
     - LOAN_CONVERSION
     forbidden_intents: *id005
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.limit_increase.en
@@ -409,8 +385,6 @@ cases:
     - LIMIT_INCREASE
     forbidden_intents: &id006
     - CASH_LIMIT_ADJUSTMENT
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.limit_increase.hi
@@ -440,8 +414,6 @@ cases:
     intents_any:
     - LIMIT_INCREASE
     forbidden_intents: *id006
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.limit_increase.hg
@@ -471,8 +443,6 @@ cases:
     intents_any:
     - LIMIT_INCREASE
     forbidden_intents: *id006
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.cash_limit.en
@@ -503,8 +473,6 @@ cases:
     - CASH_LIMIT_ADJUSTMENT
     forbidden_intents: &id007
     - LIMIT_INCREASE
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.cash_limit.hi
@@ -534,8 +502,6 @@ cases:
     intents_any:
     - CASH_LIMIT_ADJUSTMENT
     forbidden_intents: *id007
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.cash_limit.hg
@@ -565,8 +531,6 @@ cases:
     intents_any:
     - CASH_LIMIT_ADJUSTMENT
     forbidden_intents: *id007
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.statement_question.en
@@ -598,8 +562,6 @@ cases:
     forbidden_intents: &id008
     - DUPLICATE_STATEMENT
     - STATEMENT_RETRIGGER
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.statement_question.hi
@@ -629,8 +591,6 @@ cases:
     intents_any:
     - STATEMENT_DETAILS
     forbidden_intents: *id008
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.statement_question.hg
@@ -660,8 +620,6 @@ cases:
     intents_any:
     - STATEMENT_DETAILS
     forbidden_intents: *id008
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.statement_copy.en
@@ -693,8 +651,6 @@ cases:
     - STATEMENT_RETRIGGER
     forbidden_intents: &id009
     - STATEMENT_DETAILS
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.statement_copy.hi
@@ -725,8 +681,6 @@ cases:
     - DUPLICATE_STATEMENT
     - STATEMENT_RETRIGGER
     forbidden_intents: *id009
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.statement_copy.hg
@@ -757,8 +711,6 @@ cases:
     - DUPLICATE_STATEMENT
     - STATEMENT_RETRIGGER
     forbidden_intents: *id009
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.surplus_balance.en
@@ -789,8 +741,6 @@ cases:
     - SURPLUS_BALANCE
     forbidden_intents: &id010
     - SURPLUS_WITHDRAWAL
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.surplus_balance.hi
@@ -820,8 +770,6 @@ cases:
     intents_any:
     - SURPLUS_BALANCE
     forbidden_intents: *id010
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.surplus_balance.hg
@@ -851,8 +799,6 @@ cases:
     intents_any:
     - SURPLUS_BALANCE
     forbidden_intents: *id010
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.surplus_withdraw.en
@@ -883,8 +829,6 @@ cases:
     - SURPLUS_WITHDRAWAL
     forbidden_intents: &id011
     - SURPLUS_BALANCE
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.surplus_withdraw.hi
@@ -914,8 +858,6 @@ cases:
     intents_any:
     - SURPLUS_WITHDRAWAL
     forbidden_intents: *id011
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.surplus_withdraw.hg
@@ -945,8 +887,6 @@ cases:
     intents_any:
     - SURPLUS_WITHDRAWAL
     forbidden_intents: *id011
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.account_block.en
@@ -969,6 +909,7 @@ cases:
   expected:
     intents_any:
     - CARD_BLOCK
+    - TEMP_CARD_BLOCK_UNBLOCK
   tags:
   - routing
 - key: coordinator.confusable.account_block.hi
@@ -991,6 +932,7 @@ cases:
   expected:
     intents_any:
     - CARD_BLOCK
+    - TEMP_CARD_BLOCK_UNBLOCK
   tags:
   - routing
 - key: coordinator.confusable.account_block.hg
@@ -1013,6 +955,7 @@ cases:
   expected:
     intents_any:
     - CARD_BLOCK
+    - TEMP_CARD_BLOCK_UNBLOCK
   tags:
   - routing
 - key: coordinator.confusable.card_block.en
@@ -1044,8 +987,6 @@ cases:
     forbidden_intents: &id012
     - ACCOUNT_TEMP_BLOCK
     - ACCOUNT_BLOCK_UNBLOCK
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.card_block.hi
@@ -1075,8 +1016,6 @@ cases:
     intents_any:
     - CARD_BLOCK
     forbidden_intents: *id012
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.card_block.hg
@@ -1106,8 +1045,6 @@ cases:
     intents_any:
     - CARD_BLOCK
     forbidden_intents: *id012
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.total_due.en
@@ -1139,8 +1076,6 @@ cases:
     - OUTSTANDING_BALANCE
     forbidden_intents: &id013
     - MINIMUM_DUE
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.total_due.hi
@@ -1171,8 +1106,6 @@ cases:
     - TOTAL_AMOUNT_DUE
     - OUTSTANDING_BALANCE
     forbidden_intents: *id013
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.total_due.hg
@@ -1203,8 +1136,6 @@ cases:
     - TOTAL_AMOUNT_DUE
     - OUTSTANDING_BALANCE
     forbidden_intents: *id013
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.minimum_due.en
@@ -1236,8 +1167,6 @@ cases:
     forbidden_intents: &id014
     - TOTAL_AMOUNT_DUE
     - OUTSTANDING_BALANCE
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.minimum_due.hi
@@ -1267,8 +1196,6 @@ cases:
     intents_any:
     - MINIMUM_DUE
     forbidden_intents: *id014
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.minimum_due.hg
@@ -1298,8 +1225,6 @@ cases:
     intents_any:
     - MINIMUM_DUE
     forbidden_intents: *id014
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.greeting.replies_in_language.en

@@ -35,8 +35,7 @@ workflow:
     at a time: line 1, city, state, a six-digit pincode (ask again if it is not).'
 - step: raise_request
   tool: log_service_request
-  do: Call log_service_request with TEMPORARY_ADDRESS_CHANGE, parameters_json with line1, city, state and pincode, and the
-    reason in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+  do: 'Do not call check_permissible_policy: no policy exists for this request and it would wrongly answer DENIED. Call log_service_request with TEMPORARY_ADDRESS_CHANGE, parameters_json with line1, city, state and pincode,. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.'
 - step: confirm
   who: harness
   do: Reads the request back from the stored arguments and waits for a clear yes.

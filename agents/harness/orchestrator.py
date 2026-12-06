@@ -1019,6 +1019,13 @@ class _Turn:
         date of birth, the father's name, the last four digits of a card; PD-02), whether or not a
         request is waiting. Returns a short spoken prefix on success. Nothing is held between turns."""
         details = coord.verification
+        if details and details.card_last4 and (
+                any(i["code"] in LOST_CARD_CODES for i in self.queue)
+                or any(i.code in LOST_CARD_CODES for i in coord.intents)
+                or (self.active.get("task") or {}).get("code") in LOST_CARD_CODES):
+            # whoever holds a lost or stolen card can read its digits out: they never verify the
+            # caller for that (the reason a lost card asks for the date of birth or father's name)
+            details = details.model_copy(update={"card_last4": None})
         if not (details and (details.dob or details.father_name or details.card_last4
                              or details.mobile_last4)):
             return ""

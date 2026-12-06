@@ -849,3 +849,12 @@ def test_the_coordinator_is_not_offered_codes_that_have_no_pinned_spec(world, mo
     direction = session.scalar(_select(VoiceAgent.direction).where(VoiceAgent.agent_code == "coordinator"))
     table = pm.routing_table(session, direction, "coordinator")
     assert "credit_specialist" not in table and "CARD_BLOCK" in table["card_specialist"]
+
+
+def test_card_digits_never_verify_a_caller_reporting_a_lost_card(world):
+    """PD-02 lets the card's last four digits identify a caller, but whoever finds a lost card can
+    read them out: for a lost or stolen card they verify no one (date of birth or father's name do)."""
+    engine = ScriptedEngine([coord(intents=["CARD_BLOCK"], verification={"card_last4": "4242"})])
+    res = run(world, engine, "I lost my card, it ends 4242")
+    assert res.state == "VERIFYING" and session_row(world.sid).verified_at is None
+    assert tool_calls(world.sid, "verify_caller") == [] and tool_calls(world.sid, "list_cards") == []

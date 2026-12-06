@@ -269,10 +269,10 @@ def test_digits_alone_in_a_request_verify_the_caller_and_are_also_the_card(world
     """Live defect (Hindi): "card ending 4242", said with no date of birth, was labelled card_last4
     verification, the sentence was redacted and the digits were lost, so the caller was asked for
     them again. The digits verify the caller (PD-02) and still name the card; the sentence stays."""
-    engine = ScriptedEngine([coord(intents=["CARD_BLOCK"], verification={"card_last4": "4242"}),
+    engine = ScriptedEngine([coord(intents=["CARD_UPGRADE"], verification={"card_last4": "4242"}),
                              block_script(world)])
-    res = run(world, engine, "I lost my card, it ends 4242")
-    assert "I lost my card, it ends 4242" in [t.text for t in turns(world.sid)]    # not redacted
+    res = run(world, engine, "I want to upgrade my card, it ends 4242")
+    assert "I want to upgrade my card, it ends 4242" in [t.text for t in turns(world.sid)]   # not redacted
     assert res.state == "CONFIRMING" and lookups(world.sid)[0].arguments["last4"] == "4242"
     assert session_row(world.sid).verified_at is not None
 

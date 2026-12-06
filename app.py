@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from cms.api import (r_accounts, r_admin, r_billing, r_blockcodes, r_care, r_config,
-                     r_customers, r_catalogue, r_consumer, r_consumer_actions,
+                     r_customers, r_catalogue, r_consumer, r_consumer_actions, r_consumer_calls,
                      r_delinquency, r_disputes, r_fees,
                      r_jobs, r_actions, r_ledger, r_loans, r_offers, r_operations, r_search,
                      r_collections_voice, r_offer_voice,
@@ -286,6 +286,7 @@ for module in (r_customers, r_accounts, r_care, r_admin, r_ledger, r_billing, r_
 # not inherit the operator API's prefix or session handling.
 app.include_router(r_consumer.router, prefix="/api")
 app.include_router(r_consumer_actions.router, prefix="/api")
+app.include_router(r_consumer_calls.router, prefix="/api")
 
 app.include_router(crm_router, prefix="/api")
 

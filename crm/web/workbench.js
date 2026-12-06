@@ -1452,3 +1452,29 @@ document.addEventListener("submit", async (e) => {
     if (kind.startsWith("x-col-")) renderCollectionCase(acc);
   } catch (err) { toast(`${err.code || "ERROR"}: ${err.message}`, "error"); }
 });
+
+/* ---------------- first boot of a fresh deployment ----------------
+   A new deployment seeds its demo data in the background for about a minute (catalog, roles,
+   books, then Collections and Offers agents and campaigns). A console opened during that minute
+   would keep the empty permissions it loaded first, so it shows a notice, waits for the seed to
+   finish, then reloads the actor's access and the current screen. */
+(async function watchFirstBoot() {
+  const read = () => fetch("/health").then((r) => r.json()).then((h) => h.bootstrap?.status).catch(() => null);
+  if ((await read()) !== "in_progress") return;
+  const note = document.createElement("div");
+  note.className = "cv-banner warn boot-note";
+  note.setAttribute("role", "status");
+  note.textContent = "Setting up the demo data for this new deployment. This takes about a minute; the console refreshes itself when it is ready.";
+  document.querySelector("main")?.prepend(note);
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const s = await read();
+    if (s === "in_progress") continue;
+    note.remove();
+    await loadActorAccess();
+    setView(state.view);
+    if (s === "complete") toast("Demo data is ready.", "ok");
+    else toast("Demo data setup did not finish. Check the server log.", "error");
+    return;
+  }
+})();

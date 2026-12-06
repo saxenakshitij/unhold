@@ -185,8 +185,18 @@ def ensure_seeded(*, bind=None, force_workflows: bool = False) -> dict[str, Any]
                 )
             session.flush()
 
+    # Phase 3: Collections Voice and Offer Calls (test customers, engine offers, agents, campaigns).
+    # Each part runs only where its data is missing, so an existing database is never changed.
+    if os.getenv("CMS_SEED_VOICE_PLATFORM", "1") == "1":
+        from cms.seed_voice_platform import ensure_voice_platform
+
+        with session_scope() as session:
+            if is_postgres:
+                session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
+            summary["voice_platform"] = ensure_voice_platform(session)
+
     if (summary["catalog_seeded"] or summary["voice_agents_seeded"] or summary["block_codes_added"]
-            or summary["workflows_run"]):
+            or summary["workflows_run"] or any((summary.get("voice_platform") or {}).values())):
         logger.info("Bootstrap complete: %s", summary)
     return summary
 

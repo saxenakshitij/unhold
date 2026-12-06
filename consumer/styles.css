@@ -689,6 +689,7 @@ a.switch-row .btn.ghost { flex: none; }
   color: #f8fafc;
   padding: 18px 22px calc(32px + env(safe-area-inset-bottom));
 }
+.incoming-overlay[hidden] { display: none; }
 @media (min-width: 720px) {
   .incoming-overlay {
     top: 24px; bottom: 24px;
@@ -730,3 +731,37 @@ a.switch-row .btn.ghost { flex: none; }
   0%, 100% { transform: translateY(0) scale(1); }
   50% { transform: translateY(-6px) scale(1.05); }
 }
+
+/* ---------------- Incoming call from the bank (Voice Footprint Ring app) ---------------- */
+.incoming {
+  position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 100%; max-width: 440px; height: 100dvh; z-index: 70; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(16, 185, 129, .26) 0%, transparent 55%),
+    linear-gradient(175deg, #070d19 0%, #0f1c36 55%, #091224 100%);
+  color: #f8fafc;
+  padding: 22px 18px calc(34px + env(safe-area-inset-bottom));
+}
+.incoming[hidden] { display: none; }
+@media (min-width: 720px) {
+  .incoming { top: 24px; bottom: 24px; height: calc(100dvh - 48px); border-radius: 30px; }
+}
+.incoming-top { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: #cbd5e1; }
+.incoming-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; }
+.incoming-halo { position: relative; width: 128px; height: 128px; display: grid; place-items: center; margin-bottom: 12px; }
+.incoming-ring { position: absolute; inset: 0; border-radius: 999px; border: 1.5px solid rgba(16, 185, 129, .45); }
+.incoming-ring.r2 { inset: -14px; border-color: rgba(16, 185, 129, .25); }
+.incoming-purpose { margin: 2px 0 0; font-size: 14px; color: #cbd5e1; max-width: 300px; }
+.incoming-count { margin: 6px 0 0; font-size: 12.5px; color: #94a3b8; min-height: 1.2em; }
+.incoming-actions { display: flex; justify-content: space-around; align-items: flex-end; padding: 0 22px; }
+.incoming-actions .call-ctrl { font-size: 13px; color: #e2e8f0; }
+.incoming-btn { width: 68px; height: 68px; }
+.call-ctrl.pickup .call-ctrl-circle { background: var(--emerald-bright); color: #fff; box-shadow: 0 8px 22px rgba(16, 185, 129, .45); }
+.call-ctrl:disabled { opacity: .55; cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .incoming-ring.r1 { animation: ringWave 1.4s ease-out infinite; }
+  .incoming-ring.r2 { animation: ringWave 1.4s ease-out .45s infinite; }
+  .call-ctrl.pickup .call-ctrl-circle { animation: pickupNudge 1.4s ease-in-out infinite; }
+}
+@keyframes pickupNudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }

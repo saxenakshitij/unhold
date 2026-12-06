@@ -190,3 +190,35 @@ def test_sessions_list_both_sources_with_outcome_and_filters(client, session):
     assert detail["transcript"]
     # Offer Calls never lists collections sessions.
     assert client.get(f"{OF}/sessions").json()["count"] == 0
+
+
+def test_sessions_screen_matches_voice_sessions_trends_filter_and_playback(client, session, tmp_path, monkeypatch):
+    import agents.audio_recorder as rec
+
+    monkeypatch.setattr(rec, "RECORDINGS_DIR", tmp_path)
+    cid = _launched(client, session, n=1)
+    call = client.post(f"{CV}/calls", headers=A, json={"campaign_id": cid}).json()
+    client.post(f"{CV}/calls/{call['call_id']}/turn", json={"session_id": call["session_id"], "text": _verify_line(call)})
+    client.post(f"{CV}/calls/{call['call_id']}/end", headers=A, json={"session_id": call["session_id"]})
+
+    from cms.models_agent import AgentToolCall
+    session.add(AgentToolCall(tool_call_id="atc_test_1", session_id=call["session_id"], agent_code="cv",
+                              tool_name="record_promise_to_pay", status="ERROR", error_code="CONFIRMATION_REQUIRED"))
+    session.commit()
+
+    d = client.get(f"{CV}/sessions").json()
+    row = d["items"][0]
+    assert row["agent_name"] and row["has_audio"] is False and row["audio_url"] is None
+    assert row["tool_calls"] >= 1
+    series = d["trends"]["series"]
+    assert len(series) == 14 and sum(x["sessions"] for x in series) == d["count"]
+    assert sum(x["tool_calls"] for x in series) == row["tool_calls"]
+
+    (tmp_path / f"{call['session_id']}.wav").write_bytes(b"RIFF")    # a recorded call can be replayed
+    row = client.get(f"{CV}/sessions").json()["items"][0]
+    assert row["has_audio"] and row["audio_url"].endswith(f"/sessions/{call['session_id']}/audio")
+
+    assert client.get(f"{CV}/sessions?escalated=true").json()["count"] == 0
+    detail = client.get(f"/api/cms/v1/unhold/sessions/{call['session_id']}").json()
+    refused = [t for t in detail["tool_calls"] if t["tool_call_id"] == "atc_test_1"]
+    assert refused and refused[0]["status"] == "ERROR" and refused[0]["error_code"] == "CONFIRMATION_REQUIRED"

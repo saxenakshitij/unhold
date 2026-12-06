@@ -24,12 +24,15 @@ from cms.domain import offer_voice as O
 from cms.models import OutboundCampaignTask, VoiceSession, VoiceTurn
 from cms.models_agent import AgentToolCall
 from cms.models_collections import CvAgent, CvAgentVersion, CvCallAttempt, CvCampaign, CvCampaignContact
+from cms.services.collections_voice import contact_person
 
 #: Campaign states an operator may place a call in.
 CALLABLE = ("RUNNING", "PAUSED", "SCHEDULED")
 OPEN = ("PENDING", "CALLBACK")
 #: Marks attempts placed from this screen (``cv_call_attempt.engine`` prefix).
 ENGINE_PREFIX = "operator"
+#: Call outcomes that count as a good result on the Sessions screen.
+POSITIVE = {"PTP_RECORDED", "PAYMENT_CONFIRMED", "CLAIMS_PAID", "ACCEPTED", "DEFERRED", "CALLBACK_REQUESTED"}
 #: Outcomes an operator may set by hand when ending a call that never reached a conversation.
 MANUAL_DISPOSITIONS = ("NO_ANSWER", "BUSY", "UNREACHABLE", "REJECTED", "WRONG_NUMBER")
 
@@ -102,7 +105,7 @@ class CampaignCallService:
         for att, name in rows:
             ct = self.session.get(CvCampaignContact, att.contact_id)
             recent.append({"attempt_id": att.attempt_id, "campaign": name, "time": _utc(att.started_at).isoformat(),
-                           "customer": (ct.snapshot or {}).get("name_masked") if ct else None,
+                           "customer": contact_person(self.session, ct)[0] if ct else None,
                            "disposition": att.disposition,
                            "disposition_label": self.D.DISPOSITIONS.get(att.disposition, {}).get("label", att.disposition),
                            "action_status": att.action_status, "duration_seconds": att.duration_seconds,
@@ -116,7 +119,7 @@ class CampaignCallService:
                                         for k in MANUAL_DISPOSITIONS if k in self.D.DISPOSITIONS]}
 
     def sessions(self, *, campaign_id: str | None = None, source: str | None = None,
-                 limit: int = 100) -> dict[str, Any]:
+                 escalated: bool = False, limit: int = 100) -> dict[str, Any]:
         """Every campaign conversation of this module, newest first, with its call outcome.
 
         ``source``: DIALLER (the simulated dialler's scripted customer) or FOOTPRINT (an operator
@@ -131,18 +134,34 @@ class CampaignCallService:
             q = q.where(CvCallAttempt.engine.like(f"{ENGINE_PREFIX}%"))
         elif source == "DIALLER":
             q = q.where(~CvCallAttempt.engine.like(f"{ENGINE_PREFIX}%"))
+        if escalated:
+            q = q.where((VoiceSession.escalated.is_(True)) | (CvCallAttempt.disposition == "HUMAN_REQUESTED"))
         rows = list(self.session.execute(q.order_by(CvCallAttempt.started_at.desc()).limit(min(limit, 300))))
-        positive = {"PTP_RECORDED", "PAYMENT_CONFIRMED", "CLAIMS_PAID", "ACCEPTED", "DEFERRED", "CALLBACK_REQUESTED"}
+        positive = POSITIVE
+        from agents.audio_recorder import recording_path
+
+        agent_names = {a.agent_id: a.name for a in self.session.scalars(
+            select(CvAgent).where(CvAgent.kind == self.kind))}
+        sids = [vs.voice_session_id for _, _, vs in rows]
+        tools = dict(self.session.execute(
+            select(AgentToolCall.session_id, func.count()).where(AgentToolCall.session_id.in_(sids))
+            .group_by(AgentToolCall.session_id)).all()) if sids else {}
         items = []
         for att, c, vs in rows:
+            audio = recording_path(vs.voice_session_id).exists()
             ct = self.session.get(CvCampaignContact, att.contact_id)
             operator = (att.engine or "").startswith(ENGINE_PREFIX)
+            person, mobile = contact_person(self.session, ct) if ct else (None, None)
             items.append({
                 "session_id": vs.voice_session_id, "attempt_id": att.attempt_id,
                 "campaign_id": c.campaign_id, "campaign": c.name,
-                "customer": (ct.snapshot or {}).get("name_masked") if ct else None,
+                "customer": person, "mobile": mobile,
                 "account_ref": f"…{str((ct.snapshot or {}).get('account_number') or '')[-4:]}" if ct else None,
                 "attempt_no": att.attempt_no,
+                "agent_id": c.agent_id, "agent_name": agent_names.get(c.agent_id),
+                "tool_calls": tools.get(vs.voice_session_id, 0),
+                "has_audio": audio,
+                "audio_url": f"/api/cms/v1/unhold/sessions/{vs.voice_session_id}/audio" if audio else None,
                 "source": ("Voice Footprint · voice" if vs.channel == "VOICE" else "Voice Footprint · typed")
                           if operator else "Dialler · scripted customer",
                 "operator": operator,
@@ -160,12 +179,46 @@ class CampaignCallService:
         csat = [x["agent_csat_score"] for x in items if x["agent_csat_score"] is not None]
         camps = [{"campaign_id": c.campaign_id, "name": c.name} for c in self.session.scalars(
             select(CvCampaign).where(CvCampaign.kind == self.kind).order_by(CvCampaign.created_at.desc()))]
-        return {"items": items, "count": len(items), "campaigns": camps,
+        return {"items": items, "count": len(items), "campaigns": camps, "trends": self.trends(),
                 "kpis": {"sessions": len(items),
                          "positive": sum(1 for x in items if x["positive"]),
                          "escalated": sum(1 for x in items if x["escalated"] or x["disposition"] == "HUMAN_REQUESTED"),
                          "avg_csat": round(sum(csat) / len(csat), 1) if csat else None,
                          "awaiting_eval": sum(1 for x in items if not x["human_eval_rating"])}}
+
+    def trends(self, days: int = 14) -> dict[str, Any]:
+        """Daily campaign conversations of this module for the last ``days`` days (UTC dates), for
+        the Sessions screen's KPI sparklines: sessions, positive outcomes, escalations, tool calls."""
+        from datetime import timedelta
+
+        rows = list(self.session.execute(
+            select(CvCallAttempt.started_at, CvCallAttempt.disposition, VoiceSession.escalated,
+                   VoiceSession.voice_session_id)
+            .join(CvCampaign, CvCampaign.campaign_id == CvCallAttempt.campaign_id)
+            .join(VoiceSession, VoiceSession.voice_session_id == CvCallAttempt.voice_session_id)
+            .where(CvCampaign.kind == self.kind)))
+        # The dialler stamps calls with the platform clock, which a simulation can move ahead of real time,
+        # so the window ends on the newest call when that is later than today.
+        today = max([datetime.now(timezone.utc).date()] + [_utc(r[0]).date() for r in rows])
+        start = today - timedelta(days=days - 1)
+        series = {start + timedelta(days=i): {"sessions": 0, "positive": 0, "escalated": 0, "tool_calls": 0}
+                  for i in range(days)}
+        sids = [r[3] for r in rows]
+        tools = dict(self.session.execute(
+            select(AgentToolCall.session_id, func.count()).where(AgentToolCall.session_id.in_(sids))
+            .group_by(AgentToolCall.session_id)).all()) if sids else {}
+        for started, disp, esc, sid in rows:
+            day = series.get(_utc(started).date())
+            if day is None:
+                continue
+            day["sessions"] += 1
+            day["positive"] += disp in POSITIVE
+            day["escalated"] += bool(esc) or disp == "HUMAN_REQUESTED"
+            day["tool_calls"] += tools.get(sid, 0)
+        out = [{"date": d.isoformat(), **v} for d, v in sorted(series.items())]
+        total = sum(x["sessions"] for x in out)
+        return {"days": days, "series": out,
+                "positive_bp": round(sum(x["positive"] for x in out) * 10000 / total) if total else 0}
 
     def open_calls(self) -> list[dict[str, Any]]:
         """Calls started here that were never ended (the page was closed or reloaded mid-call)."""
@@ -187,7 +240,7 @@ class CampaignCallService:
             ct = self.session.get(CvCampaignContact, t.reference_id)
             c = self.session.get(CvCampaign, ct.campaign_id) if ct else None
             out.append({"call_id": call_id, "session_id": sid, "started_at": _utc(vs.started_at).isoformat(),
-                        "customer": (ct.snapshot or {}).get("name_masked") if ct else None,
+                        "customer": contact_person(self.session, ct)[0] if ct else None,
                         "campaign": c.name if c else None, "started_by": o.actor})
         return out
 
@@ -200,7 +253,8 @@ class CampaignCallService:
                 .order_by((CvCampaignContact.status == "CALLBACK").desc(), CvCampaignContact.priority_rank).limit(50)):
             snap = ct.snapshot or {}
             stop = d._mandatory_stop(ct)
-            row = {"contact_id": ct.contact_id, "customer": snap.get("name_masked"),
+            name, mobile = contact_person(self.session, ct)
+            row = {"contact_id": ct.contact_id, "customer": name, "mobile": mobile,
                    "account_ref": f"…{str(snap.get('account_number') or '')[-4:]}",
                    "status": ct.status, "attempts": ct.attempts,
                    "last_disposition": self.D.DISPOSITIONS.get(ct.last_disposition, {}).get("label")
@@ -250,8 +304,9 @@ class CampaignCallService:
         a, v = self._agent(c)
         snap = ct.snapshot or {}
         vs = self.session.get(VoiceSession, session_id) if session_id else None
-        info = {"name": snap.get("name"), "name_masked": snap.get("name_masked"),
-                "mobile_last4": (snap.get("mobile_masked") or "")[-4:],
+        name, mobile = contact_person(self.session, ct)
+        info = {"name": name, "name_masked": name, "mobile": mobile,
+                "mobile_last4": (mobile or snap.get("mobile_masked") or "")[-4:],
                 "account_ref": f"…{str(snap.get('account_number') or '')[-4:]}"}
         if self.offers:
             info.update({"offer_type_label": O.OFFER_TYPES.get(snap.get("offer_type"), snap.get("offer_type")),
@@ -263,15 +318,42 @@ class CampaignCallService:
                 "agent": {"name": a.name if a else None, "version_no": v.version_no if v else None},
                 "contact": {"contact_id": ct.contact_id, "status": ct.status, "attempts": ct.attempts, **info},
                 "mode": self.mode, "status": "ENDED" if vs and vs.session_status != "ACTIVE" else "ACTIVE",
-                "transcript": self.transcript(session_id) if session_id else [], "scripts": self._scripts(snap)}
+                "transcript": self.transcript(session_id) if session_id else [], "scripts": self._scripts(snap),
+                **self._app_part(call_id, session_id)}
+
+    def _app_part(self, call_id: str, session_id: str | None) -> dict[str, Any]:
+        """For a call rung to the consumer app: its ringing state and the tools the agent has called."""
+        from cms.services.app_calls import AppCallService
+
+        svc = AppCallService(self.session)
+        app = svc.for_call(call_id)
+        if app is None:
+            return {}
+        tools = [{"tool": r.tool_name, "status": r.status, "error_code": r.error_code, "result": r.result}
+                 for r in self.session.scalars(select(AgentToolCall).where(AgentToolCall.session_id == session_id)
+                                               .order_by(AgentToolCall.created_at))] if session_id else []
+        out = {"ring_app": True, "app_call": svc.view(app), "live_tools": tools}
+        if app.status not in ("RINGING", "ANSWERED"):
+            out["status"] = "ENDED"
+            sid = app.voice_session_id or session_id
+            att = self.session.scalar(select(CvCallAttempt).where(CvCallAttempt.voice_session_id == sid)) if sid else None
+            if att is not None:
+                out["result"] = {"attempt_id": att.attempt_id, "disposition": att.disposition,
+                                 "disposition_label": self.D.DISPOSITIONS.get(att.disposition, {}).get("label", att.disposition),
+                                 "action_status": att.action_status,
+                                 "next_action": self.D.NEXT_ACTIONS.get(att.next_action, att.next_action) if att.next_action else None}
+        return out
 
     def transcript(self, session_id: str) -> list[dict[str, str]]:
         return [{"speaker": r.speaker, "text": r.text} for r in self.session.scalars(
             select(VoiceTurn).where(VoiceTurn.session_id == session_id).order_by(VoiceTurn.sequence_no))]
 
-    def start(self, campaign_id: str, contact_id: str | None, actor: str, *, voice: bool = False) -> dict[str, Any]:
+    def start(self, campaign_id: str, contact_id: str | None, actor: str, *, voice: bool = False,
+              ring_app: bool = False) -> dict[str, Any]:
         """Dial a customer. A typed call opens with the agent's first line here; a voice call
-        is opened by the agent over the live voice bridge, which creates the conversation."""
+        is opened by the agent over the live voice bridge, which creates the conversation.
+        ``ring_app`` rings the customer's consumer app instead: the customer picks up there and
+        talks to the agent; the operator follows the conversation (see ``AppCallService``)."""
         from cms.services.offer_voice import offer_payload
 
         c = self._campaign(campaign_id)
@@ -310,9 +392,26 @@ class CampaignCallService:
             if p["availability"] != "AVAILABLE":
                 raise IllegalState("the offer is no longer available, so it cannot be presented",
                                    code="OFFER_UNAVAILABLE", details={"availability": p["availability"]})
+        if ring_app:
+            from cms.services.app_calls import AppCallService
+
+            if AppCallService(self.session).incoming(ct.customer_id):
+                raise IllegalState("this customer's app is already ringing or on a call", code="CUSTOMER_BUSY")
         task_id = d._task_for(c, ct)
         account_id = ct.account_id
         self.session.commit()
+        if ring_app:
+            from cms.services.app_calls import AppCallService
+
+            t = self.session.get(OutboundCampaignTask, task_id)
+            t.voice_session_id = None       # the bridge attaches the conversation when the customer picks up
+            ct = self.session.get(CvCampaignContact, ct.contact_id)
+            AppCallService(self.session).ring(kind=self.kind, call_id=task_id, campaign_id=c.campaign_id,
+                                              contact_id=ct.contact_id, account_id=ct.account_id,
+                                              customer_id=ct.customer_id, actor=actor)
+            out = self._payload(task_id, None)
+            out.update({"engine": "consumer_app", "tools": [], "voice": False, "ring_app": True})
+            return out
         if voice:
             from agents.config import has_gemini_api_key
 
@@ -332,7 +431,14 @@ class CampaignCallService:
         return out
 
     def get(self, call_id: str) -> dict[str, Any]:
+        from cms.services.app_calls import AppCallService
+
         t, _, _ = self._call(call_id)
+        app = AppCallService(self.session).for_call(call_id)
+        if app is not None:
+            AppCallService(self.session).attach_session(app)
+            self.session.expire_all()
+            t = self.session.get(OutboundCampaignTask, call_id)
         return self._payload(call_id, t.voice_session_id)
 
     def turn(self, call_id: str, session_id: str, text: str) -> dict[str, Any]:
@@ -360,11 +466,19 @@ class CampaignCallService:
             raise IllegalState("the call has ended", code="CALL_ENDED")
         return vs
 
-    def end(self, call_id: str, session_id: str, actor: str, disposition: str | None = None) -> dict[str, Any]:
+    def end(self, call_id: str, session_id: str | None, actor: str, disposition: str | None = None) -> dict[str, Any]:
         from agents.runtime import _close_voice_session_sync
+        from cms.services.app_calls import LIVE, AppCallService
         from cms.services.offer_voice import offer_payload
 
         t, ct, c = self._call(call_id)
+        app = AppCallService(self.session).for_call(call_id)
+        if app is not None and app.status in LIVE:
+            # A call rung to the customer's app: cancel it while ringing, hang it up once picked up.
+            return AppCallService(self.session).hang_up(app, actor)
+        session_id = session_id or t.voice_session_id
+        if not session_id:
+            raise IllegalState("this call has not started a conversation yet", code="CALL_NOT_STARTED")
         self._check_session(t, session_id, active=False)
         done = self.session.scalar(select(CvCallAttempt).where(CvCallAttempt.voice_session_id == session_id))
         if done:                                   # ending twice returns the first result

@@ -11,6 +11,8 @@ Five tables:
 * ``cv_campaign_contact`` - one row per customer account in a launched campaign:
   attempts, next eligible time, disposition and why it stopped.
 * ``cv_call_attempt`` - one row per dial attempt, simulated or real.
+* ``cv_app_call`` - a campaign call rung through to the customer's consumer app: ringing,
+  picked up, declined, missed or ended. The conversation itself is the voice session.
 
 Money and promises stay in the CMS: a PTP is recorded on the outbound campaign
 task by the agent tool, and payments are read back from the ledger.
@@ -231,3 +233,29 @@ class CvContactPreference(Base, TimestampMixin):
     voice_session_id: Mapped[str | None] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(12), default="ACTIVE")
     raised_by: Mapped[str] = mapped_column(String(80), default="system")
+
+
+class CvAppCall(Base, TimestampMixin):
+    """A campaign call placed to the customer's consumer app instead of the operator's microphone.
+
+    Voice Footprint rings it; the consumer app shows it as an incoming call. Picking up opens the
+    live voice bridge with the campaign's agent; declining, missing or hanging up ends the
+    campaign call, so the campaign's outcome rule runs exactly as for any other call."""
+
+    __tablename__ = "cv_app_call"
+
+    app_call_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)               # COLLECTIONS | OFFERS
+    call_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)  # the outbound campaign task
+    campaign_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    contact_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    account_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    customer_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    #: RINGING | ANSWERED | DECLINED | MISSED | CANCELLED | ENDED
+    status: Mapped[str] = mapped_column(String(12), default="RINGING", index=True)
+    placed_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    ended_by: Mapped[str | None] = mapped_column(String(80))
+    voice_session_id: Mapped[str | None] = mapped_column(String(40))
+    rang_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    answered_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

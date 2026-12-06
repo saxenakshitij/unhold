@@ -50,14 +50,14 @@ function fpQueueTable(fp, o, live) {
     const off = live || fp.busy ? "disabled" : "";
     return `<div class="btn-row fp-callbtns">
       <button class="btn btn-sm" data-fp-start="voice" data-contact="${esc(c.contact_id)}" ${off}>&#128222; Voice call</button>
-      ${c.account_id ? `<button class="btn btn-secondary btn-sm" data-fp-ring-account="${esc(c.account_id)}" data-fp-ring-offer="${esc(c.offer_id || "")}" data-fp-ring-name="${esc(c.customer || "")}" ${off}>Ring Consumer App</button>` : ""}
+      <button class="btn btn-secondary btn-sm" data-fp-start="app" data-contact="${esc(c.contact_id)}" ${off} title="Ring this customer's consumer app; they pick up and talk to the agent there">Ring app</button>
     </div>`;
   };
   return `<div class="table-wrap"><table class="data fp-queue">
     <thead><tr><th class="num">#</th><th>Customer</th><th>${fpOffers() ? "Offer" : "Why they are called"}</th><th>Queue status</th><th class="num">Attempts</th><th>Last outcome</th><th><span class="sr-only">Call</span></th></tr></thead>
     <tbody>${list.map((c, i) => `<tr class="${c.blocked ? "is-blocked" : ""} ${fp.call?.contact?.contact_id === c.contact_id ? "is-current" : ""}">
       <td class="num muted">${i + 1}</td>
-      <td><strong>${esc(c.customer || "Customer")}</strong><div class="mono muted fp-sub">${esc(c.account_ref || "")}</div></td>
+      <td><strong>${esc(c.customer || "Customer")}</strong><div class="mono muted fp-sub">${c.mobile ? `<span class="fp-phone">${esc(c.mobile)}</span>` : ""}${esc(c.account_ref || "")}</div></td>
       <td>${esc(fpWhy(c))}</td>
       <td>${fpQueueStatus(c)}</td>
       <td class="num">${c.attempts}</td>
@@ -81,11 +81,12 @@ function fpStartCard(o, fp) {
   const eligible = (fp.contacts || []).filter((c) => !c.blocked).length;
   const nextBtns = fpCan() && eligible && !live ? `<div class="btn-row">
       <button class="btn btn-sm" data-fp-start="voice" ${fp.busy ? "disabled" : ""}>${fp.busy && !fp.call ? "Dialling…" : "📞 Voice call next customer"}</button>
+      <button class="btn btn-secondary btn-sm" data-fp-start="app" ${fp.busy ? "disabled" : ""}>Ring next customer's app</button>
     </div>` : "";
   return `<div class="card fp-start">${openHtml}
     <div class="card-head fp-queuehead"><div>
       <h2>Calling queue</h2>
-      <p class="hint">Customers this campaign still has to call, in the dialler's order: callbacks due first, then priority. Pick anyone eligible and the campaign's published agent calls them; you play the customer. Telephony is simulated; promises, cases, callbacks and intents are written to the CMS, and the campaign's outcome rule runs when you end the call.</p></div>
+      <p class="hint">Customers this campaign still has to call, in the dialler's order: callbacks due first, then priority. Pick anyone eligible and the campaign's published agent calls them. <strong>Ring app</strong> rings the customer's consumer app, where they pick up and talk to the agent; with Voice call or Typed call you play the customer. Telephony is simulated; promises, cases, callbacks and intents are written to the CMS, and the campaign's outcome rule runs when you end the call.</p></div>
       <span class="cv-tag sim">Simulated call</span></div>
     <div class="fp-pick">
       <div class="field"><label for="fp-campaign">Campaign</label>
@@ -95,13 +96,13 @@ function fpStartCard(o, fp) {
         <span><span class="k">In the queue</span>${(fp.contacts || []).length} · ${eligible} callable now</span></div>
       ${nextBtns}
     </div>
-    ${live ? `<p class="hint fp-paused">You are on a call with ${esc(fp.call.contact.name_masked || "a customer")}. End it to call someone else.</p>` : fpQueueTable(fp, o, live)}
+    ${live ? `<p class="hint fp-paused">You are on a call with ${esc(fp.call.contact.name || "a customer")}. End it to call someone else.</p>` : fpQueueTable(fp, o, live)}
   </div>`;
 }
 
 function fpLine(t) {
   if (t.speaker === "SYSTEM") return `<div class="fp-line sys">${esc(t.text)}</div>`;
-  const who = t.speaker === "AGENT" ? "Agent" : "Customer (you)";
+  const who = t.speaker === "AGENT" ? "Agent" : (fpState().call?.ring_app ? "Customer" : "Customer (you)");
   return `<div class="fp-line ${t.speaker === "AGENT" ? "agent" : "cust"}"><span class="who">${who}</span>${esc(t.text)}</div>`;
 }
 
@@ -114,8 +115,28 @@ function fpToolRow(t) {
   return `<div class="fp-tool ${ok ? "" : "bad"}"><code>${esc(t.tool)}</code><span>${ok ? "done" : "refused"}${dry}${note ? ` · ${esc(String(note).slice(0, 140))}` : ""}</span></div>`;
 }
 
+/* A call rung to the customer's consumer app: ringing, picked up (live), or how it ended. */
+const FP_APP_STATE = {
+  RINGING: "Ringing the customer's app", ANSWERED: "Picked up in the app · live",
+  DECLINED: "Declined in the app", MISSED: "Not picked up", CANCELLED: "Cancelled before pick-up", ENDED: "Call ended",
+};
+
+function fpAppSide(fp) {
+  const c = fp.call, k = c.contact, a = c.app_call || {};
+  const ringing = a.status === "RINGING";
+  return `<div class="fp-label">On the customer's app</div>
+    <div class="fp-help fp-app">
+      <p class="fp-app-state ${ringing ? "ringing" : a.status === "ANSWERED" ? "live" : ""}" role="status">
+        <span class="dot" aria-hidden="true"></span>${esc(FP_APP_STATE[a.status] || a.status || "")}${ringing && a.ring_seconds_left ? ` · ${a.ring_seconds_left}s` : ""}</p>
+      ${ringing ? `<p>The call is ringing in the consumer app. To answer it yourself, open the app, sign in with <strong class="mono">${esc(k.mobile || "the customer's mobile")}</strong> and press Pick up.</p>
+        <a class="btn btn-secondary btn-sm" href="/app/#/home" target="_blank" rel="noopener">Open the consumer app</a>`
+        : a.status === "ANSWERED" ? `<p>The customer is talking to the agent in the app. Their words and the agent's appear here as the call goes on.</p>` : ""}
+    </div>`;
+}
+
 function fpCallHtml(fp) {
   const c = fp.call;
+  if (c.ring_app) return fpAppCallHtml(fp);
   const k = c.contact;
   const ended = !!fp.result || c.status === "ENDED";
   const facts = fpOffers()
@@ -126,7 +147,7 @@ function fpCallHtml(fp) {
   const manual = (fp.overview?.manual_dispositions || []);
   return `<div class="card fp-call ${ended ? "is-ended" : ""}">
     <div class="card-head fp-callhead"><div>
-      <h2>${ended ? "Call ended" : "On call"} · ${esc(k.name || k.name_masked || "Customer")} <span class="mono muted">${esc(k.account_ref)}</span></h2>
+      <h2>${ended ? "Call ended" : "On call"} · ${esc(k.name || "Customer")} <span class="mono muted">${k.mobile ? `${esc(k.mobile)} · ` : ""}${esc(k.account_ref)}</span></h2>
       <p class="hint">${esc(c.campaign.name)} · ${esc(c.agent.name || "Agent")} v${c.agent.version_no || "?"} · ${esc(facts.filter(Boolean).join(" · "))}</p>
       ${fp.voice && !ended ? `<span class="fp-voice ${fp.voiceWarn ? "warn" : ""}" id="fp-voice-status" role="status">${esc(fp.voiceStatus || "Connecting the call…")}</span>` : ""}</div>
       ${ended ? "" : `<div class="btn-row">
@@ -161,6 +182,65 @@ function fpCallHtml(fp) {
         <div class="fp-tools" id="fp-tools">${fp.tools.length ? fp.tools.map(fpToolRow).join("") : `<p class="hint">Tools the agent calls (looking up the offer, recording a promise, booking a callback…) appear here.</p>`}</div>
       </div>
     </div></div>`;
+}
+
+function fpAppCallHtml(fp) {
+  const c = fp.call, k = c.contact, a = c.app_call || {};
+  const ended = !!fp.result || c.status === "ENDED";
+  const facts = fpOffers()
+    ? [k.offer_type_label, k.amount_paise ? fpMoney(k.amount_paise) : "", k.offer_expiry ? `valid until ${shortDate(k.offer_expiry)}` : ""]
+    : [k.dpd != null ? `${k.dpd} days past due` : "", k.bucket ? humanize(k.bucket) : "", k.overdue_paise ? `${fpMoney(k.overdue_paise)} overdue` : ""];
+  const tools = (c.live_tools || []).map((t) => ({ tool: t.tool, result: { ...(t.result || {}), ok: t.status === "OK", message: t.status === "OK" ? undefined : humanize(t.error_code || t.status) } }));
+  const r = fp.result;
+  return `<div class="card fp-call ${ended ? "is-ended" : ""}">
+    <div class="card-head fp-callhead"><div>
+      <h2>${ended ? "Call ended" : a.status === "RINGING" ? "Ringing" : "On call"} · ${esc(k.name || "Customer")} <span class="mono muted">${k.mobile ? `${esc(k.mobile)} · ` : ""}${esc(k.account_ref)}</span></h2>
+      <p class="hint">${esc(c.campaign.name)} · ${esc(c.agent.name || "Agent")} v${c.agent.version_no || "?"} · ${esc(facts.filter(Boolean).join(" · "))} · rung to the consumer app</p></div>
+      ${ended ? "" : `<div class="btn-row"><button class="btn btn-danger btn-sm" data-fp-end="1" ${fp.busy ? "disabled" : ""}>${a.status === "RINGING" ? "Cancel call" : "End call"}</button></div>`}</div>
+    ${r ? `<div class="cv-banner ${r.disposition && /PTP|ACCEPTED|CALLBACK|DEFERRED/.test(r.disposition) ? "ok" : ""}">
+        <strong>${esc(r.disposition_label || r.disposition)}</strong>${a.status && !["ENDED", "ANSWERED"].includes(a.status) ? ` · ${esc(FP_APP_STATE[a.status] || "")}` : ""}${r.action_status ? ` · ${esc(r.action_status)}` : ""}${r.next_action ? ` · next: ${esc(r.next_action)}` : ""}
+        <div class="btn-row" style="margin-top:8px"><button class="btn btn-sm" data-fp-again="1">Start another call</button>
+          ${c.session_id ? `<button class="btn btn-secondary btn-sm" data-cvs-open="${esc(c.session_id)}">Open the session</button>` : ""}
+          <button class="btn btn-quiet btn-sm" data-cv-monitor="${esc(c.campaign.campaign_id)}">Campaign monitoring</button></div></div>` : ""}
+    <div class="fp-grid">
+      <div>
+        <div class="fp-label">Conversation</div>
+        <div class="fp-feed" id="fp-feed" aria-live="polite">${(c.transcript || []).map(fpLine).join("") || `<p class="hint">${a.status === "RINGING" ? "Waiting for the customer to pick up." : ended ? "No conversation took place." : "The agent is opening the call…"}</p>`}</div>
+      </div>
+      <div>
+        ${fpAppSide(fp)}
+        <div class="fp-label">Agent tool calls</div>
+        <div class="fp-tools" id="fp-tools">${tools.length ? tools.map(fpToolRow).join("") : `<p class="hint">Tools the agent calls appear here.</p>`}</div>
+      </div>
+    </div></div>`;
+}
+
+/* Follow a call rung to the app: ringing, then the live transcript, then the outcome. */
+function fpWatchApp() {
+  const fp = fpState();
+  clearInterval(fp.appWatch);
+  const callId = fp.call?.call_id;
+  if (!callId) return;
+  const view = state.view;
+  fp.appWatch = setInterval(async () => {
+    const cur = fpState();
+    if (state.view !== view || cur.call?.call_id !== callId) { clearInterval(cur.appWatch); return; }
+    const c = await api(`${cvApi()}/calls/${callId}`).catch(() => null);
+    if (!c || cur.call?.call_id !== callId) return;
+    // The call is marked ended a moment before its outcome is written: wait (briefly) for the outcome.
+    const waiting = c.status === "ENDED" && !c.result && (cur.appWaits = (cur.appWaits || 0) + 1) < 6;
+    const done = c.status === "ENDED" && !waiting;
+    cur.call = c;
+    if (done) {
+      cur.appWaits = 0;
+      clearInterval(cur.appWatch);
+      cur.result = c.result || { disposition_label: FP_APP_STATE[c.app_call?.status] || "Call ended" };
+      const keep = cur.call;
+      await renderCvFootprint();
+      cur.call = keep;
+    }
+    fpRerenderCall();
+  }, 2000);
 }
 
 function fpRecentCard(o) {
@@ -210,19 +290,20 @@ async function fpSay(text) {
   }
 }
 
-async function fpStart(voice) {
+async function fpStart(voice, ringApp = false) {
   const fp = fpState();
   fp.busy = true; fp.result = null; fp.tools = []; fp.call = null; fp.scriptStep = 0;
   if (voice) fpWarmSpeaker(fp);           // inside the click, so the browser lets audio play
   fpRerenderCall();
   try {
-    const c = await api(`${cvApi()}/calls`, { method: "POST", body: { campaign_id: fp.campaignId, contact_id: fp.contactId || null, voice: !!voice } });
+    const c = await api(`${cvApi()}/calls`, { method: "POST", body: { campaign_id: fp.campaignId, contact_id: fp.contactId || null, voice: !!voice, ring_app: !!ringApp } });
     fp.call = c;
     fp.tools = c.tools || [];
     fp.script = (c.scripts || [])[0]?.code;
   } catch (e) { cvFail(e); }
   fp.busy = false;
   fpRerenderCall();
+  if (ringApp && fp.call) return fpWatchApp();
   if (voice && fp.call) return fpStartVoice();
   cvq("#fp-text")?.focus();
 }
@@ -230,6 +311,23 @@ async function fpStart(voice) {
 async function fpEnd() {
   const fp = fpState();
   if (!fp.call) return;
+  if (fp.call.ring_app) {
+    fp.busy = true;
+    fpRerenderCall();
+    try {
+      const r = await api(`${cvApi()}/calls/${fp.call.call_id}/end`, { method: "POST", body: {} });
+      const full = await api(`${cvApi()}/calls/${fp.call.call_id}`).catch(() => null);
+      if (full) fp.call = full;
+      fp.result = full?.result || r;
+      fp.call.status = "ENDED";
+      clearInterval(fp.appWatch);
+    } catch (e) { cvFail(e); }
+    fp.busy = false;
+    const keep = fp.call;
+    await renderCvFootprint();
+    fp.call = keep;
+    return fpRerenderCall();
+  }
   const disposition = cvq("#fp-outcome")?.value || null;
   fp.busy = true;
   fpRerenderCall();
@@ -443,7 +541,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
   const st = t.closest("[data-fp-start]");
-  if (st) { fp.contactId = st.dataset.contact || ""; return fpStart(st.dataset.fpStart === "voice"); }
+  if (st) { fp.contactId = st.dataset.contact || ""; return fpStart(st.dataset.fpStart === "voice", st.dataset.fpStart === "app"); }
   if (t.closest("[data-fp-mute]")) { fp.muted = !fp.muted; fpVoiceStatus(fp.muted ? "Live · microphone muted" : "Live · listening to your microphone"); return fpRerenderCall(); }
   if (t.closest("[data-fp-end]")) return fpEnd();
   if (t.closest("[data-fp-voice]")) return fpStartVoice();
@@ -452,10 +550,11 @@ document.addEventListener("click", async (e) => {
     try {
       const c = await api(`${cvApi()}/calls/${resume.dataset.fpResume}`);
       Object.assign(fp, { call: c, result: null, tools: [], scriptStep: 0, script: (c.scripts || [])[0]?.code, campaignId: c.campaign.campaign_id });
+      if (c.ring_app && c.status !== "ENDED") fpWatchApp();
       return renderCvFootprint();
     } catch (err) { return cvFail(err); }
   }
-  if (t.closest("[data-fp-again]")) { fp.call = null; fp.result = null; fp.tools = []; fp.contactId = ""; return renderCvFootprint(); }
+  if (t.closest("[data-fp-again]")) { clearInterval(fp.appWatch); fp.call = null; fp.result = null; fp.tools = []; fp.contactId = ""; return renderCvFootprint(); }
   const script = () => (fp.call?.scripts || []).find((s) => s.code === fp.script) || (fp.call?.scripts || [])[0];
   if (t.closest("[data-fp-next]")) {
     const s = script(); const line = s?.lines[fp.scriptStep || 0];

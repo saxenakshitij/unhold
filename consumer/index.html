@@ -142,7 +142,7 @@
         </button>
       </div>
     </div>
-    <!-- WhatsApp-style Incoming Outbound Call screen -->
+    <!-- WhatsApp-style Incoming Outbound Call screen (Offers & Collections) -->
     <div class="incoming-overlay" id="incoming-overlay" hidden role="dialog" aria-modal="true" aria-label="Incoming call">
       <div class="call-top">
         <span style="width:40px"></span>
@@ -177,7 +177,39 @@
         </button>
       </div>
     </div>
+
+    <!-- Incoming call from the bank (a Collections or Offers campaign rung from Voice Footprint) -->
+    <div class="incoming" id="incoming-call" hidden role="alertdialog" aria-modal="true" aria-labelledby="incoming-caller" aria-describedby="incoming-purpose">
+      <div class="incoming-top">
+        <span class="call-live-dot" aria-hidden="true"></span>
+        <span id="incoming-kind">Incoming voice call</span>
+      </div>
+      <div class="incoming-stage">
+        <div class="incoming-halo" aria-hidden="true">
+          <div class="incoming-ring r1"></div>
+          <div class="incoming-ring r2"></div>
+          <div class="call-avatar">U</div>
+        </div>
+        <h2 class="call-peer" id="incoming-caller">Unhold Bank</h2>
+        <p class="incoming-purpose" id="incoming-purpose"></p>
+        <p class="incoming-count mono" id="incoming-count" aria-live="off"></p>
+      </div>
+      <div class="incoming-actions">
+        <button type="button" class="call-ctrl end" id="incoming-decline">
+          <span class="call-ctrl-circle incoming-btn">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" y1="2" x2="2" y2="22"/></svg>
+          </span>
+          <span id="incoming-decline-lbl">Decline</span>
+        </button>
+        <button type="button" class="call-ctrl pickup" id="incoming-pickup">
+          <span class="call-ctrl-circle incoming-btn">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </span>
+          <span id="incoming-pickup-lbl">Pick up</span>
+        </button>
+      </div>
+    </div>
   </div>
-  <script src="/app/app.js?v=9"></script>
+  <script src="/app/app.js?v=10"></script>
 </body>
 </html>

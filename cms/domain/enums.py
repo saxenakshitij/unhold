@@ -398,6 +398,7 @@ class LedgerClass(StrEnum):
     ASSET = "ASSET"
     INCOME = "INCOME"
     LIABILITY = "LIABILITY"
+    EXPENSE = "EXPENSE"
 
 
 class LedgerCode(StrEnum):
@@ -425,6 +426,8 @@ class LedgerCode(StrEnum):
     GST_IGST = "GST_IGST"                    # LIABILITY, C - integrated GST
     REPAYMENT = "REPAYMENT"                  # LIABILITY, C - customer credit balance
     SURPLUS = "SURPLUS"                      # LIABILITY, C - refundable surplus
+    REWARDS_LIABILITY = "REWARDS_LIABILITY"  # LIABILITY, C - customer rewards points liability
+    REWARDS_EXPENSE = "REWARDS_EXPENSE"      # EXPENSE, D - bank loyalty expense counterparty
     BANK_CLEARING = "BANK_CLEARING"          # ASSET, D - cash received
 
 
@@ -510,6 +513,7 @@ class PolicyCategory(StrEnum):
     CAMPAIGN = "CAMPAIGN"                # outbound pre-due reminder & delinquency/OTS campaign rules
     SUPPORT = "SUPPORT"                  # plain-English agent instructions for requests, complaints, and query overrides
     REWARDS = "REWARDS"                  # optional: points earn rate and redemption value
+    OFFER = "OFFER"                      # pre-approved offers: who qualifies, sizing, validity
 
 
 class AuthorisationStatus(StrEnum):

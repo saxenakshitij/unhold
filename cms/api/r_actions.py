@@ -88,6 +88,23 @@ def unblock_card(card_id: str, session: Session = Depends(db),
     return {"released": released, "kept": refused}
 
 
+@router.post("/cards/{card_id}/pin/reset",
+             summary="Clear a card PIN so the customer can set a new one")
+def reset_card_pin(card_id: str, session: Session = Depends(db),
+                   actor_name: str = Depends(actor)):
+    from cms.services.card_pin import CardPinService
+    from cms.services.ledger import record_operation
+
+    card = session.get(Card, card_id)
+    if not card:
+        raise NotFound("card not found", details={"card_id": card_id})
+    result = CardPinService(session).reset(card_id, actor=actor_name)
+    record_operation(session, "CARD_PIN_RESET", actor=actor_name, account_id=card.account_id,
+                     payload={"card_id": card_id}, result=result)
+    session.commit()
+    return result
+
+
 @router.post("/accounts/{account_id}/block", status_code=201,
              summary="Block an account temporarily or permanently")
 def block_account(account_id: str, payload: BlockRequest, mode: str = "TEMPORARY",

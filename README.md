@@ -1,7 +1,7 @@
-# Unstop — Credit Management System & Operations Console
+# Unhold — Credit Management System & Operations Console
 
-API-first credit management system (**Unstop Core**) for credit-card, loan, and
-credit-line-on-UPI programmes, paired with the **Unstop Console** for support,
+API-first credit management system (**Unhold Core**) for credit-card, loan, and
+credit-line-on-UPI programmes, paired with the **Unhold Console** for support,
 approvals, maker-checker governance, and operations.
 
 Synthetic data only. No live customer accounts, no PAN/CVV/PIN storage.
@@ -17,7 +17,7 @@ make run       # http://127.0.0.1:8010/console/
 * API docs — <http://127.0.0.1:8010/docs>
 * Tests — `make test`
 * Ledger & limit integrity — `make verify`
-* Brand & Dashboard Design Guideline — [docs/04-unstop-brand-design-guideline.md](docs/04-unstop-brand-design-guideline.md)
+* Brand & Dashboard Design Guideline — [docs/04-unhold-brand-design-guideline.md](docs/04-unhold-brand-design-guideline.md)
 
 ## What is inside
 
@@ -54,6 +54,8 @@ travel, policies) and Unhold (voice agents, sessions, footprint).
 
 **Account 360** — tabs for overview, ledgers, transactions, statements, rewards,
 loans, form factors, channels and requests, with a detail screen behind every list.
+
+**Consumer app** — `/app/` sign-in by registered mobile, account views and a simulated support call answered by a voice agent.
 
 **Numeric ids** — every record gets a globally unique number, usable in URLs as an
 alias for its key (`/bills/189`) and searchable via `GET /search?q=`.
@@ -155,6 +157,57 @@ reason code, description, whether the card is with the customer, and merchant
 contact. Staff can do either step by hand from the Voice Agents queue or the
 dispute page.
 
+**Card blocks skip policy; loans need it** — card block and unblock requests
+(temporary, permanent and fraud) never look up a policy, so they go through in
+real time. Loan conversion and foreclosure, by quote or request, are refused
+unless an active `SR_PERMISSIBLE_LOAN_CONVERSION` / `SR_PERMISSIBLE_LOAN_FORECLOSURE`
+policy allows them.
+
+**E-mail change needs an OTP** — `POST /accounts/{id}/otp/email-change` texts a
+6-digit code to the registered mobile (10-minute expiry, 5 tries, 3 sends per 15
+minutes). The code is stored as a keyed hash, never in the communications log; the
+response carries `dev_code` only in local and test environments. The CONTACT_UPDATE
+or EMAIL_ADDRESS_CHANGE request is accepted only with a verified challenge for that
+exact address. Mobile number change has no OTP flow yet.
+
+**Fraud alert and card activation calls** — `CAMPAIGN_FRAUD_ALERT` screens every
+approved authorisation: above a minimum amount and either a multiple of the
+customer's 90-day average, a share of the limit, or a high-risk MCC. A match queues
+a call; "not me" blocks the card for good and opens a fraud complaint.
+`CAMPAIGN_CARD_ACTIVATION` queues a call for cards issued 3–60 days ago and still
+not active.
+
+**Offers** (Work → Offers, `offers` RBAC module) — credit limit increase, EMI
+conversion of a recent purchase, and a personal loan on the existing relationship.
+Each type needs its OFFER policy (`OFFER_CREDIT_LIMIT_INCREASE`,
+`OFFER_EMI_CONVERSION`, `OFFER_PERSONAL_LOAN`) for sizing and eligibility; without
+one, generation is refused. Generated offers can be sent to an outbound
+`OFFER_INTIMATION` campaign. Accepting books the limit increase, the EMI conversion
+or the loan; offers expire on their `valid_until` date.
+
+**Care signals and agent confidence** — bereavement, vulnerability, hardship,
+third-party pressure and self-harm signals are raised by staff (Account 360 → Flag
+care need) or by the voice agents, which also detect them in what the customer
+says. While a signal is open, reminder, collections, offer and activation calls are
+held. Each agent turn is scored for confidence; two low turns in a row
+(below `CMS_AGENT_MIN_CONFIDENCE`, default 60) or a care signal hands the call to
+a person. A chat turn that gets no answer from the model within
+`CMS_AGENT_TURN_TIMEOUT_S` (default 90 seconds) returns `AGENT_TIMEOUT` (504).
+
+**Languages** — the agents speak English, Hindi, Hinglish, Punjabi, Haryanvi,
+Marathi, Bengali, Tamil, Kannada and Telugu (`cms/domain/languages.py`). Each turn
+uses, in order: a language the operator forced (`language` on `/unhold/chat`, or
+`?language=` on the live websockets), the language of the customer's message, the
+one already in use on the session, the customer's saved preference, then English.
+The preference is set from Account 360 (language chip or More actions → Change
+language), by `PUT /accounts/{id}/language`, or by the agent when the customer asks,
+and applies to every product under the same relationship. Care signals are also
+caught in these languages, and the scripted care replies are spoken in the
+customer's language (`agents/multilingual.py`; these texts still need review by
+native speakers). Gemini Live uses each language's own speech locale; Haryanvi has
+none, so it uses Hindi speech with Haryanvi wording. Without a Gemini key, the
+fallback engine still replies in English.
+
 **Statement e-mails** — the only communications log. Each statement e-mail is
 logged with its delivery status and can be resent.
 
@@ -247,7 +300,7 @@ collapsible rail. Modules a role cannot use are hidden from the rail; opening on
 directly shows a permission screen. The Home page lists what needs attention for
 the current operator.
 
-The scripts load in order `app.js` → `workbench.js` → `enhance.js`. The later
+The scripts load in order `app.js` → `workbench.js` → `enhance.js` → `offers.js`. The later
 two override functions from `app.js` by assignment, and `enhance.js` calls
 `boot()`. Forms prefixed `x-` are handled in `workbench.js` / `enhance.js`.
 
@@ -278,7 +331,7 @@ cms/api/             HTTP surface + serialisers
 cms/seed.py          reproducible synthetic client, programs and scenarios
 crm/api.py           service requests + support context
 crm/web/             console (index.html, app.js, workbench.js, enhance.js, styles.css, workbench.css)
-cms/tests/           275 tests: ledger, cycles, statements, limits, loans, batch, policies
+cms/tests/           397 tests: ledger, limits, billing, loans, security, policies
 docs/                specification review, architecture, implementation notes
 ```
 

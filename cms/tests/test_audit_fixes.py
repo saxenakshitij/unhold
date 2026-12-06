@@ -187,15 +187,15 @@ def test_two_simulations_do_not_collide_on_same_dates(account, session):
 
 
 def test_new_contract_endpoints_and_interest_eligibility_no_crash(client):
-    # Health returns Unstop
+    # Health returns Unhold
     h = client.get("/health").json()
-    assert "Unstop" in h["app"]
+    assert "Unhold" in h["app"]
 
     # Create customer/account
     clients = client.get("/api/cms/v1/clients").json()["items"]
     rel = client.post("/api/cms/v1/relationships", json={
         "client_id": clients[0]["client_id"], "full_name": "Test User",
-        "primary_mobile": "9876543210", "external_ref": "EXT-UNSTOP-1"}).json()["relationship"]
+        "primary_mobile": "9876543210", "external_ref": "EXT-UNHOLD-1"}).json()["relationship"]
     cust = client.post("/api/cms/v1/customers", json={
         "relationship_id": rel["relationship_id"], "program_id": PROGRAM_CC,
         "first_name": "Test", "last_name": "User", "mobile": "9876543210"}).json()["customer"]
@@ -205,7 +205,7 @@ def test_new_contract_endpoints_and_interest_eligibility_no_crash(client):
     acc_id = acc["account_id"]
 
     # GET /customers/{ref}/accounts by external_ref
-    by_ref = client.get("/api/cms/v1/customers/EXT-UNSTOP-1/accounts")
+    by_ref = client.get("/api/cms/v1/customers/EXT-UNHOLD-1/accounts")
     assert by_ref.status_code == 200
     assert by_ref.json()["count"] == 1
 
@@ -420,7 +420,7 @@ def test_rbac_roles_teams_users_and_mutual_exclusion(client):
     u_resp = client.post("/api/cms/v1/admin/users", json={
         "user_code": "priya.nair",
         "full_name": "Priya Nair",
-        "email": "priya@unstop.bank",
+        "email": "priya@unhold.bank",
         "direct_role_id": agent_role["role_id"],
     })
     assert u_resp.status_code == 201
@@ -451,7 +451,7 @@ def test_rbac_roles_teams_users_and_mutual_exclusion(client):
     assert eff["permissions"]["operations"]["features"]["approve_nstp"] is False
 
 
-def test_account360_multi_account_profile_8_ledgers_and_unstop_pdf(client, session):
+def test_account360_multi_account_profile_8_ledgers_and_unhold_pdf(client, session):
     from datetime import date
     from cms.services.customers import CustomerService
 
@@ -534,7 +534,7 @@ def test_account360_multi_account_profile_8_ledgers_and_unstop_pdf(client, sessi
     stls = client.get(f"/api/cms/v1/accounts/{acc_id}/settlements").json()
     assert auths["count"] >= 1 and stls["count"] >= 1
 
-    # 4. Generate statement PDF and verify it builds cleanly with Unstop branding
+    # 4. Generate statement PDF and verify it builds cleanly with Unhold branding
     cycle_dates = client.get(f"/api/cms/v1/accounts/{acc_id}/cycle-dates").json()["items"]
     if cycle_dates:
         stmt = client.post(f"/api/cms/v1/accounts/{acc_id}/bills/run", json={

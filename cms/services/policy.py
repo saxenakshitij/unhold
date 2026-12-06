@@ -19,6 +19,7 @@ for a caller to introduce code.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -32,6 +33,8 @@ from cms.core.errors import NotFound, PolicyDenied, ValidationFailed
 from cms.domain import fees as fee_registry
 from cms.domain.enums import FeeMethod, FeeType, PolicyCategory, WaiverType
 from cms.models import Policy
+
+_log = logging.getLogger(__name__)
 
 OPERATORS = {"eq", "ne", "gt", "gte", "lt", "lte", "in", "not_in", "between", "exists"}
 
@@ -271,6 +274,19 @@ class PolicyEngine:
 def validate_rules(category: str, rules: dict[str, Any]) -> None:
     if not isinstance(rules, dict) or not rules:
         raise ValidationFailed("policy rules cannot be empty", code="BAD_POLICY_RULE")
+    try:
+        _validate_by_category(category, rules)
+    except (TypeError, ValueError, AttributeError) as exc:
+        # A number or list field holding the wrong type: refuse it as the
+        # operator's mistake rather than a server fault, and log it so the
+        # validator that missed the check can be found.
+        _log.warning("policy %s rules failed type check: %r", category, exc)
+        raise ValidationFailed("A policy value has the wrong type. Check the numbers and "
+                               "lists in the rules.", code="BAD_POLICY_RULE",
+                               details={"reason": str(exc)[:200]}) from exc
+
+
+def _validate_by_category(category: str, rules: dict[str, Any]) -> None:
     if category == PolicyCategory.FEE:
         _validate_fee(rules)
     elif category == PolicyCategory.WAIVER:
@@ -310,6 +326,9 @@ def validate_rules(category: str, rules: dict[str, Any]) -> None:
     elif category == PolicyCategory.REWARDS:
         from cms.services.rewards import validate_rewards_rules
         validate_rewards_rules(rules)
+    elif category == PolicyCategory.OFFER:
+        from cms.services.offers import validate_offer_rules
+        validate_offer_rules(rules)
 
 
 def _validate_apportionment(rules: dict[str, Any]) -> None:
@@ -597,11 +616,28 @@ def _validate_service_request_policy(rules: dict[str, Any]) -> None:
 
 def _validate_campaign_policy(rules: dict[str, Any]) -> None:
     ctype = str(rules.get("campaign_type") or "").upper()
-    if ctype not in ("PRE_DUE_REMINDER", "COLLECTIONS_OTS", "SURPLUS_REFUND", "DISPUTE_FORM"):
-        raise ValidationFailed(
-            "campaign policy requires campaign_type PRE_DUE_REMINDER, COLLECTIONS_OTS, "
-            "SURPLUS_REFUND or DISPUTE_FORM",
-            code="BAD_CAMPAIGN_POLICY")
+    allowed = ("PRE_DUE_REMINDER", "COLLECTIONS_OTS", "SURPLUS_REFUND", "DISPUTE_FORM",
+               "FRAUD_ALERT", "CARD_ACTIVATION", "OFFER_INTIMATION")
+    if ctype not in allowed:
+        raise ValidationFailed("campaign policy requires campaign_type " + ", ".join(allowed),
+                               code="BAD_CAMPAIGN_POLICY")
+    if ctype == "FRAUD_ALERT":
+        if int(rules.get("min_amount_paise") or 0) < 100:
+            raise ValidationFailed("FRAUD_ALERT campaign needs min_amount_paise of at least 100",
+                                   code="BAD_CAMPAIGN_POLICY")
+        if not (float(rules.get("multiple_of_average") or 0) > 1
+                or 0 < float(rules.get("pct_of_limit") or 0) <= 100
+                or rules.get("high_risk_mccs")):
+            raise ValidationFailed(
+                "FRAUD_ALERT campaign needs multiple_of_average above 1, pct_of_limit between "
+                "1 and 100, or high_risk_mccs", code="BAD_CAMPAIGN_POLICY")
+    if ctype == "CARD_ACTIVATION":
+        lo = int(rules.get("min_days_since_issue") or 0)
+        hi = int(rules.get("max_days_since_issue") or 60)
+        if lo < 1 or hi < lo:
+            raise ValidationFailed(
+                "CARD_ACTIVATION campaign needs min_days_since_issue >= 1 and "
+                "max_days_since_issue >= min_days_since_issue", code="BAD_CAMPAIGN_POLICY")
     if ctype == "SURPLUS_REFUND":
         if int(rules.get("min_surplus_age_days") or 0) < 1:
             raise ValidationFailed("SURPLUS_REFUND campaign needs min_surplus_age_days >= 1",

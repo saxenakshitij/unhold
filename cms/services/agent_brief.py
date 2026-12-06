@@ -26,6 +26,9 @@ CAMPAIGN_AGENTS = {
     "COLLECTIONS_OTS": "Outbound collections & OTS agent",
     "SURPLUS_REFUND": "Outbound surplus refund agent",
     "DISPUTE_FORM": "Outbound dispute form agent",
+    "FRAUD_ALERT": "Outbound unusual spend agent",
+    "CARD_ACTIVATION": "Outbound card activation agent",
+    "OFFER_INTIMATION": "Outbound offers agent",
 }
 
 
@@ -56,6 +59,8 @@ def agents_for(category: str, rules: dict[str, Any],
         ctype = str(rules.get("campaign_type") or "").upper()
         return [{"code": rules.get("agent_code") or ctype.lower(),
                  "name": CAMPAIGN_AGENTS.get(ctype, "Outbound agent")}]
+    if category == "OFFER":
+        return [{"code": "outbound.offers", "name": CAMPAIGN_AGENTS["OFFER_INTIMATION"]}]
     if category == "SUPPORT":
         scope = str(rules.get("applies_to_category") or "").upper()
         owners = owners or _NO_OWNERS
@@ -160,6 +165,27 @@ def brief_for(category: str, rules: dict[str, Any], *, policy_name: str = "",
                          + (f" ({', '.join(fields)})" if fields else "")
                          + " and call submit_dispute_form. Allowed reasons: "
                          + ", ".join(rules.get("reason_codes") or []) + ".")
+        elif ctype == "FRAUD_ALERT":
+            parts = [f"a single spend of at least {_inr(rules.get('min_amount_paise') or 0)}"]
+            alt = []
+            if rules.get("multiple_of_average"):
+                alt.append(f"{rules['multiple_of_average']}x the customer's usual spend")
+            if rules.get("pct_of_limit"):
+                alt.append(f"{rules['pct_of_limit']}% of the credit limit")
+            if rules.get("high_risk_mccs"):
+                alt.append("a high-risk merchant category")
+            trig.append(parts[0] + (" that is also " + " or ".join(alt) if alt else ""))
+            lines.append("Goal: confirm the transaction. Genuine: confirm_transaction_genuine. "
+                         "Not theirs: report_transaction_fraud, which blocks the card for good.")
+        elif ctype == "CARD_ACTIVATION":
+            trig.append(f"a card was issued {rules.get('min_days_since_issue', 3)} to "
+                        f"{rules.get('max_days_since_issue', 60)} days ago and is not activated")
+            lines.append("Goal: activate the card with activate_card_on_call once the customer "
+                         "confirms they have it.")
+        elif ctype == "OFFER_INTIMATION":
+            trig.append("staff start offer calls for generated offers")
+            lines.append("Goal: explain the offer; accept_offer on a clear yes, decline_offer "
+                         "otherwise.")
         elif ctype == "PRE_DUE_REMINDER":
             trig.append(f"payment is due in {rules.get('days_before_due')} days and at least "
                         f"{_inr(rules.get('min_unpaid_amount_paise') or 0)} is unpaid")
@@ -172,6 +198,16 @@ def brief_for(category: str, rules: dict[str, Any], *, policy_name: str = "",
             lines.append(f"Call only between {win.get('start')} and {win.get('end')} IST.")
         if rules.get("max_attempts"):
             lines.append(f"At most {rules['max_attempts']} attempts per case.")
+    elif category == "OFFER":
+        otype = str(rules.get("offer_type") or "").upper()
+        lines.append(f"{otype.replace('_', ' ').title()} offer — {policy_name or policy_code}"
+                     + (f" ({policy_code})" if policy_code and policy_name else ""))
+        checks = eligibility_lines(rules.get("gating_criteria") or {})
+        if checks:
+            lines.append("Generated only for accounts where:")
+            lines += [f"  - {c}" for c in checks]
+        lines.append(f"Open for {rules.get('validity_days', 30)} days after it is generated. "
+                     "Customers with an open care signal are skipped.")
     elif category == "SUPPORT":
         lines.append(f"[{rules.get('applies_to_category')} / {rules.get('catalogue_code')}] "
                      f"{policy_name or policy_code}")

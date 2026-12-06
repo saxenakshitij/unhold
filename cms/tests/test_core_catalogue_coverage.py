@@ -22,12 +22,12 @@ def test_every_catalogue_query_has_a_handler(session, account):
     qs = QueryService(session)
     acc_id = account["account"].account_id
     queries = [e for e in catalogue.ENTRIES if e.category == "QUERY"]
-    assert len(queries) >= 28
+    assert len(queries) >= 45
 
     for entry in queries:
         assert hasattr(qs, f"_{entry.code.lower()}"), f"Missing handler for query {entry.code}"
 
-    # Execute all parameterless new queries end-to-end
+    # Execute all parameterless queries end-to-end (including all 17 new enterprise BFSI queries)
     for code in (
         "SURPLUS_BALANCE",
         "BILLING_CYCLE_INFO",
@@ -38,9 +38,26 @@ def test_every_catalogue_query_has_a_handler(session, account):
         "DISPUTE_STATUS",
         "WAIVER_HISTORY",
         "ACCOUNT_CLOSURE_READINESS",
+        "LAST_BILLED_AMOUNT",
+        "BILL_HISTORY",
+        "UNBILLED_TRANSACTIONS",
+        "PENDING_AUTHORISATIONS",
+        "REWARDS_BALANCE",
+        "REWARDS_HISTORY",
+        "INTEREST_AND_APR_DETAILS",
+        "FEE_SCHEDULE",
+        "LOAN_FORECLOSURE_QUOTE",
+        "CARD_LIST_AND_DETAILS",
+        "UPI_HANDLE_STATUS",
+        "LIMIT_UTILISATION_BREAKDOWN",
+        "REPAYMENT_HISTORY",
+        "COMMUNICATION_HISTORY",
+        "PROFILE_AND_KYC_DETAILS",
+        "PROGRAM_FEATURES_AND_BENEFITS",
+        "NEXT_STATEMENT_DATE",
     ):
         res = qs.answer(acc_id, code)
-        assert res["answered"] is True
+        assert res["answered"] is True, f"Query {code} failed: {res}"
         assert res["service_request_id"]
 
 
@@ -89,9 +106,16 @@ def test_stp_requests_limit_card_contact_upi_and_noc(session, account):
     assert r_addr.service_request_status == "RESOLVED"
     assert r_addr.response_payload["executed"] == "ADDRESS_CHANGE"
 
+    from cms.services.otp import OtpService
+
+    otp = OtpService(session)
+    sent = otp.issue_email_change(acc_id, "updated@sunrise.example")
+    assert otp.verify_email_change(acc_id, sent["challenge_id"], sent["dev_code"],
+                                   "updated@sunrise.example")["verified"]
     r_contact = sr.create(
         account_id=acc_id, catalogue_code="CONTACT_UPDATE",
-        parameters={"mobile": "9876543210", "email": "updated@sunrise.example"},
+        parameters={"mobile": "9876543210", "email": "updated@sunrise.example",
+                    "otp_challenge_id": sent["challenge_id"]},
     )
     assert r_contact.service_request_status == "RESOLVED"
     cust = session.get(Customer, acc.customer_id)

@@ -17,6 +17,7 @@ owns_codes:
   - BILLING_CYCLE_CHANGE
   - PAYMENT_LINK
   - REWARDS_REDEMPTION
+  - REWARDS_ADJUSTMENT
 tools:
   - get_account_overview
   - check_permissible_policy

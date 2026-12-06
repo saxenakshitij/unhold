@@ -22,6 +22,16 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/customers/{}/addresses", (("support", "contact_update"),)),
     ("POST", "/cms/v1/customers/{}/ovds", (("support", "contact_update"),)),
     ("POST", "/cms/v1/customers/{}/consents", (("support", "contact_update"),)),
+    ("POST", "/cms/v1/accounts/{}/otp/email-change", (("support", "contact_update"),)),
+    # offers
+    ("POST", "/cms/v1/offers/generate", (("offers", "generate_offers"),)),
+    ("POST", "/cms/v1/offers/campaign", (("offers", "run_offer_campaign"),)),
+    ("POST", "/cms/v1/offers/{}/accept", (("offers", "decide_offers"),)),
+    ("POST", "/cms/v1/offers/{}/decline", (("offers", "decide_offers"),)),
+    ("POST", "/cms/v1/accounts/{}/otp/email-change/verify", (("support", "contact_update"),)),
+    ("PUT", "/cms/v1/accounts/{}/language", (("support", "contact_update"),)),
+    ("POST", "/cms/v1/accounts/{}/signals", (("support", "view_details"),)),
+    ("POST", "/cms/v1/signals/{}/resolve", (("requests", "update_request"), ("operations", "approve_nstp"))),
     ("POST", "/cms/v1/customers/{}/beneficiaries", (("support", "surplus_withdrawal"),)),
     ("POST", "/cms/v1/accounts", (("admin", "manage_access"),)),
     ("POST", "/cms/v1/accounts/{}/upi-handles", (("support", "channel_controls"),)),
@@ -35,6 +45,7 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/cards/{}/replace", (("support", "card_replacement"),)),
     ("POST", "/cms/v1/cards/{}/block", (("support", "card_block"), ("support", "card_lock"))),
     ("POST", "/cms/v1/cards/{}/unblock", (("support", "card_block"), ("support", "card_lock"))),
+    ("POST", "/cms/v1/cards/{}/pin/reset", (("support", "card_lock"),)),
     ("POST", "/cms/v1/accounts/{}/block", (("blocks", "apply_temp_block"), ("blocks", "apply_perm_block"))),
     ("POST", "/cms/v1/accounts/{}/unblock", (("blocks", "remove_block"),)),
     ("POST", "/cms/v1/accounts/{}/block-codes", (("blocks", "apply_temp_block"), ("blocks", "apply_perm_block"))),
@@ -88,9 +99,9 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/products", (("programs", "create_program"),)),
     ("POST", "/cms/v1/programs", (("programs", "create_program"),)),
     ("POST", "/cms/v1/programs/{}/activate", (("programs", "activate_program"),)),
-    ("POST", "/cms/v1/programs/{}/policies", (("policies", "create_policy"),)),
-    ("POST", "/cms/v1/policies/{}/activate", (("policies", "activate_policy"),)),
-    ("POST", "/cms/v1/policies/{}/reject", (("policies", "activate_policy"),)),
+    ("POST", "/cms/v1/programs/{}/policies", (("policies", "create_policy"), ("agent-policies", "create_agent_policy"))),
+    ("POST", "/cms/v1/policies/{}/activate", (("policies", "activate_policy"), ("agent-policies", "activate_agent_policy"))),
+    ("POST", "/cms/v1/policies/{}/reject", (("policies", "activate_policy"), ("agent-policies", "activate_agent_policy"))),
     ("POST", "/cms/v1/policies/agent-brief/preview", READ),
     ("POST", "/cms/v1/validation/authorise-action", READ),
     # batch and sandbox
@@ -98,6 +109,7 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/jobs/run-sod", (("batch", "run_batch"),)),
     ("POST", "/cms/v1/jobs/run-day", (("batch", "run_batch"),)),
     ("POST", "/cms/v1/simulations", (("simulator", "run_simulator"),)),
+    ("POST", "/cms/v1/simulations/workflows/run", (("simulator", "run_simulator"),)),
     ("POST", "/cms/v1/simulations/{}/accounts", (("simulator", "run_simulator"),)),
     ("POST", "/cms/v1/simulations/{}/transactions", (("simulator", "run_simulator"),)),
     ("POST", "/cms/v1/simulations/{}/loans", (("simulator", "run_simulator"),)),
@@ -123,6 +135,9 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/unhold/policy-check", READ),
     ("POST", "/cms/v1/unhold/chat", (("agents", "view_agents"), ("support", "view_details"))),
     ("POST", "/cms/v1/unhold/service-requests", (("agents", "view_agents"), ("support", "view_details"))),
+    ("POST", "/cms/v1/unhold/sessions/{}/evaluate", (("agents", "view_agents"), ("support", "view_details"),
+                                                     ("cv-sessions", "evaluate_sessions"),
+                                                     ("of-sessions", "evaluate_sessions"))),
     ("POST", "/cms/v1/unhold/campaigns/run", (("agents", "view_agents"),)),
     ("POST", "/cms/v1/unhold/campaigns/tasks/{}/call", (("agents", "view_agents"),)),
     ("POST", "/cms/v1/unhold/campaigns/tasks/{}/outcome", (("agents", "view_agents"),)),
@@ -138,6 +153,52 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/unhold/agent-versions/{}/activate", (("agents", "activate_version"),)),
     ("POST", "/cms/v1/unhold/agents/{}/rollback", (("agents", "activate_version"),)),
     ("POST", "/cms/v1/unhold/prompts/preview", (("agents", "view_agents"),)),
+    # telephony connector (Twilio Programmable Voice + Media Streams)
+    ("POST", "/cms/v1/telephony/twilio/inbound", READ),
+    ("POST", "/cms/v1/telephony/twilio/status", READ),
+    ("POST", "/cms/v1/telephony/twilio/outbound", (("agents", "view_agents"),)),
+    # product-offer voice agents and campaigns
+    ("POST", "/cms/v1/of/agents", (("of-studio", "edit_agents"),)),
+    ("PATCH", "/cms/v1/of/agents/{}", (("of-studio", "edit_agents"),)),
+    ("PUT", "/cms/v1/of/agents/{}/config/{}", (("of-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/of/agents/{}/clone", (("of-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/of/agents/{}/archive", (("of-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/of/versions/{}/test", (("of-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/of/versions/{}/submit", (("of-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/of/versions/{}/decision", (("of-studio", "approve_agents"),)),
+    ("POST", "/cms/v1/of/versions/{}/publish", (("of-studio", "publish_agents"),)),
+    ("POST", "/cms/v1/of/campaigns", (("of-campaigns", "edit_campaigns"),)),
+    ("PATCH", "/cms/v1/of/campaigns/{}", (("of-campaigns", "edit_campaigns"),)),
+    ("POST", "/cms/v1/of/campaigns/{}/preview", READ),
+    ("POST", "/cms/v1/of/campaigns/{}/submit", (("of-campaigns", "edit_campaigns"),)),
+    ("POST", "/cms/v1/of/campaigns/{}/decision", (("of-campaigns", "approve_campaigns"),)),
+    ("POST", "/cms/v1/of/campaigns/{}/launch", (("of-campaigns", "launch_campaigns"),)),
+    ("POST", "/cms/v1/of/campaigns/{}/state", (("of-campaigns", "launch_campaigns"),)),
+    ("POST", "/cms/v1/of/campaigns/{}/run-slot", (("of-campaigns", "launch_campaigns"),)),
+    ("POST", "/cms/v1/of/calls", (("of-footprint", "place_calls"),)),
+    ("POST", "/cms/v1/of/calls/{}/turn", (("of-footprint", "place_calls"),)),
+    ("POST", "/cms/v1/of/calls/{}/end", (("of-footprint", "place_calls"),)),
+    # collections voice agents and campaigns
+    ("POST", "/cms/v1/cv/agents", (("cv-studio", "edit_agents"),)),
+    ("PATCH", "/cms/v1/cv/agents/{}", (("cv-studio", "edit_agents"),)),
+    ("PUT", "/cms/v1/cv/agents/{}/config/{}", (("cv-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/cv/agents/{}/clone", (("cv-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/cv/agents/{}/archive", (("cv-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/cv/versions/{}/test", (("cv-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/cv/versions/{}/submit", (("cv-studio", "edit_agents"),)),
+    ("POST", "/cms/v1/cv/versions/{}/decision", (("cv-studio", "approve_agents"),)),
+    ("POST", "/cms/v1/cv/versions/{}/publish", (("cv-studio", "publish_agents"),)),
+    ("POST", "/cms/v1/cv/campaigns", (("cv-campaigns", "edit_campaigns"),)),
+    ("PATCH", "/cms/v1/cv/campaigns/{}", (("cv-campaigns", "edit_campaigns"),)),
+    ("POST", "/cms/v1/cv/campaigns/{}/preview", READ),
+    ("POST", "/cms/v1/cv/campaigns/{}/submit", (("cv-campaigns", "edit_campaigns"),)),
+    ("POST", "/cms/v1/cv/campaigns/{}/decision", (("cv-campaigns", "approve_campaigns"),)),
+    ("POST", "/cms/v1/cv/campaigns/{}/launch", (("cv-campaigns", "launch_campaigns"),)),
+    ("POST", "/cms/v1/cv/campaigns/{}/state", (("cv-campaigns", "launch_campaigns"),)),
+    ("POST", "/cms/v1/cv/campaigns/{}/run-slot", (("cv-campaigns", "launch_campaigns"),)),
+    ("POST", "/cms/v1/cv/calls", (("cv-footprint", "place_calls"),)),
+    ("POST", "/cms/v1/cv/calls/{}/turn", (("cv-footprint", "place_calls"),)),
+    ("POST", "/cms/v1/cv/calls/{}/end", (("cv-footprint", "place_calls"),)),
 ]
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -176,6 +237,57 @@ def allowed(permissions: dict[str, dict], pairs: tuple) -> bool:
         if mod.get("enabled") and (mod.get("features") or {}).get(feature):
             return True
     return False
+
+
+def has_any_permission(permissions: dict[str, dict] | None) -> bool:
+    """True iff at least one module is enabled with at least one enabled feature."""
+    if not permissions:
+        return False
+    for mod in permissions.values():
+        if isinstance(mod, dict) and mod.get("enabled"):
+            feats = mod.get("features") or {}
+            if any(bool(v) for v in feats.values()):
+                return True
+    return False
+
+
+# Read-endpoint module guards (checked under CMS_ENFORCE_RBAC=1).
+_READ_RULES: list[tuple[re.Pattern, tuple]] = [
+    (re.compile(r"^/cms/v1/admin/(?:roles|teams|users|matrix)(?:/|$)"), (("admin", "manage_access"),)),
+    (re.compile(r"^/cms/v1/audit(?:/|$)"), (("audit", "view_audit"),)),
+    (re.compile(r"^/cms/v1/collections(?:/|$)"), (("collections", "view_collections"),)),
+    (re.compile(r"^/cms/v1/disputes(?:/|$)"), (("disputes", "view_disputes"), ("support", "view_details"))),
+    (re.compile(r"^/cms/v1/offers(?:/|$)"), (("offers", "view_offers"), ("support", "view_details"))),
+    (re.compile(r"^/cms/v1/communications(?:/|$)"), (("comms", "view_comms"), ("support", "view_details"))),
+    (re.compile(r"^/cms/v1/simulations(?:/|$)"), (("simulator", "view_simulator"),)),
+    (re.compile(r"^/cms/v1/jobs(?:/|$)"), (("batch", "view_batch"),)),
+    (re.compile(r"^/cms/v1/unhold/sessions(?:/|$)"), (("calls", "view_sessions"), ("agents", "view_agents"))),
+    (re.compile(r"^/cms/v1/unhold/footprint(?:/|$)"), (("footprint", "view_footprint"), ("agents", "view_agents"))),
+    (re.compile(r"^/cms/v1/unhold(?:/|$)"), (("agents", "view_agents"), ("calls", "view_sessions"), ("footprint", "view_footprint"))),
+    (re.compile(r"^/cms/v1/home(?:/|$)"), (("home", "view_home"),)),
+    (re.compile(r"^/crm/v1/service-requests(?:/|$)"), (("requests", "view_requests"), ("operations", "view_queue"), ("support", "view_details"))),
+]
+
+_PUBLIC_PATHS = (
+    re.compile(r"^/cms/v1/health/?$"),
+    re.compile(r"^/cms/v1/telephony/twilio/(?:inbound|status)/?$"),
+)
+
+
+def is_public_or_self_access(method: str, api_path: str, actor: str) -> bool:
+    for pat in _PUBLIC_PATHS:
+        if pat.match(api_path):
+            return True
+    if method.upper() == "GET" and api_path.rstrip("/") == f"/cms/v1/admin/access/{actor}":
+        return True
+    return False
+
+
+def read_rule_for(api_path: str) -> tuple | None:
+    for pat, pairs in _READ_RULES:
+        if pat.match(api_path):
+            return pairs
+    return None
 
 
 def rules() -> list[tuple[str, str, tuple]]:

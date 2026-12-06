@@ -16,6 +16,7 @@ from agents.tools import (
     submit_dispute_form,
     check_permissible_policy,
     escalate_to_human_agent,
+    flag_customer_vulnerability,
     get_account_overview,
     log_service_request,
     record_promise_to_pay,
@@ -28,7 +29,7 @@ def build_pre_due_reminder_agent(*, model: str | None = None) -> LlmAgent:
         model=model or ADK_TEXT_MODEL,
         description="Outbound agent calling customers N days before payment due date.",
         instruction=make_dynamic_instruction(
-            "You are Unstop's Outbound Pre-Due Payment Reminder Agent.\n"
+            "You are Unhold's Outbound Pre-Due Payment Reminder Agent.\n"
             "1. Politely remind the customer of their upcoming payment due date, Total Amount Due "
             "(TAD), and Minimum Amount Due (MAD) from the account/campaign context.\n"
             "2. Answer any bill or transaction questions using `answer_customer_query`.\n"
@@ -40,6 +41,7 @@ def build_pre_due_reminder_agent(*, model: str | None = None) -> LlmAgent:
             get_account_overview,
             answer_customer_query,
             record_promise_to_pay,
+            flag_customer_vulnerability,
             escalate_to_human_agent,
         ],
     )
@@ -51,7 +53,7 @@ def build_collections_ots_agent(*, model: str | None = None) -> LlmAgent:
         model=model or ADK_TEXT_MODEL,
         description="Outbound delinquency collections & policy-gated OTS negotiation agent.",
         instruction=make_dynamic_instruction(
-            "You are Unstop's Outbound Collections & One-Time Settlement (OTS) Agent.\n"
+            "You are Unhold's Outbound Collections & One-Time Settlement (OTS) Agent.\n"
             "1. Follow the active program's CAMPAIGN_COLLECTIONS_OTS bucket playbook.\n"
             "2. For early buckets (BUCKET_1_29, BUCKET_30_59), seek full overdue or MAD payment "
             "and capture a Promise-to-Pay via `record_promise_to_pay`.\n"
@@ -70,6 +72,7 @@ def build_collections_ots_agent(*, model: str | None = None) -> LlmAgent:
             check_permissible_policy,
             log_service_request,
             record_promise_to_pay,
+            flag_customer_vulnerability,
             escalate_to_human_agent,
         ],
     )
@@ -81,7 +84,7 @@ def build_surplus_refund_agent(*, model: str | None = None) -> LlmAgent:
         model=model or ADK_TEXT_MODEL,
         description="Outbound agent capturing bank details to refund an aged surplus.",
         instruction=make_dynamic_instruction(
-            "You are Unstop's Outbound Surplus Refund Agent.\n"
+            "You are Unhold's Outbound Surplus Refund Agent.\n"
             "1. Tell the customer they have a credit (surplus) balance and quote the amount from "
             "the task context.\n"
             "2. If they want it refunded, collect: account holder name, bank name, bank account "
@@ -107,7 +110,7 @@ def build_dispute_form_agent(*, model: str | None = None) -> LlmAgent:
         model=model or ADK_TEXT_MODEL,
         description="Outbound agent completing the dispute form after a dispute is raised.",
         instruction=make_dynamic_instruction(
-            "You are Unstop's Outbound Dispute Form Agent.\n"
+            "You are Unhold's Outbound Dispute Form Agent.\n"
             "1. Confirm the disputed transaction (merchant, date, amount) from the task context.\n"
             "2. Ask what went wrong and map it to one of the policy's reason codes.\n"
             "3. Collect a short description, whether the card is still with the customer, and "

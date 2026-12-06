@@ -244,14 +244,14 @@ def test_support_vs_deterministic_policies_and_filters(client, session, account)
     det_items = r_det.json()["items"]
     assert len(det_items) >= 5
     det_cats = {p["policy_category"] for p in det_items}
-    assert det_cats <= {"FEE", "LOAN", "BILL", "BILLING_CYCLE", "REPAYMENT", "DELINQUENCY"}
+    assert det_cats <= {"FEE", "LOAN", "BILL", "BILLING_CYCLE", "REWARDS", "REPAYMENT", "DELINQUENCY"}
     assert "LOAN" in det_cats
 
-    # 2b. ui_only=true excludes SERVICE_REQUEST, CAMPAIGN, REWARDS, LIMIT completely
+    # 2b. ui_only=true excludes SERVICE_REQUEST, CAMPAIGN, LIMIT completely
     r_ui = client.get(f"/api/cms/v1/policies?program_id={acc.program_id}&ui_only=true")
     assert r_ui.status_code == 200
     ui_cats = {p["policy_category"] for p in r_ui.json()["items"]}
-    assert ui_cats.isdisjoint({"SERVICE_REQUEST", "CAMPAIGN", "REWARDS", "LIMIT"})
+    assert ui_cats.isdisjoint({"SERVICE_REQUEST", "CAMPAIGN", "LIMIT"})
 
     # 3. Parent-policy-dependent Support Policy (e.g. FEE_WAIVER, LOAN_CONVERSION) without parent policy -> 422
     r_bad = client.post(

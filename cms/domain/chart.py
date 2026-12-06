@@ -78,6 +78,16 @@ CHART: tuple[LedgerAccountDef, ...] = (
         description="Refundable excess: overpayments beyond the outstanding "
                     "balance and refunds that leave the customer in credit."),
     LedgerAccountDef(
+        LedgerCode.REWARDS_LIABILITY, "Rewards points liability", LedgerClass.LIABILITY, "C",
+        receivable=False, system=False,
+        description="Bank liability for reward points earned or adjusted onto the "
+                    "customer's account; extinguished on redemption or refund reversal."),
+    LedgerAccountDef(
+        LedgerCode.REWARDS_EXPENSE, "Rewards program expense", LedgerClass.EXPENSE, "D",
+        receivable=False, system=True,
+        description="System account: bank's loyalty expense counterparty for rewards "
+                    "liability accrual and adjustments."),
+    LedgerAccountDef(
         LedgerCode.FEE, "Fee income", LedgerClass.INCOME, "C",
         description="Joining, annual, replacement, processing and other fees."),
     LedgerAccountDef(
@@ -116,6 +126,15 @@ CUSTOMER_CODES: tuple[str, ...] = tuple(
     d.code.value for d in CHART if not d.system)
 
 GST_CODES = ("GST_CGST", "GST_SGST", "GST_IGST")
+
+#: The main ledger: every book where the customer's own position moves (what
+#: they owe, and surplus they hold). Unmatured EMI principal stays out until an
+#: instalment falls due.
+MAIN_LEDGER_CODES: tuple[str, ...] = (
+    "PRINCIPAL", "CASH_PRINCIPAL", "EMI_DUE_PRINCIPAL",
+    "FEE_RECEIVABLE", "CHARGE_RECEIVABLE", "EMI_INTEREST_RECEIVABLE",
+    "GST_RECEIVABLE", "SURPLUS",
+)
 
 
 def normal_side(code: str) -> str:

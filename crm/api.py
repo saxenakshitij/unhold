@@ -212,7 +212,27 @@ def get_request(request_id: str, session: Session = Depends(db)):
         select(ServiceRequestNote).where(
             ServiceRequestNote.service_request_id == request_id)
         .order_by(ServiceRequestNote.created_at)))
-    return {"request": s.service_request(request),
+    from cms.domain import catalogue
+    from cms.models import Account, Customer, Program
+
+    req_dict = s.service_request(request)
+    acc = session.get(Account, request.account_id) if request.account_id else None
+    cust = session.get(Customer, request.customer_id or (acc.customer_id if acc else None))
+    prog = session.get(Program, acc.program_id) if acc and acc.program_id else None
+    cat_entry = catalogue.BY_CODE.get(request.catalogue_code or request.service_request_type or "")
+    req_dict.update({
+        "alias": f"SR-{request.request_number}" if request.request_number else request.service_request_id,
+        "account_number": acc.account_number if acc else None,
+        "account_status": acc.account_status if acc else None,
+        "program_name": prog.program_name if prog else None,
+        "customer_name": cust.customer_full_name if cust else None,
+        "customer_mobile": cust.customer_mobile_number if cust else None,
+        "catalogue_code": request.catalogue_code or request.service_request_type,
+        "catalogue_name": cat_entry.name if cat_entry else None,
+        "catalogue_description": cat_entry.description if cat_entry else None,
+        "response_payload": request.response_payload,
+    })
+    return {"request": req_dict,
             "notes": [{"note": n.note, "author": n.author,
                        "created_at": n.created_at.isoformat()} for n in notes]}
 
@@ -256,6 +276,16 @@ def _transition(session: Session, request: ServiceRequest, *, status: str | None
             from cms.services.channel_limits import ChannelLimitService
 
             ChannelLimitService(session).apply_from_request(request)
+        if status in ("RESOLVED", "REJECTED") and request.workflow_type == "NSTP":
+            from cms.services.service_requests import maybe_queue_nstp_followup_campaign
+
+            followup_task = maybe_queue_nstp_followup_campaign(session, request)
+            if followup_task:
+                exec_payload = {
+                    **(exec_payload or {}),
+                    "followup_campaign_task_id": followup_task.task_id,
+                    "followup_campaign_type": followup_task.campaign_type,
+                }
         from cms.services.ledger import record_operation
         record_operation(
             session, f"SR_{status}" if status in ("RESOLVED", "REJECTED", "CANCELLED")

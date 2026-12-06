@@ -1,7 +1,7 @@
 """CmsGateway abstraction decoupling Google ADK agent tools from raw SQLAlchemy ORM.
 
 Provides a clean interface so tools can run either in-process (default, zero HTTP
-hop on localhost/tests) or over HTTP against a remote Unstop Core CMS deployment.
+hop on localhost/tests) or over HTTP against a remote Unhold Core CMS deployment.
 
 **One transaction per write.** ``run_once`` opens a unit of work and makes it ambient:
 every gateway call inside it (the business change, its voice action, the idempotency
@@ -49,6 +49,10 @@ class CmsGateway(Protocol):
         self, session_id: str | None, *, action_type: str, reference_type: str | None,
         reference_id: str | None, description: str, amount_paise: int = 0
     ) -> None: ...
+    def session_language(self, account_id: str, session_id: str | None,
+                         message: str | None = None, requested: str | None = None) -> str: ...
+    def set_preferred_language(self, account_id: str, language: str,
+                               actor: str) -> dict[str, Any]: ...
     def mark_session_escalated(self, session_id: str | None, reason: str,
                                target_team: str | None = None) -> None: ...
     def task_account(self, task_id: str) -> str | None: ...
@@ -221,6 +225,8 @@ class InProcessCmsGateway:
             )
             return {
                 "service_request_id": sr.service_request_id,
+                "request_number": sr.request_number,
+                "sr_alias": f"SR-{sr.request_number}" if sr.request_number else sr.service_request_id,
                 "status": sr.service_request_status,
                 "workflow_type": sr.workflow_type,
                 "resolution": sr.resolution,
@@ -244,10 +250,15 @@ class InProcessCmsGateway:
 
     def record_voice_action(
         self, session_id: str | None, *, action_type: str, reference_type: str | None,
-        reference_id: str | None, description: str, amount_paise: int = 0
+        reference_id: str | None, description: str, amount_paise: int = 0,
+        confidence_pct: int | None = None,
+        specialist_agent_code: str | None = None,
     ) -> None:
         if not session_id:
             return
+        from agents.session_eval import default_action_confidence
+
+        conf = confidence_pct if confidence_pct is not None else default_action_confidence(action_type, description)
         with _uow() as session:
             if not session.get(VoiceSession, session_id):
                 return
@@ -264,6 +275,8 @@ class InProcessCmsGateway:
                     reference_id=reference_id,
                     description=description[:240],
                     amount_paise=int(amount_paise or 0),
+                    confidence_pct=conf,
+                    specialist_agent_code=specialist_agent_code,
                     acted_at=datetime.now(timezone.utc),
                 )
             )
@@ -311,6 +324,123 @@ class InProcessCmsGateway:
                              result={"dispute_form_id": form.dispute_form_id})
             return {"dispute_id": task.reference_id, "dispute_form_id": form.dispute_form_id,
                     "reason_code": form.reason_code, "task_status": task.status}
+
+    def outreach(self, action: str, task_id: str, *, actor: str,
+                 voice_session_id: str | None, **kwargs) -> dict[str, Any]:
+        """Fraud-alert and card-activation call results."""
+        from cms.services.outreach import OutreachService
+
+        with _uow() as session:
+            svc = OutreachService(session)
+            if action == "genuine":
+                task = svc.confirm_genuine(task_id, actor=actor, voice_session_id=voice_session_id)
+                return {"task_id": task.task_id, "status": task.status}
+            if action == "fraud":
+                return svc.report_fraud(task_id, actor=actor, note=kwargs.get("note") or "",
+                                        voice_session_id=voice_session_id)
+            return svc.activate_card(task_id, actor=actor, voice_session_id=voice_session_id)
+
+    def offer_decision(self, task_id: str, *, accept: bool, actor: str,
+                       voice_session_id: str | None, tenure_months: int | None = None,
+                       reason: str = "") -> dict[str, Any]:
+        from cms.core.errors import NotFound
+        from cms.models import OutboundCampaignTask
+        from cms.services.offers import OfferService
+
+        with _uow() as session:
+            task = session.get(OutboundCampaignTask, task_id)
+            if not task or task.reference_type != "OFFER":
+                raise NotFound("offer call not found", details={"task_id": task_id})
+            svc = OfferService(session)
+            if accept:
+                out = svc.accept(task.reference_id, actor=actor, via="VOICE",
+                                 tenure_months=tenure_months, voice_session_id=voice_session_id)
+            else:
+                out = svc.decline(task.reference_id, actor=actor, reason=reason, via="VOICE",
+                                  voice_session_id=voice_session_id)
+            return {"offer_id": out["offer"]["offer_id"], "status": out["offer"]["status"],
+                    "headline": out["offer"]["headline"], **(out.get("result") or {})}
+
+    def raise_signal(self, account_id: str, signal_type: str, *, severity: str,
+                     evidence: str | None, actor: str,
+                     voice_session_id: str | None) -> dict[str, Any]:
+        from cms.services.signals import SignalService
+
+        with _uow() as session:
+            svc = SignalService(session)
+            sig = svc.raise_signal(account_id, signal_type, severity=severity, evidence=evidence,
+                                   source="AGENT", actor=actor,
+                                   voice_session_id=voice_session_id)
+            if voice_session_id:
+                vs = session.get(VoiceSession, voice_session_id)
+                if vs and not vs.care_flag:
+                    vs.care_flag = signal_type
+            return svc.serialize(sig)
+
+    def active_signals(self, account_id: str) -> list[dict[str, Any]]:
+        from cms.services.signals import SignalService
+
+        with _uow() as session:
+            svc = SignalService(session)
+            return [svc.serialize(s) for s in svc.active_for_account(account_id)]
+
+    def record_turn_confidence(self, session_id: str | None, pct: int, low: bool) -> int:
+        """Keep the call's lowest score, stamp this turn's actions, return the low streak."""
+        if not session_id:
+            return 0
+        from sqlalchemy import select as _select
+
+        with _uow() as session:
+            vs = session.get(VoiceSession, session_id)
+            if not vs:
+                return 0
+            vs.confidence_pct = pct if vs.confidence_pct is None else min(vs.confidence_pct, pct)
+            vs.low_confidence_turns = (vs.low_confidence_turns or 0) + 1 if low else 0
+            for action in session.scalars(_select(VoiceAction).where(
+                    VoiceAction.session_id == session_id, VoiceAction.confidence_pct.is_(None))):
+                action.confidence_pct = pct
+            return vs.low_confidence_turns
+
+    def issue_email_otp(self, account_id: str, new_email: str, actor: str) -> dict[str, Any]:
+        from cms.services.otp import OtpService
+
+        with _uow() as session:
+            return OtpService(session).issue_email_change(account_id, new_email, actor)
+
+    def verify_email_otp(self, account_id: str, challenge_id: str, code: str,
+                         new_email: str) -> dict[str, Any]:
+        from cms.services.otp import OtpService
+
+        # A wrong code comes back as a result, so this commit keeps the attempt count.
+        with _uow() as session:
+            return OtpService(session).verify_email_change(
+                account_id, challenge_id, code, new_email)
+
+    def session_language(self, account_id: str, session_id: str | None,
+                         message: str | None = None, requested: str | None = None) -> str:
+        """Pick the turn's language and remember it on the session.
+
+        Order: an explicit choice, the language of the message, the one already
+        in use on the session, the customer's preference, then English.
+        """
+        from cms.domain import languages
+        from cms.services.preferences import PreferenceService
+
+        with _uow() as session:
+            vs = session.get(VoiceSession, session_id) if session_id else None
+            preferred = PreferenceService(session).preferred_code(account_id)
+            code = languages.normalise(requested) or languages.choose(
+                message, current=vs.language if vs else None, preferred=preferred)
+            if vs and vs.language != code:
+                vs.language = code
+            return code
+
+    def set_preferred_language(self, account_id: str, language: str,
+                               actor: str) -> dict[str, Any]:
+        from cms.services.preferences import PreferenceService
+
+        with _uow() as session:
+            return PreferenceService(session).set_language(account_id, language, actor=actor)
 
     def mark_session_escalated(self, session_id: str | None, reason: str,
                                target_team: str | None = None) -> None:

@@ -55,11 +55,17 @@ NUMERIC_CODES: dict[str, tuple[str, str]] = {
     "REPAYMENT_RECEIPT": ("6001", "Repayment Receipt"),
     "REPAYMENT_ALLOCATION": ("6002", "Repayment Allocation"),
     "REPAYMENT": ("6001", "Repayment"),
-    # Waivers & Surplus (7xxx)
+    # Waivers, Surplus & Rewards Liability (7xxx)
     "WAIVER": ("7001", "Waiver"),
     "SURPLUS_TRANSFER": ("7002", "Surplus Credit Transfer"),
     "SURPLUS": ("7002", "Surplus"),
     "SURPLUS_PAYOUT": ("7003", "Surplus Payout"),
+    "REWARDS_LIABILITY": ("7101", "Rewards Liability"),
+    "REWARDS_EARN": ("7101", "Rewards Earned"),
+    "REWARDS_ADJUSTMENT": ("7102", "Rewards Adjustment Credit"),
+    "REWARDS_REDEMPTION": ("7103", "Rewards Redemption"),
+    "REWARDS_REVERSAL": ("7104", "Rewards Reversal"),
+    "REWARDS_EXPENSE": ("7105", "Rewards Program Expense"),
     # Reversals & Adjustments (8xxx)
     "REVERSAL": ("8001", "Reversal"),
     "ADJUSTMENT": ("8002", "Adjustment"),

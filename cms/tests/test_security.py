@@ -67,3 +67,22 @@ def test_known_admin_keeps_admin(session):
     admin = service.ensure_defaults()
     data = service.get_by_code("admin")
     assert any(module["enabled"] for module in data["permissions"].values())
+
+
+def test_partial_admin_updates_do_not_clear_membership(client):
+    """A name-only edit must not drop a user's direct role or team."""
+    role = client.post("/api/cms/v1/admin/roles", json={
+        "role_code": "PATCH_TEST_ROLE", "role_name": "Patch Test Role",
+        "permissions": {"support": {"enabled": True, "features": {"view_details": True}}},
+    }).json()["role"]
+
+    user = client.post("/api/cms/v1/admin/users", json={
+        "user_code": "patch.test", "full_name": "Patch Test",
+        "direct_role_id": role["role_id"]}).json()["user"]
+
+    response = client.put(f"/api/cms/v1/admin/users/{user['access_user_id']}",
+                          json={"full_name": "Patched Name"})
+    assert response.status_code == 200
+    body = response.json()["user"]
+    assert body["full_name"] == "Patched Name"
+    assert body["direct_role_id"] == role["role_id"]

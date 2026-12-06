@@ -78,7 +78,8 @@ def test_unhold_agents_expose_their_footprint(voice, session):
 
     data = agents(session=session)
     assert data["count"] >= 1
-    agent = data["items"][0]
+    # The built-in Unhold agents are listed too; this is the fixture's agent.
+    agent = next(a for a in data["items"] if a["voice_agent_id"] == voice.voice_agent_id)
     assert agent["sessions"] >= 2
     assert agent["actions"] >= agent["sessions"]
     assert isinstance(agent["actions_by_type"], dict)
@@ -108,7 +109,8 @@ def test_unhold_footprint_totals(voice, session):
 def test_unhold_sessions_filter_by_agent(voice, session):
     from cms.api.r_unhold import agents, sessions
 
-    agent = agents(session=session)["items"][0]
+    agent = next(a for a in agents(session=session)["items"]
+                 if a["voice_agent_id"] == voice.voice_agent_id)
     filtered = sessions(agent_id=agent["voice_agent_id"], limit=100, session=session)
     assert filtered["count"] == agent["sessions"]
     assert all(s["agent_id"] == agent["voice_agent_id"] for s in filtered["items"])

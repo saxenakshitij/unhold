@@ -1,4 +1,4 @@
-# Code review — Unstop CMS
+# Code review — Unhold CMS
 
 Reviewed: `cms/` (services, API, domain, core), `crm/` (API and console), `app.py`.
 Method: manual reading plus static analysis (`ruff` with E/F/W/B/S/C4/SIM/RET/ARG/PL),
@@ -36,6 +36,7 @@ performance, duplicated logic) · **L**ow (style).
 | M2 | **Broad `except Exception`** in the card/account unblock endpoints swallowed programming errors as "permanent block kept". | Catch `PolicyDenied` only. |
 | M3 | **106 unused imports and dead code.** | `ruff --fix`, suite green. |
 | M4 | **Duplicated lookup tables**: `r_search` kept its own copy of the alias map, so the two could drift (and did, when `transactions` was missing). | One table in `aliasing.ALIASES`, carrying the canonical kind; search derives from it. |
+| M6 | **Partial admin updates wiped membership.** `PUT /admin/users/{id}` and `/admin/teams/{id}` passed optional fields straight through, so a name-only edit set `team_id`/`role_id` to null (data loss). | Update routes now pass the service's `...` sentinel unless the field was explicitly present in the request (`model_fields_set`); regression test added. |
 | M5 | **Missing indexes** for the new transaction filters (`value_date`, `is_billed`, `merchant_name`). | Composite indexes on `ledger_entry`. |
 
 ## Medium — open (not fixed in this pass)

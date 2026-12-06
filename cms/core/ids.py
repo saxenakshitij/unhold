@@ -42,6 +42,8 @@ PREFIXES = {
     "sequence": "seq",
     "snapshot": "snp",
     "finance_charge": "fc",
+    "fc_entry": "fce",
+    "activity": "act",
     "late_charge": "lpc",
     "entry": "ent",
     "ledger_account": "led",
@@ -84,6 +86,18 @@ PREFIXES = {
     "eval_run": "evr",
     "eval_result": "evs",
     "confirmation": "tcf",
+    "otp": "otp",
+    "signal": "sig",
+    "offer": "ofr",
+    "offer_batch": "ofb",
+    "cv_agent": "cva",
+    "cv_version": "cvv",
+    "cv_campaign": "cvc",
+    "cv_contact": "cvx",
+    "cv_attempt": "cvt",
+    "cv_intent": "cvi",
+    "cv_follow_up": "cvf",
+    "cv_preference": "cvp",
 }
 
 

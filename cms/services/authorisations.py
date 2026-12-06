@@ -114,6 +114,9 @@ class AuthorisationService:
             ttl_minutes=AUTH_TTL_MINUTES)
         auth.hold_id = hold.hold_id
         self.session.flush()
+        from cms.services.outreach import OutreachService
+
+        OutreachService(self.session).screen_safely(auth)
         return auth
 
     def _check_permission(self, account_id: str, channel: str, *,

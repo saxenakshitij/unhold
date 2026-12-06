@@ -209,6 +209,11 @@ def install_log_masking() -> None:
 
     def factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
         record = previous(*args, **kwargs)
+        if record.name == "uvicorn.access" and isinstance(record.args, tuple):
+            # uvicorn's access formatter unpacks record.args, so keep the tuple
+            # and mask each value in place (client, method, path, version, status).
+            record.args = tuple(mask_text(a) if isinstance(a, str) else a for a in record.args)
+            return record
         try:
             message = record.getMessage()
         except Exception:                 # a bad format string must not break logging

@@ -6,6 +6,7 @@ they changed in the core.
 """
 from __future__ import annotations
 
+import os
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -21,6 +22,7 @@ from cms.core.errors import (ApiError, Conflict, IllegalState, NotFound, PolicyD
 from cms.core.ids import new
 from cms.core.security import authenticate
 from cms.core.pii import mask_text
+from cms.domain import languages as _languages
 from cms.models import (Customer, OutboundCampaignTask, VoiceAction, VoiceAgent, VoiceSession,
                         VoiceTurn)
 from cms.services.campaigns import CampaignService
@@ -84,27 +86,83 @@ def _attribution(session: Session) -> dict[str, Any]:
     return {"turns": turns, "call_agent": call_agent, "handoffs": handoffs}
 
 
+def _inferred_specialist_code(a: VoiceAction) -> str:
+    if getattr(a, "specialist_agent_code", None):
+        return a.specialist_agent_code
+    at = (a.action_type or "").upper()
+    desc = (a.description or "").lower()
+    if at == "QUERY":
+        return "query_specialist"
+    if at == "COMPLAINT" or desc.startswith("complaint "):
+        return "complaint_specialist"
+    if at == "SERVICE_REQUEST":
+        return "card_specialist"
+    if at == "PROMISE_TO_PAY":
+        return "adk.predue"
+    return "coordinator"
+
+
+def _action_owners(session: Session, actions: list[VoiceAction],
+                   sessions_by_id: dict[str, VoiceSession]) -> dict[str, str]:
+    """Agent code each action belongs to: the agent whose tool call caused it (the harness records
+    it), else the agent that ran the call (outbound), else an inference from the action."""
+    from cms.models_agent import AgentToolCall
+
+    call_ids = [a.tool_call_id for a in actions if a.tool_call_id]
+    by_call = dict(session.execute(select(AgentToolCall.tool_call_id, AgentToolCall.agent_code)
+                                   .where(AgentToolCall.tool_call_id.in_(call_ids)))) if call_ids else {}
+    code_by_agent = {a.voice_agent_id: a.agent_code for a in session.scalars(select(VoiceAgent))}
+    owners = {}
+    for a in actions:
+        if a.tool_call_id in by_call:
+            owners[a.voice_action_id] = by_call[a.tool_call_id]
+            continue
+        call = sessions_by_id.get(a.session_id)
+        code = code_by_agent.get(call.agent_id) if call else None
+        owners[a.voice_action_id] = _inferred_specialist_code(a) if code in (None, "coordinator") else code
+    return owners
+
+
+def _agent_role(a: VoiceAgent) -> str:
+    return {"coordinator": "COORDINATOR", "specialist": "SPECIALIST"}.get(a.kind, "OUTBOUND")
+
+
 def _agent(a: VoiceAgent, sessions: list[VoiceSession],
            actions: list[VoiceAction], extra: dict | None = None) -> dict:
     by_type: dict[str, int] = {}
+    confs: list[int] = []
     for action in actions:
         by_type[action.action_type] = by_type.get(action.action_type, 0) + 1
+        if action.confidence_pct is not None:
+            confs.append(int(action.confidence_pct))
+    completed = sum(1 for s in sessions if s.session_status == "COMPLETED")
+    escalated = sum(1 for s in sessions if s.escalated)
+    contained = sum(1 for s in sessions if s.session_status == "COMPLETED" and not s.escalated)
+    containment_pct = round(100.0 * contained / len(sessions), 1) if sessions else None
+    csats = [s.agent_csat_score for s in sessions if getattr(s, "agent_csat_score", None) is not None]
+    evals = [s.human_eval_rating for s in sessions if getattr(s, "human_eval_rating", None) is not None]
     return {**(extra or {}),
         "voice_agent_id": a.voice_agent_id, "code": a.agent_code,
         "name": a.agent_name, "persona": a.persona, "model": a.model,
+        "role": _agent_role(a),
         "languages": a.languages or [], "intents": a.handled_intents or [],
         "status": a.agent_status, "kind": a.kind, "direction": a.direction,
         "sessions": len(sessions),
-        "completed": sum(1 for s in sessions if s.session_status == "COMPLETED"),
-        "escalated": sum(1 for s in sessions if s.escalated),
+        "completed": completed,
+        "escalated": escalated,
+        "containment_pct": containment_pct,
         "actions": len(actions),
         "actions_by_type": by_type,
+        "avg_confidence_pct": round(sum(confs) / len(confs)) if confs else None,
+        "avg_csat": round(sum(csats) / len(csats), 1) if csats else None,
+        "avg_human_rating": round(sum(evals) / len(evals), 1) if evals else None,
+        "evaluated_sessions": len(evals),
         "amount_moved_paise": sum(x.amount_paise for x in actions),
         "last_active_at": max((s.started_at for s in sessions), default=None),
     }
 
 
-@router.get("/agents", summary="Voice agents with their footprint")
+@router.get("/agents", summary="Voice agents with their footprint (direct + delegated)")
 def agents(session: Session = Depends(db)):
     rows = list(session.scalars(select(VoiceAgent).where(VoiceAgent.kind != "library")
                                 .order_by(VoiceAgent.agent_code)))
@@ -183,8 +241,17 @@ def agent_detail(agent_id: str, session: Session = Depends(db)):
         if agent.kind == "coordinator":
             actions = [a for a in actions if a.tool_call_id
                        and credit["call_agent"].get(a.tool_call_id) == agent.agent_code]
+    owners = _action_owners(session, actions, {s.voice_session_id: s for s in sessions})
     return {"agent": _agent(agent, sessions, actions, _turn_stats(agent, credit)),
-            "sessions": [_session(s) for s in sessions]}
+            "sessions": [_session(s) for s in sessions],
+            "actions": [{
+                "voice_action_id": a.voice_action_id, "session_id": a.session_id,
+                "action_type": a.action_type, "reference_type": a.reference_type,
+                "reference_id": a.reference_id, "description": a.description,
+                "amount_paise": a.amount_paise, "confidence_pct": a.confidence_pct,
+                "specialist_agent_code": owners.get(a.voice_action_id, agent.agent_code),
+                "acted_at": a.acted_at.isoformat(),
+            } for a in sorted(actions, key=lambda x: x.acted_at, reverse=True)[:80]]}
 
 
 @router.get("/sessions", summary="Calls, newest first")
@@ -219,6 +286,9 @@ def sessions(agent_id: str | None = None, customer_id: str | None = None,
 
 
 def _session(s: VoiceSession) -> dict:
+    from agents.audio_recorder import recording_path
+
+    has_audio = recording_path(s.voice_session_id).exists()
     return {"session_id": s.voice_session_id, "agent_id": s.agent_id,
             "customer_id": s.customer_id, "account_id": s.account_id,
             "channel": s.channel, "direction": getattr(s, "direction", "INBOUND"),
@@ -227,7 +297,80 @@ def _session(s: VoiceSession) -> dict:
             "ended_at": s.ended_at.isoformat() if s.ended_at else None,
             "duration_seconds": s.duration_seconds, "status": s.session_status,
             "intent": s.intent, "outcome": s.outcome, "sentiment": s.sentiment,
-            "summary": mask_text(s.summary), "escalated": s.escalated}
+            "overall_mood": getattr(s, "overall_mood", None) or s.sentiment,
+            "agent_csat_score": getattr(s, "agent_csat_score", None),
+            "agent_csat_rationale": getattr(s, "agent_csat_rationale", None),
+            "human_eval_rating": getattr(s, "human_eval_rating", None),
+            "human_eval_verdict": getattr(s, "human_eval_verdict", None),
+            "human_eval_notes": getattr(s, "human_eval_notes", None),
+            "human_evaluated_by": getattr(s, "human_evaluated_by", None),
+            "human_evaluated_at": (
+                s.human_evaluated_at.isoformat() if getattr(s, "human_evaluated_at", None) else None
+            ),
+            "summary": mask_text(s.summary), "escalated": s.escalated,
+            "confidence_pct": s.confidence_pct, "care_flag": s.care_flag,
+            "language": s.language,
+            "has_audio": has_audio,
+            "audio_url": f"/api/cms/v1/unhold/sessions/{s.voice_session_id}/audio" if has_audio else None}
+
+
+def _session_issues(db_session: Session, actions: list[VoiceAction]) -> list[dict]:
+    """Resolve every Query, Service Request, and Complaint created during a conversation."""
+    from cms.models import ServiceRequest
+
+    sr_ids: list[str] = []
+    seen: set[str] = set()
+    for a in actions:
+        if a.reference_type in ("SERVICE_REQUEST", "QUERY", "COMPLAINT") and a.reference_id:
+            if a.reference_id not in seen:
+                seen.add(a.reference_id)
+                sr_ids.append(a.reference_id)
+    if not sr_ids:
+        return []
+    sr_map = {
+        sr.service_request_id: sr
+        for sr in db_session.scalars(
+            select(ServiceRequest).where(ServiceRequest.service_request_id.in_(sr_ids))
+        )
+    }
+    out = []
+    for sr_id in sr_ids:
+        sr = sr_map.get(sr_id)
+        if not sr:
+            continue
+        out.append({
+            "service_request_id": sr.service_request_id,
+            "number": sr.request_number,
+            "request_number": sr.request_number,
+            "alias": f"SR-{sr.request_number}" if sr.request_number else sr.service_request_id,
+            "category": sr.service_request_category,  # QUERY | REQUEST | COMPLAINT
+            "catalogue_code": sr.catalogue_code,
+            "workflow_type": sr.workflow_type,
+            "status": sr.service_request_status,
+            "assigned_team_id": sr.assigned_team_id,
+            "description": sr.description,
+            "parameters": sr.parameters,
+            "response_payload": sr.response_payload,
+            "created_at": sr.created_at.isoformat() if sr.created_at else None,
+        })
+    return out
+
+
+@router.get("/sessions/{session_id}/audio",
+            summary="Stream stored WAV audio recording for a voice session")
+def session_audio(session_id: str, db_session: Session = Depends(db)):
+    from fastapi.responses import FileResponse
+    from agents.audio_recorder import recording_path
+    from cms.core.errors import NotFound
+
+    s = db_session.get(VoiceSession, session_id)
+    if not s:
+        raise NotFound("session not found", details={"session_id": session_id})
+    path = recording_path(session_id)
+    if not path.exists():
+        raise NotFound("no audio recording stored for this session",
+                       details={"session_id": session_id})
+    return FileResponse(str(path), media_type="audio/wav", filename=f"{session_id}.wav")
 
 
 @router.get("/sessions/{session_id}", summary="A call and everything the agent did")
@@ -242,12 +385,30 @@ def session_detail(session_id: str, db_session: Session = Depends(db)):
     actions = list(db_session.scalars(
         select(VoiceAction).where(VoiceAction.session_id == session_id)
         .order_by(VoiceAction.acted_at)))
+    owners = _action_owners(db_session, actions, {s.voice_session_id: s})
+    turns = list(db_session.scalars(
+        select(VoiceTurn).where(VoiceTurn.session_id == session_id)
+        .order_by(VoiceTurn.sequence_no)))
+    # Ensure mood, agent CSAT assessment, and per-action confidence are populated
+    if not s.overall_mood or s.agent_csat_score is None or any(a.confidence_pct is None for a in actions):
+        from agents.session_eval import assess_session
+
+        assess_session(s, actions, turns)
+        db_session.flush()
+    issues = _session_issues(db_session, actions)
+    issue_counts = {
+        "total": len(issues),
+        "queries": sum(1 for i in issues if i["category"] == "QUERY"),
+        "requests": sum(1 for i in issues if i["category"] == "REQUEST"),
+        "complaints": sum(1 for i in issues if i["category"] == "COMPLAINT"),
+    }
     return {"session": _session(s),
             "agent": {"voice_agent_id": agent.voice_agent_id, "name": agent.agent_name,
                       "persona": agent.persona} if agent else None,
             "customer": {"customer_id": customer.customer_id,
                          "name": customer.customer_full_name,
-                         "cif": customer.customer_cif} if customer else None,
+                         "cif": customer.customer_cif,
+                         "mobile": customer.customer_mobile_number} if customer else None,
             "actions": [{"voice_action_id": a.voice_action_id,
                          "action_type": a.action_type,
                          "reference_type": a.reference_type,
@@ -255,14 +416,114 @@ def session_detail(session_id: str, db_session: Session = Depends(db)):
                          "description": mask_text(a.description),
                          "amount_paise": a.amount_paise,
                          "operation_id": _operation_for(db_session, a),
+                         "confidence_pct": a.confidence_pct,
+                         "specialist_agent_code": owners[a.voice_action_id],
                          "acted_at": a.acted_at.isoformat()} for a in actions],
+            "issues": issues,
+            "issue_counts": issue_counts,
             "transcript": [{"turn_id": t.turn_id, "sequence_no": t.sequence_no,
                             "speaker": t.speaker, "text": mask_text(t.text),
                             "voice_action_id": t.voice_action_id,
                             "spoken_at": t.spoken_at.isoformat()}
-                           for t in db_session.scalars(
-                               select(VoiceTurn).where(VoiceTurn.session_id == session_id)
-                               .order_by(VoiceTurn.sequence_no))]}
+                           for t in turns]}
+
+
+class SessionEvaluationRequest(BaseModel):
+    rating: int = Field(..., ge=1, le=5)
+    verdict: str | None = Field(default=None, max_length=24)  # PASS | NEEDS_COACHING | FAIL
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+@router.post("/sessions/{session_id}/evaluate", summary="Save human QA evaluation rating for model learning")
+def evaluate_session(
+    session_id: str,
+    payload: SessionEvaluationRequest,
+    db_session: Session = Depends(db),
+    actor_name: str = Depends(actor),
+):
+    from cms.core.errors import NotFound
+
+    s = db_session.get(VoiceSession, session_id)
+    if not s:
+        raise NotFound("session not found", details={"session_id": session_id})
+    verdict = (payload.verdict or "").strip().upper()
+    if verdict not in ("PASS", "NEEDS_COACHING", "FAIL"):
+        verdict = "PASS" if payload.rating >= 4 else ("NEEDS_COACHING" if payload.rating == 3 else "FAIL")
+    s.human_eval_rating = int(payload.rating)
+    s.human_eval_verdict = verdict
+    s.human_eval_notes = (payload.notes or "").strip()[:1000] or None
+    s.human_evaluated_by = actor_name
+    s.human_evaluated_at = datetime.now(timezone.utc)
+    db_session.flush()
+    return {"evaluated": True, "session": _session(s)}
+
+
+@router.get("/evals/export", summary="Export human-evaluated conversations as a model learning eval dataset")
+def export_session_evals(
+    limit: int = Query(default=200, le=1000),
+    db_session: Session = Depends(db),
+):
+    rows = list(db_session.scalars(
+        select(VoiceSession)
+        .where(VoiceSession.human_eval_rating.is_not(None))
+        .order_by(VoiceSession.human_evaluated_at.desc())
+        .limit(limit)
+    ))
+    dataset = []
+    for s in rows:
+        actions = list(db_session.scalars(
+            select(VoiceAction).where(VoiceAction.session_id == s.voice_session_id)
+            .order_by(VoiceAction.acted_at)))
+        turns = list(db_session.scalars(
+            select(VoiceTurn).where(VoiceTurn.session_id == s.voice_session_id)
+            .order_by(VoiceTurn.sequence_no)))
+        dataset.append({
+            "session_id": s.voice_session_id,
+            "account_id": s.account_id,
+            "intent": s.intent,
+            "outcome": s.outcome,
+            "overall_mood": s.overall_mood or s.sentiment,
+            "agent_csat_score": s.agent_csat_score,
+            "agent_csat_rationale": s.agent_csat_rationale,
+            "confidence_pct": s.confidence_pct,
+            "human_eval_rating": s.human_eval_rating,
+            "human_eval_verdict": s.human_eval_verdict,
+            "human_eval_notes": s.human_eval_notes,
+            "human_evaluated_by": s.human_evaluated_by,
+            "human_evaluated_at": s.human_evaluated_at.isoformat() if s.human_evaluated_at else None,
+            "issues": _session_issues(db_session, actions),
+            "actions": [
+                {"action_type": a.action_type, "description": a.description, "confidence_pct": a.confidence_pct}
+                for a in actions
+            ],
+            "transcript": [
+                {"sequence_no": t.sequence_no, "speaker": t.speaker, "text": t.text}
+                for t in turns
+            ],
+        })
+    return {"count": len(dataset), "items": dataset}
+
+
+@router.get("/sessions/{session_id}/issues", summary="All Query, Service Request, and Complaint issues created in a session")
+def session_issues(session_id: str, db_session: Session = Depends(db)):
+    s = db_session.get(VoiceSession, session_id)
+    if not s:
+        from cms.core.errors import NotFound
+
+        raise NotFound("session not found", details={"session_id": session_id})
+    actions = list(db_session.scalars(
+        select(VoiceAction).where(VoiceAction.session_id == session_id)
+        .order_by(VoiceAction.acted_at)))
+    issues = _session_issues(db_session, actions)
+    return {
+        "session_id": session_id,
+        "account_id": s.account_id,
+        "count": len(issues),
+        "queries": [i for i in issues if i["category"] == "QUERY"],
+        "requests": [i for i in issues if i["category"] == "REQUEST"],
+        "complaints": [i for i in issues if i["category"] == "COMPLAINT"],
+        "items": issues,
+    }
 
 
 def _operation_for(session: Session, action: VoiceAction) -> str | None:
@@ -427,6 +688,19 @@ def voice_create_service_request(payload: VoiceServiceRequestCreate,
     )
 
 
+def _language_or_400(value: str | None) -> str | None:
+    if not value:
+        return None
+    code = _languages.normalise(value)
+    if not code:
+        raise ValidationFailed("That language is not supported", code="UNSUPPORTED_LANGUAGE",
+                               details={"supported": list(_languages.LANGUAGES)})
+    return code
+
+
+_CHAT_TURN_TIMEOUT_S = float(os.getenv("CMS_AGENT_TURN_TIMEOUT_S", "90"))
+
+
 class AgentChatRequest(BaseModel):
     account_id: str = Field(..., min_length=1, max_length=64)
     message: str = Field(..., min_length=1, max_length=2000)
@@ -436,6 +710,9 @@ class AgentChatRequest(BaseModel):
     #: SURPLUS_REFUND | DISPUTE_FORM: the outbound campaign agents (until W10).
     mode: str = Field(default="INBOUND", max_length=32)
     task_id: str | None = Field(default=None, max_length=64)
+    caller_verified: bool = False
+    # Force a reply language (code or name); otherwise it follows the customer.
+    language: str | None = Field(default=None, max_length=20)
 
 
 class CampaignRunRequest(BaseModel):
@@ -466,7 +743,10 @@ async def adk_chat(payload: AgentChatRequest, actor_name: str = Depends(actor),
                    session: Session = Depends(db)):
     from agents.runtime import run_agent_turn
 
+    import asyncio
+
     _check_call_scope(session, payload.account_id, payload.task_id)
+    language = _language_or_400(payload.language)
     session.close()  # the agent turn opens its own sessions
     if payload.mode.upper() in ("HARNESS", "INBOUND"):
         from agents.harness.llm import ModelFailed
@@ -485,12 +765,78 @@ async def adk_chat(payload: AgentChatRequest, actor_name: str = Depends(actor),
                 "usage": {"input_tokens": turn.input_tokens, "output_tokens": turn.output_tokens,
                           "cost_usd_micros": turn.cost_usd_micros, "latency_ms": turn.latency_ms},
                 "warnings": turn.warnings}
-    return await run_agent_turn(
-        payload.account_id,
-        payload.message,
-        session_id=payload.session_id,
-        mode=payload.mode,
-        task_id=payload.task_id,
+    try:
+        # A stalled model call must not hold the request (and the operator's
+        # Send button) open forever.
+        return await asyncio.wait_for(run_agent_turn(
+            payload.account_id,
+            payload.message,
+            session_id=payload.session_id,
+            mode=payload.mode,
+            task_id=payload.task_id,
+            caller_verified=payload.caller_verified,
+            language=language,
+        ), timeout=_CHAT_TURN_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        raise ApiError("The agent took too long to answer. Send the message again.",
+                       code="AGENT_TIMEOUT", status_code=504,
+                       details={"timeout_seconds": _CHAT_TURN_TIMEOUT_S}) from None
+
+
+@router.websocket("/live")
+async def adk_live_voice_by_phone(
+    websocket: WebSocket,
+    caller_phone: str,
+    mode: str = "INBOUND",
+    session_id: str | None = None,
+    task_id: str | None = None,
+    language: str | None = None,
+):
+    """Initiate a live Gemini voice call authenticated by the caller's incoming mobile number.
+
+    Starts with `caller_verified=False` so the voice agent enforces randomized KBA
+    security verification (father's name, mother's name, delivery/permanent PIN code)
+    before disclosing account details.
+    """
+    from agents.runtime import run_live_voice_session
+    from agents.telephony import resolve_account_by_phone
+    from cms.core.db import SessionLocal
+
+    try:
+        authenticate(
+            x_actor=websocket.headers.get("X-Actor") or websocket.query_params.get("actor"),
+            x_actor_signature=websocket.headers.get("X-Actor-Signature") or websocket.query_params.get("sig"),
+        )
+    except ApiError:
+        await websocket.close(code=4401)
+        return
+
+    session = SessionLocal()
+    try:
+        match = resolve_account_by_phone(session, caller_phone)
+    finally:
+        session.close()
+
+    if not match:
+        await websocket.accept()
+        await websocket.send_json({
+            "type": "error",
+            "code": "PHONE_NOT_REGISTERED",
+            "message": f"No registered customer account found for mobile number {caller_phone}.",
+        })
+        await websocket.close(code=4404)
+        return
+
+    await run_live_voice_session(
+        websocket,
+        match["account_id"],
+        session_id=session_id,
+        mode=mode,
+        task_id=task_id,
+        caller_verified=False,
+        caller_phone=match["mobile"],
+        caller_name=match["customer_name"],
+        language=_languages.normalise(language),
     )
 
 
@@ -501,6 +847,8 @@ async def adk_live_voice(
     mode: str = "INBOUND",
     session_id: str | None = None,
     task_id: str | None = None,
+    caller_verified: bool = True,
+    language: str | None = None,
 ):
     from agents.runtime import run_live_voice_session
 
@@ -524,7 +872,13 @@ async def adk_live_voice(
         session.close()
 
     await run_live_voice_session(
-        websocket, account_id, session_id=session_id, mode=mode, task_id=task_id
+        websocket,
+        account_id,
+        session_id=session_id,
+        mode=mode,
+        task_id=task_id,
+        caller_verified=caller_verified,
+        language=_languages.normalise(language),
     )
 
 
@@ -584,7 +938,8 @@ async def call_outbound_task(
     if task.status not in ("QUEUED", "IN_PROGRESS", "NO_ANSWER"):
         raise Conflict("This call is already closed", code="TASK_CLOSED",
                        details={"status": task.status})
-    if task.campaign_type in ("SURPLUS_REFUND", "DISPUTE_FORM") and not payload.customer_response:
+    if task.campaign_type in ("SURPLUS_REFUND", "DISPUTE_FORM", "FRAUD_ALERT",
+                              "CARD_ACTIVATION", "OFFER_INTIMATION") and not payload.customer_response:
         # These calls capture what the customer says; never invent it.
         raise ValidationFailed("Enter what the customer said on the call",
                                code="RESPONSE_REQUIRED")

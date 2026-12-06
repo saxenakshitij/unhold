@@ -1,11 +1,11 @@
-"""Unstop Statement PDF Generator.
+"""Unhold Statement PDF Generator.
 
-Institutional-grade credit account statement styled strictly to the Unstop
-Brand & Design Guideline (Obsidian #0B1120, Alabaster #F8FAFC, Unstop Cobalt
+Institutional-grade credit account statement styled strictly to the Unhold
+Brand & Design Guideline (Obsidian #0B1120, Alabaster #F8FAFC, Unhold Cobalt
 #1B4DFF, Signal Emerald #059669).
 
 Sections:
-1. Unstop Brand Header Banner (wordmark, bank/program, statement period, due date)
+1. Unhold Brand Header Banner (wordmark, bank/program, statement period, due date)
 2. Customer & Account Details (name, father's name, address, mobile, masked OVDs, card)
 3. Payment & Outstanding Summary (TAD, MAD, Credit Limit, Open to Buy, breakdown)
 4. Transaction Register (Date, Description, Category, Dr/Cr, Amount, Due)
@@ -29,7 +29,7 @@ from cms.core.money import fmt
 
 STATEMENT_DIR = VAR_DIR / "statements"
 
-# Unstop Design Tokens
+# Unhold Design Tokens
 OBSIDIAN = colors.HexColor("#0B1120")
 OBSIDIAN_SOFT = colors.HexColor("#162033")
 COBALT = colors.HexColor("#1B4DFF")
@@ -96,8 +96,8 @@ def build(bill, entries, *, account, customer, program, client,
         str(path), pagesize=A4,
         leftMargin=15 * mm, rightMargin=15 * mm,
         topMargin=14 * mm, bottomMargin=14 * mm,
-        title=f"Unstop Statement #{bill.bill_reference or bill.bill_number}",
-        author=f"Unstop · {client.client_name}")
+        title=f"Unhold Statement #{bill.bill_reference or bill.bill_number}",
+        author=f"Unhold · {client.client_name}")
 
     styles = getSampleStyleSheet()
     brand_title = ParagraphStyle("brand_title", parent=styles["Normal"],
@@ -133,11 +133,11 @@ def build(bill, entries, *, account, customer, program, client,
     story = []
     180 * mm
 
-    # 1. Unstop Brand Header Banner
+    # 1. Unhold Brand Header Banner
     stmt_ref = f"#{bill.bill_reference}" if getattr(bill, "bill_reference", None) else f"#{bill.bill_number}"
     banner = Table([
         [
-            Paragraph("UNSTOP <font color='#1B4DFF'>&#9679;</font>", brand_title),
+            Paragraph("UNHOLD <font color='#1B4DFF'>&#9679;</font>", brand_title),
             Paragraph(f"STATEMENT OF ACCOUNT {xml_escape(stmt_ref)}", brand_right),
         ],
         [
@@ -362,7 +362,7 @@ def build(bill, entries, *, account, customer, program, client,
 
     # Footer
     story.append(Paragraph(
-        f"Unstop Core · {xml_escape(client.client_name or '')} · Deterministic statement generated directly from the "
+        f"Unhold Core · {xml_escape(client.client_name or '')} · Deterministic statement generated directly from the "
         f"double-entry ledger for billing cycle {xml_escape(bill.billing_cycle_id or '')}. "
         f"All amounts are in {xml_escape(account.currency)}. Please pay at least the Minimum Amount Due on or before "
         f"{bill.payment_due_date.isoformat()} to avoid late payment charges.",

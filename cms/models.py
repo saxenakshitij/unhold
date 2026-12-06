@@ -27,14 +27,14 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import (BigInteger, Boolean, Date, ForeignKey, Index, Integer, JSON, String,
+from sqlalchemy import (BigInteger, Boolean, Date, Float, ForeignKey, Index, Integer, JSON, String,
                         Text, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cms.core.db import Base
 from cms.core.types import UTCDateTime
 
-BigPaise = Integer
+BigPaise = BigInteger
 
 
 def utcnow() -> datetime:
@@ -165,6 +165,8 @@ class Customer(Base, TimestampMixin):
     customer_annual_income_paise: Mapped[int | None] = mapped_column(BigPaise)
     customer_mobile_number: Mapped[str] = mapped_column(String(15), nullable=False)
     customer_email_id: Mapped[str | None] = mapped_column(String(120))
+    # Language the agents open calls and chats in (cms.domain.languages code).
+    customer_preferred_language: Mapped[str | None] = mapped_column(String(16))
     customer_nationality: Mapped[str | None] = mapped_column(String(40), default="INDIAN")
     customer_kyc_status: Mapped[str] = mapped_column(String(20), default="ACTIVE",
                                                      nullable=False)
@@ -654,7 +656,7 @@ class Bill(Base, TimestampMixin):
     amount_paid_paise: Mapped[int] = mapped_column(BigPaise, default=0)
     past_due_paise: Mapped[int] = mapped_column(BigPaise, default=0)
 
-    bill_status: Mapped[str] = mapped_column(String(16), default="GENERATED")
+    bill_status: Mapped[str] = mapped_column(String(32), default="GENERATED")
     is_current: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -1133,6 +1135,51 @@ class FinancialCharge(Base, TimestampMixin):
     fee_charge_id: Mapped[str | None] = mapped_column(String(40))
 
 
+class FinancialChargeEntry(Base, TimestampMixin):
+    """Per-entry daily financial charge accrual snapshot with EOD unpaid due amount."""
+
+    __tablename__ = "financial_charge_entry"
+    __table_args__ = (UniqueConstraint("account_id", "entry_id", "accrual_date"),)
+
+    entry_accrual_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    financial_charge_id: Mapped[str] = mapped_column(
+        ForeignKey("financial_charge.financial_charge_id"),
+        nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("account.account_id"),
+                                            nullable=False, index=True)
+    entry_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    transaction_number: Mapped[int | None] = mapped_column(BigInteger)
+    accrual_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    ledger_code: Mapped[str] = mapped_column(String(24), nullable=False)
+    narrative: Mapped[str | None] = mapped_column(String(240))
+    merchant_name: Mapped[str | None] = mapped_column(String(120))
+    value_date: Mapped[date | None] = mapped_column(Date)
+    original_amount_paise: Mapped[int] = mapped_column(BigPaise, nullable=False)
+    due_amount_paise: Mapped[int] = mapped_column(BigPaise, nullable=False)
+    rate_bp: Mapped[int] = mapped_column(Integer, nullable=False)
+    tier: Mapped[str] = mapped_column(String(16), default="MAD_PAID")
+    accrued_amount_paise: Mapped[int] = mapped_column(BigPaise, nullable=False)
+    charge_state: Mapped[str] = mapped_column(String(12), default="ACCRUED")
+
+
+class AccountActivityLog(Base, TimestampMixin):
+    """Chronological log of every API call or process executed on an account,
+    tagged with its simulated business date and wall-clock timestamp."""
+
+    __tablename__ = "account_activity_log"
+
+    activity_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    account_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    simulation_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    simulation_date: Mapped[date | None] = mapped_column(Date, index=True)
+    activity_kind: Mapped[str] = mapped_column(String(16), nullable=False)  # API | PROCESS
+    action_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="COMPLETED", nullable=False)
+    actor: Mapped[str | None] = mapped_column(String(80))
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    executed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+
+
 class LatePaymentCharge(Base, TimestampMixin):
     """A late payment charge accrued on a missed due date, then liquidated."""
 
@@ -1212,6 +1259,23 @@ class VoiceSession(Base, TimestampMixin):
     sentiment: Mapped[str | None] = mapped_column(String(16))
     summary: Mapped[str | None] = mapped_column(String(400))
     escalated: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: Lowest turn confidence seen in the call (0-100); None before any turn.
+    confidence_pct: Mapped[int | None] = mapped_column(Integer)
+    low_confidence_turns: Mapped[int] = mapped_column(Integer, default=0)
+    #: Set when the caller showed a bereavement or vulnerability signal.
+    care_flag: Mapped[str | None] = mapped_column(String(24))
+    language: Mapped[str | None] = mapped_column(String(16))
+    #: Agent-assessed overall mood of the call (POSITIVE, CALM, NEUTRAL, FRUSTRATED, DISTRESSED).
+    overall_mood: Mapped[str | None] = mapped_column(String(24))
+    #: Agent-assessed customer satisfaction score (1-5) and short rationale.
+    agent_csat_score: Mapped[int | None] = mapped_column(Integer)
+    agent_csat_rationale: Mapped[str | None] = mapped_column(String(400))
+    #: Human QA evaluator rating (1-5), verdict (PASS | NEEDS_COACHING | FAIL), and coaching notes.
+    human_eval_rating: Mapped[int | None] = mapped_column(Integer)
+    human_eval_verdict: Mapped[str | None] = mapped_column(String(24))
+    human_eval_notes: Mapped[str | None] = mapped_column(String(1000))
+    human_evaluated_by: Mapped[str | None] = mapped_column(String(64))
+    human_evaluated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
     # -- conversation state (voice harness) ---------------------------------
     state: Mapped[str | None] = mapped_column(String(24))
@@ -1295,6 +1359,10 @@ class VoiceAction(Base, TimestampMixin):
     #: must never remove the footprint the dashboard shows.
     tool_call_id: Mapped[str | None] = mapped_column(
         ForeignKey("agent_tool_call.tool_call_id", ondelete="SET NULL"), index=True)
+    #: How sure the agent was of the turn that produced this action.
+    confidence_pct: Mapped[int | None] = mapped_column(Integer)
+    #: Which specialist agent executed this delegated action (e.g. adk.query_specialist).
+    specialist_agent_code: Mapped[str | None] = mapped_column(String(48))
 
 
 class RecentAccountView(Base, TimestampMixin):
@@ -1452,7 +1520,7 @@ class ServiceRequest(Base, TimestampMixin):
     catalogue_code: Mapped[str | None] = mapped_column(String(48), index=True)
     workflow_type: Mapped[str] = mapped_column(String(12), default="NSTP")
     assigned_team_id: Mapped[str | None] = mapped_column(String(40), index=True)
-    resolution: Mapped[str | None] = mapped_column(String(16))
+    resolution: Mapped[str | None] = mapped_column(String(128))
     resolution_reason: Mapped[str | None] = mapped_column(Text)
     resolved_by: Mapped[str | None] = mapped_column(String(80))
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
@@ -1485,7 +1553,7 @@ class ServiceRequestNote(Base):
 
 
 # ---------------------------------------------------------------------------
-# Event Outbox (CMS -> Unstop at-least-once event stream)
+# Event Outbox (CMS -> Unhold at-least-once event stream)
 # ---------------------------------------------------------------------------
 class EventOutbox(Base, TimestampMixin):
     __tablename__ = "event_outbox"
@@ -1549,7 +1617,7 @@ class AccessTeam(Base, TimestampMixin):
     team_code: Mapped[str] = mapped_column(String(48), unique=True, nullable=False, index=True)
     team_name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(String(240))
-    role_id: Mapped[str] = mapped_column(ForeignKey("access_role.role_id"), nullable=False, index=True)
+    role_id: Mapped[str | None] = mapped_column(ForeignKey("access_role.role_id"), nullable=True, index=True)
 
 
 class AccessUser(Base, TimestampMixin):
@@ -1697,6 +1765,111 @@ class RewardEntry(Base, TimestampMixin):
 
 
 
+# ---------------------------------------------------------------------------
+# Verification, customer care and offers
+# ---------------------------------------------------------------------------
+class CardPin(Base, TimestampMixin):
+    """The card PIN, as a salted slow hash only. One row per card once a PIN is set.
+
+    Kept apart from ``card`` so adding it needs no column migration, and so the
+    secret never rides along when a card row is serialised.
+    """
+    __tablename__ = "card_pin"
+
+    card_id: Mapped[str] = mapped_column(ForeignKey("card.card_id"), primary_key=True)
+    pin_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    salt: Mapped[str] = mapped_column(String(32), nullable=False)
+    set_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    set_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    locked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class OtpChallenge(Base, TimestampMixin):
+    """A one-time code sent to the registered mobile to confirm a sensitive change.
+
+    Only a keyed hash of the code is stored, and the challenge is bound to the
+    value it confirms, so a code issued for one e-mail cannot approve another.
+    """
+
+    __tablename__ = "otp_challenge"
+
+    challenge_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("account.account_id"),
+                                            nullable=False, index=True)
+    customer_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    purpose: Mapped[str] = mapped_column(String(24), nullable=False)  # EMAIL_CHANGE
+    channel: Mapped[str] = mapped_column(String(8), default="SMS")
+    destination_masked: Mapped[str] = mapped_column(String(32), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=5)
+    status: Mapped[str] = mapped_column(String(12), default="PENDING")  # PENDING | VERIFIED | USED | LOCKED | EXPIRED
+    requested_by: Mapped[str] = mapped_column(String(80), default="system")
+    verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    consumed_by: Mapped[str | None] = mapped_column(String(40))  # service request id
+
+
+class CustomerSignal(Base, TimestampMixin):
+    """A bereavement, vulnerability or hardship signal raised on a customer.
+
+    While one is active, agents stop selling and collecting and hand the call to
+    a person; outbound sales and collection campaigns skip the customer.
+    """
+
+    __tablename__ = "customer_signal"
+
+    signal_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("account.account_id"),
+                                            nullable=False, index=True)
+    customer_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    signal_type: Mapped[str] = mapped_column(String(24), nullable=False)  # BEREAVEMENT | VULNERABILITY | SELF_HARM | HARDSHIP | THIRD_PARTY_PRESSURE
+    severity: Mapped[str] = mapped_column(String(8), default="MEDIUM")    # LOW | MEDIUM | HIGH
+    source: Mapped[str] = mapped_column(String(16), default="AGENT")      # AGENT | STAFF
+    evidence: Mapped[str | None] = mapped_column(String(240))
+    voice_session_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="ACTIVE")     # ACTIVE | RESOLVED
+    raised_by: Mapped[str] = mapped_column(String(80), default="system")
+    resolved_by: Mapped[str | None] = mapped_column(String(80))
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    resolution_note: Mapped[str | None] = mapped_column(String(240))
+
+
+class Offer(Base, TimestampMixin):
+    """A pre-approved offer generated under an OFFER policy for one account."""
+
+    __tablename__ = "offer"
+
+    offer_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    program_id: Mapped[str] = mapped_column(ForeignKey("program.program_id"),
+                                            nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("account.account_id"),
+                                            nullable=False, index=True)
+    customer_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    offer_type: Mapped[str] = mapped_column(String(24), nullable=False)  # CREDIT_LIMIT_INCREASE | EMI_CONVERSION | PERSONAL_LOAN
+    policy_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy_version: Mapped[int] = mapped_column(Integer, default=1)
+    batch_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="GENERATED", index=True)  # GENERATED | QUEUED | ACCEPTED | DECLINED | EXPIRED
+    amount_paise: Mapped[int] = mapped_column(BigPaise, default=0)
+    current_limit_paise: Mapped[int | None] = mapped_column(BigPaise)
+    tenure_months: Mapped[int | None] = mapped_column(Integer)
+    rate_pct_annual: Mapped[float | None] = mapped_column(Float)
+    reference_type: Mapped[str | None] = mapped_column(String(24))  # LEDGER_ENTRY for EMI offers
+    reference_id: Mapped[str | None] = mapped_column(String(40))
+    terms: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    valid_until: Mapped[date] = mapped_column(Date, nullable=False)
+    generated_by: Mapped[str] = mapped_column(String(80), default="system")
+    task_id: Mapped[str | None] = mapped_column(String(40))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    decided_via: Mapped[str | None] = mapped_column(String(16))  # VOICE | CONSOLE
+    result_reference: Mapped[str | None] = mapped_column(String(40))
+    decline_reason: Mapped[str | None] = mapped_column(String(200))
+
+
 # Registered at the end so the mapper classes exist before the listeners attach.
 import cms.models_agent  # noqa: E402,F401  (voice agent platform tables)
+import cms.models_collections  # noqa: E402,F401  (collections voice agents & campaigns)
 import cms.core.numbers  # noqa: E402,F401

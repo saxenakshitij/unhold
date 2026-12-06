@@ -23,6 +23,10 @@ DASHBOARDS: list[dict[str, str]] = [
     {"key": "configure", "label": "Configure", "description": "Programs, policies, block code definitions and access control"},
     {"key": "monitor", "label": "Monitor", "description": "Batch, audit trail, statement e-mails and the voice estate"},
     {"key": "sandbox", "label": "Sandbox", "description": "Book simulator driven by the real EOD/SOD batch"},
+    {"key": "collections_voice", "label": "Collections Voice",
+     "description": "Collections voice agents, calling campaigns and their monitoring"},
+    {"key": "offer_calls", "label": "Offer Calls",
+     "description": "Product-offer voice agents, offer campaigns, intent capture and monitoring"},
 ]
 
 MODULES: list[dict[str, Any]] = [
@@ -188,6 +192,85 @@ MODULES: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "offers", "dashboard": "work", "label": "Offers",
+        "description": "Pre-approved limit increase, EMI and personal loan offers and their calls",
+        "features": [
+            {"key": "view_offers", "label": "View Offers"},
+            {"key": "generate_offers", "label": "Generate Offers"},
+            {"key": "run_offer_campaign", "label": "Start Offer Calls"},
+            {"key": "decide_offers", "label": "Accept or Decline for a Customer"},
+        ],
+    },
+    {
+        "key": "cv-studio", "dashboard": "collections_voice", "label": "Agent Studio",
+        "description": "Create, configure, test and publish collections voice agents; bank settings",
+        "features": [
+            {"key": "view_agents", "label": "View Agents"},
+            {"key": "edit_agents", "label": "Create, Edit, Test and Submit Agents"},
+            {"key": "approve_agents", "label": "Approve or Reject Agent Versions"},
+            {"key": "publish_agents", "label": "Publish Approved Versions"},
+        ],
+    },
+    {
+        "key": "cv-campaigns", "dashboard": "collections_voice", "label": "Campaigns",
+        "description": "Create, approve, launch, monitor, pause and stop calling campaigns",
+        "features": [
+            {"key": "view_campaigns", "label": "View Campaigns"},
+            {"key": "edit_campaigns", "label": "Create, Edit and Submit Campaigns"},
+            {"key": "approve_campaigns", "label": "Approve, Reject or Send Back"},
+            {"key": "launch_campaigns", "label": "Launch, Pause, Resume, Stop and Run Calling Slots"},
+        ],
+    },
+    {
+        "key": "cv-footprint", "dashboard": "collections_voice", "label": "Voice Footprint",
+        "description": "Place simulated outbound calls with a campaign's collections agent",
+        "features": [{"key": "view_footprint", "label": "View Voice Footprint"},
+                     {"key": "place_calls", "label": "Start Calls"}],
+    },
+    {
+        "key": "cv-sessions", "dashboard": "collections_voice", "label": "Sessions",
+        "description": "Every campaign conversation: transcript, actions, outcome, mood and human QA",
+        "features": [{"key": "view_sessions", "label": "View Sessions"},
+                     {"key": "evaluate_sessions", "label": "Rate Sessions (Human QA)"}],
+    },
+    {
+        "key": "of-studio", "dashboard": "offer_calls", "label": "Agent Studio",
+        "description": "Create, configure, test and publish product-offer voice agents; offer setup",
+        "features": [
+            {"key": "view_agents", "label": "View Agents"},
+            {"key": "edit_agents", "label": "Create, Edit, Test and Submit Agents"},
+            {"key": "approve_agents", "label": "Approve or Reject Agent Versions"},
+            {"key": "publish_agents", "label": "Publish Approved Versions"},
+        ],
+    },
+    {
+        "key": "of-campaigns", "dashboard": "offer_calls", "label": "Campaigns",
+        "description": "Create, approve, launch, monitor, pause and stop product-offer campaigns",
+        "features": [
+            {"key": "view_campaigns", "label": "View Campaigns"},
+            {"key": "edit_campaigns", "label": "Create, Edit and Submit Campaigns"},
+            {"key": "approve_campaigns", "label": "Approve, Reject or Send Back"},
+            {"key": "launch_campaigns", "label": "Launch, Pause, Resume, Stop and Run Calling Slots"},
+        ],
+    },
+    {
+        "key": "of-footprint", "dashboard": "offer_calls", "label": "Voice Footprint",
+        "description": "Place simulated outbound offer calls with a campaign's offer agent",
+        "features": [{"key": "view_footprint", "label": "View Voice Footprint"},
+                     {"key": "place_calls", "label": "Start Calls"}],
+    },
+    {
+        "key": "of-sessions", "dashboard": "offer_calls", "label": "Sessions",
+        "description": "Every offer conversation: transcript, actions, intent, mood and human QA",
+        "features": [{"key": "view_sessions", "label": "View Sessions"},
+                     {"key": "evaluate_sessions", "label": "Rate Sessions (Human QA)"}],
+    },
+    {
+        "key": "prompts", "dashboard": "monitor", "label": "Agent Prompts",
+        "description": "Prompt components, agent versions, eval runs and their release (the harness agents)",
+        "features": [{"key": "view_prompts", "label": "View Prompts and Versions"}],
+    },
+    {
         "key": "agents", "dashboard": "monitor", "label": "Voice Agents",
         "description": "Voice agents, outbound campaigns and the ADK console",
         "features": [
@@ -205,6 +288,15 @@ MODULES: list[dict[str, Any]] = [
         "key": "footprint", "dashboard": "monitor", "label": "Voice Footprint",
         "description": "Estate totals and daily trends",
         "features": [{"key": "view_footprint", "label": "View Footprint"}],
+    },
+    {
+        "key": "agent-policies", "dashboard": "monitor", "label": "Agent Policies",
+        "description": "Support policies and voice agent instructions tagged to deterministic policies",
+        "features": [
+            {"key": "view_agent_policies", "label": "View Agent Policies"},
+            {"key": "create_agent_policy", "label": "Maker: Draft Agent Policy"},
+            {"key": "activate_agent_policy", "label": "Checker: Approve & Activate Agent Policy"},
+        ],
     },
     {
         "key": "simulator",
@@ -263,34 +355,47 @@ def _preset(enabled_modules: set[str], disabled_features: dict[str, set[str]] | 
 DEFAULT_ROLES: list[tuple[str, str, str, dict[str, Any]]] = [
     ("ADMIN", "Platform Admin", "Full access across every module and feature", _all_perms(True)),
     ("AGENT", "Support Agent", "Account 360 support, temporary blocks, and service requests",
-     _preset({"home", "support", "blocks", "requests", "disputes", "comms"},
+     _preset({"home", "support", "blocks", "requests", "disputes", "comms", "offers",
+              "of-studio", "of-campaigns", "of-footprint", "of-sessions"},
              {"blocks": {"apply_perm_block"}, "disputes": {"manage_disputes"},
-              "requests": {"escalate_request"}, "support": {"limit_decrease"}})),
+              "requests": {"escalate_request"}, "support": {"limit_decrease"},
+              "offers": {"generate_offers", "run_offer_campaign"},
+              "of-studio": {"approve_agents", "publish_agents"}, "of-campaigns": {"approve_campaigns"}})),
     ("APPROVER", "Operations Approver", "Client-wide NSTP approvals, chargebacks, and direct postings",
      _preset({"home", "support", "operations", "blocks", "batch", "simulator", "requests",
-              "disputes", "audit", "comms", "policies", "programs"},
-             {"blocks": {"apply_perm_block"}, "policies": {"create_policy"}})),
+              "disputes", "audit", "comms", "policies", "agent-policies", "programs", "offers", "cv-studio",
+              "cv-campaigns", "cv-footprint", "cv-sessions", "of-studio", "of-campaigns",
+              "of-footprint", "of-sessions"},
+             {"blocks": {"apply_perm_block"}, "policies": {"create_policy"},
+              "agent-policies": {"create_agent_policy"},
+              "cv-studio": {"edit_agents"}, "cv-campaigns": {"edit_campaigns"},
+              "of-studio": {"edit_agents"}, "of-campaigns": {"edit_campaigns"}})),
     ("RISK_LEAD", "Risk & Fraud Lead", "Permanent blocks, fraud controls, and chargeback governance",
      _preset({"home", "support", "operations", "blocks", "requests", "disputes", "audit",
-              "collections", "policies", "programs"},
+              "collections", "policies", "agent-policies", "programs"},
              {"operations": {"create_settlement", "post_fee", "record_repayment"},
-              "collections": {"write_off", "offer_ots"}})),
+              "collections": {"write_off", "offer_ots"},
+              "agent-policies": {"create_agent_policy", "activate_agent_policy"}})),
     ("COLLECTIONS", "Collections Manager", "Delinquency, ageing, OTS, and collections operations",
      _preset({"home", "support", "operations", "batch", "requests", "collections",
-              "disputes", "comms", "agents", "calls"},
+              "disputes", "comms", "agents", "prompts", "calls", "cv-studio", "cv-campaigns",
+              "cv-footprint", "cv-sessions"},
              {"operations": {"create_settlement"}, "disputes": {"manage_disputes"},
-              "agents": {"edit_prompts", "activate_version"}})),
+              "agents": {"edit_prompts", "activate_version"},
+              "cv-studio": {"approve_agents"}, "cv-campaigns": {"approve_campaigns"}})),
     ("AGENT_MAKER", "Agent Prompt Maker", "Drafts prompt components and agent versions",
-     _preset({"home", "agents", "calls"}, {"agents": {"activate_version"}})),
+     _preset({"home", "agents", "prompts", "calls"}, {"agents": {"activate_version"}})),
     ("AGENT_CHECKER", "Agent Release Checker",
      "Reviews and activates agent versions drafted by someone else",
-     _preset({"home", "agents", "calls"}, {"agents": {"edit_prompts"}})),
+     _preset({"home", "agents", "prompts", "calls"}, {"agents": {"edit_prompts"}})),
     ("PRODUCT_MAKER", "Program & Policy Maker", "Drafts new programs and new deterministic/support policy versions",
-     _preset({"home", "programs", "policies", "block-defs"},
-             {"programs": {"activate_program"}, "policies": {"activate_policy"}})),
+     _preset({"home", "programs", "policies", "agent-policies", "block-defs"},
+             {"programs": {"activate_program"}, "policies": {"activate_policy"},
+              "agent-policies": {"activate_agent_policy"}})),
     ("PRODUCT_CHECKER", "Program & Policy Checker", "Reviews and activates drafted programs and policy versions",
-     _preset({"home", "programs", "policies", "block-defs"},
-             {"programs": {"create_program"}, "policies": {"create_policy"}})),
+     _preset({"home", "programs", "policies", "agent-policies", "block-defs"},
+             {"programs": {"create_program"}, "policies": {"create_policy"},
+              "agent-policies": {"create_agent_policy"}})),
 ]
 
 DEFAULT_TEAMS: list[tuple[str, str, str, str]] = [
@@ -304,15 +409,15 @@ DEFAULT_TEAMS: list[tuple[str, str, str, str]] = [
 
 # (user_code, full_name, email, team_code_or_none, direct_role_code_or_none)
 DEFAULT_USERS: list[tuple[str, str, str, str | None, str | None]] = [
-    ("admin", "Platform Admin", "admin@unstop.bank", None, "ADMIN"),
-    ("crm.agent", "Support Agent", "agent@unstop.bank", "SUPPORT_DESK", None),
-    ("ops.approver", "Operations Approver", "approver@unstop.bank", "OPS_DESK", None),
-    ("risk.lead", "Risk & Fraud Lead", "risk@unstop.bank", None, "RISK_LEAD"),
-    ("collections.mgr", "Collections Manager", "collections@unstop.bank", None, "COLLECTIONS"),
-    ("product.maker", "Product Maker", "maker@unstop.bank", "PRODUCT_MAKERS", None),
-    ("product.checker", "Product Checker", "checker@unstop.bank", "PRODUCT_CHECKERS", None),
-    ("agent.maker", "Agent Prompt Maker", "agent.maker@unstop.bank", "AGENT_MAKERS", None),
-    ("agent.checker", "Agent Release Checker", "agent.checker@unstop.bank", "AGENT_CHECKERS", None),
+    ("admin", "Platform Admin", "admin@unhold.bank", None, "ADMIN"),
+    ("crm.agent", "Support Agent", "agent@unhold.bank", "SUPPORT_DESK", None),
+    ("ops.approver", "Operations Approver", "approver@unhold.bank", "OPS_DESK", None),
+    ("risk.lead", "Risk & Fraud Lead", "risk@unhold.bank", None, "RISK_LEAD"),
+    ("collections.mgr", "Collections Manager", "collections@unhold.bank", None, "COLLECTIONS"),
+    ("product.maker", "Product Maker", "maker@unhold.bank", "PRODUCT_MAKERS", None),
+    ("product.checker", "Product Checker", "checker@unhold.bank", "PRODUCT_CHECKERS", None),
+    ("agent.maker", "Agent Prompt Maker", "agent.maker@unhold.bank", "AGENT_MAKERS", None),
+    ("agent.checker", "Agent Release Checker", "agent.checker@unhold.bank", "AGENT_CHECKERS", None),
 ]
 
 
@@ -326,6 +431,15 @@ class RbacService:
         }
         changed = False
         for code, name, desc, perms in DEFAULT_ROLES:
+            role = roles_by_code.get(code)
+            if role is not None:
+                # A module added after the role was stored starts with its preset.
+                stored = dict(role.permissions or {})
+                missing = {k: v for k, v in perms.items() if k not in stored}
+                if missing:
+                    role.permissions = {**stored, **deepcopy(missing)}
+                    changed = True
+                continue
             if code not in roles_by_code:
                 r = AccessRole(role_id=new("access_role"), role_code=code,
                                role_name=name, description=desc,
@@ -431,18 +545,19 @@ class RbacService:
             })
         return out
 
-    def create_team(self, *, team_code: str, team_name: str, role_id: str,
+    def create_team(self, *, team_code: str, team_name: str, role_id: str | None = None,
                     description: str | None = None,
                     member_user_ids: list[str] | None = None) -> AccessTeam:
         self.ensure_defaults()
         code = team_code.strip().upper().replace(" ", "_")
         if self.session.scalar(select(AccessTeam).where(AccessTeam.team_code == code)):
             raise Conflict("team code already exists", code="DUPLICATE_TEAM")
-        if not self.session.get(AccessRole, role_id):
-            raise NotFound("role not found", details={"role_id": role_id})
+        clean_role_id = (role_id or "").strip() or None
+        if clean_role_id and not self.session.get(AccessRole, clean_role_id):
+            raise NotFound("role not found", details={"role_id": clean_role_id})
         team = AccessTeam(access_team_id=new("access_team"), team_code=code,
                           team_name=team_name.strip(), description=description,
-                          role_id=role_id)
+                          role_id=clean_role_id)
         self.session.add(team)
         self.session.flush()
         if member_user_ids:
@@ -450,7 +565,7 @@ class RbacService:
         return team
 
     def update_team(self, access_team_id: str, *, team_name: str | None = None,
-                    description: str | None = None, role_id: str | None = None,
+                    description: str | None = None, role_id: str | None = ...,
                     member_user_ids: list[str] | None = None) -> AccessTeam:
         self.ensure_defaults()
         team = self.session.get(AccessTeam, access_team_id)
@@ -460,10 +575,11 @@ class RbacService:
             team.team_name = team_name.strip()
         if description is not None:
             team.description = description
-        if role_id is not None:
-            if not self.session.get(AccessRole, role_id):
-                raise NotFound("role not found", details={"role_id": role_id})
-            team.role_id = role_id
+        if role_id is not ...:
+            clean_role_id = (role_id or "").strip() or None
+            if clean_role_id and not self.session.get(AccessRole, clean_role_id):
+                raise NotFound("role not found", details={"role_id": clean_role_id})
+            team.role_id = clean_role_id
         if member_user_ids is not None:
             self._set_team_members(access_team_id, member_user_ids)
         self.session.flush()
@@ -488,8 +604,9 @@ class RbacService:
     def _effective_role(self, user: AccessUser) -> AccessRole | None:
         if user.team_id:
             team = self.session.get(AccessTeam, user.team_id)
-            if team:
+            if team and team.role_id:
                 return self.session.get(AccessRole, team.role_id)
+            return None
         if user.direct_role_id:
             return self.session.get(AccessRole, user.direct_role_id)
         return None
@@ -515,7 +632,7 @@ class RbacService:
             "effective_role_code": role.role_code if role else None,
             "effective_role_name": role.role_name if role else None,
             "role": role.role_code if role else "NONE",
-            "permissions": role.permissions if role else _all_perms(False),
+            "permissions": normalize_permissions(role.permissions) if role else _all_perms(False),
         }
 
     def list_users(self) -> list[dict[str, Any]]:

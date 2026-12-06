@@ -35,6 +35,12 @@ class CampaignService:
             stmt = stmt.where(Program.program_id == program_id)
         return list(self.session.scalars(stmt))
 
+    def _care_held(self, customer_ids) -> set[str]:
+        """Customers with an open bereavement/vulnerability signal: not called to sell or collect."""
+        from cms.services.signals import SignalService
+
+        return SignalService(self.session).customers_with_active_signal(customer_ids)
+
     def _already_queued(self, account_id: str, campaign_type: str, for_date: date) -> bool:
         existing = self.session.scalar(
             select(OutboundCampaignTask).where(
@@ -95,8 +101,9 @@ class CampaignService:
                 )
             )
             seen_accounts: set[str] = set(already_queued_ids)
+            held = self._care_held(acc.customer_id for _, acc in rows)
             for bill, acc in rows:
-                if acc.account_id in seen_accounts:
+                if acc.account_id in seen_accounts or acc.customer_id in held:
                     continue
                 remaining = max(0, int(bill.total_amount_due_paise or 0) - int(bill.amount_paid_paise or 0))
                 if remaining < min_unpaid or remaining <= 0:
@@ -183,8 +190,9 @@ class CampaignService:
                     .group_by(BucketBalance.account_id)
                 ):
                     bucket_totals[aid] = int(tot or 0)
+            held = self._care_held(acc.customer_id for _, acc in rows)
             for delinq, acc in rows:
-                if acc.account_id in already_queued_ids:
+                if acc.account_id in already_queued_ids or acc.customer_id in held:
                     continue
                 overdue = max(int(delinq.overdue_amount_paise or 0), bucket_totals.get(acc.account_id, 0))
                 if overdue < min_overdue or overdue <= 0:
@@ -363,12 +371,23 @@ class CampaignService:
         collections = self.run_collections_campaign(as_of=as_of, program_id=program_id)
         surplus = self.run_surplus_refund_campaign(as_of=as_of, program_id=program_id)
         disputes = self.run_dispute_form_campaign(as_of=as_of, program_id=program_id)
+        from cms.services.offers import OfferService
+        from cms.services.outreach import OutreachService
+
+        outreach = OutreachService(self.session)
+        fraud = outreach.run_fraud_scan(as_of=as_of, program_id=program_id)
+        activation = outreach.run_card_activation(as_of=as_of, program_id=program_id)
+        offers = OfferService(self.session).expire_stale(as_of=as_of)
+        everything = pre_due + collections + surplus + disputes + fraud + activation
         return {
             "pre_due_created": len(pre_due),
             "collections_created": len(collections),
             "surplus_refund_created": len(surplus),
             "dispute_form_created": len(disputes),
-            "tasks": [self.serialize(t) for t in pre_due + collections + surplus + disputes],
+            "fraud_alert_created": len(fraud),
+            "card_activation_created": len(activation),
+            "offers_expired": offers,
+            "tasks": [self.serialize(t) for t in everything],
         }
 
     def list_tasks(

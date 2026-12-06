@@ -61,8 +61,12 @@ function shortDateTime(value) {
 
 function toneForStatus(status) {
   const s = String(status || "").toUpperCase();
+  // DLS §5.3 — one semantic tone per state, no ad-hoc colours.
   if (["ACTIVE", "OPEN", "PAID", "TOTAL_PAID", "OVERDUE_TOTAL_PAID", "RESOLVED",
-       "COMPLETED", "ACTIVATED", "CURRENT", "POSTED"].includes(s)) return "ok";
+       "COMPLETED", "ACTIVATED", "CURRENT", "POSTED", "STP", "ANSWERED"].includes(s)) return "ok";
+  if (["DRAFT", "QUOTED", "GENERATED", "EOD", "SOD", "NSTP"].includes(s)) return "brand";
+  if (["SUPERSEDED", "RETIRED", "ARCHIVED", "CLOSED", "CANCELLED", "EXPIRED",
+       "WITHDRAWN"].includes(s)) return "muted";
   if (["UNPAID", "MINIMUM_PAID", "OVERDUE_MINIMUM_PAID", "CARRY_FORWARD", "NOT_POSTED",
        "DELINQUENT", "PARTIALLY_PAID", "PENDING_APPROVAL", "PENDING_CUSTOMER",
        "TEMP_BLOCKED", "CRM_TEMP_BLOCKED", "NPA", "AUTHORISED", "PARTIALLY_WAIVED"].includes(s)) return "warn";
@@ -80,8 +84,11 @@ const ACRONYMS = new Set([
 function humanize(value) {
   if (value === null || value === undefined || value === "") return "—";
   const raw = String(value);
-  // Keep prefixed internal IDs or emails intact
-  if (/^(acc|cust|rel|cli|prd|prog|card|lim|vch|ent|led|auth|stl|bill|fee|wv|pol|blk|loan|emi|fcl|dlq|bkt|op|sr|qte|sim|day|job|dsp|evt|ots|team|usr)_/i.test(raw)) {
+  // Keep prefixed internal IDs intact. The suffix must look like an id: without
+  // that, ordinary parameter names such as fee_type or bill_type were mistaken
+  // for ids and shown raw. Case-sensitive: ids are lowercase, while uppercase
+  // codes such as LOAN_INSTALLMENT or FEE_RECEIVABLE must still be humanized.
+  if (/^(acc|cust|rel|cli|prd|prog|card|lim|vch|ent|led|auth|stl|bill|fee|wv|pol|blk|loan|emi|fcl|dlq|bkt|op|sr|qte|sim|day|job|dsp|evt|ots|team|usr)_[0-9a-z]{10,}$/.test(raw)) {
     return raw;
   }
   return raw
@@ -345,21 +352,40 @@ async function syncOperatorSelect(users) {
 /* ---------------- shell ---------------- */
 
 document.querySelectorAll(".nav-item").forEach((btn) => {
-  btn.addEventListener("click", () => setView(btn.dataset.view));
+  const view = btn.dataset.view;
+  if (view && !btn.querySelector(".nav-ext")) {
+    const ext = document.createElement("span");
+    ext.className = "nav-ext";
+    ext.setAttribute("role", "button");
+    ext.setAttribute("title", `Open ${btn.getAttribute("title") || view} in new tab`);
+    ext.setAttribute("aria-label", `Open ${btn.getAttribute("title") || view} in new tab`);
+    ext.innerHTML = "&#8599;";
+    ext.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const targetUrl = btn.getAttribute("href") ? new URL(btn.getAttribute("href"), window.location.href).href : `${window.location.pathname}#/${view}`;
+      window.open(targetUrl, "_blank", "noopener");
+    });
+    btn.appendChild(ext);
+  }
+  btn.addEventListener("click", (ev) => {
+    // Allow Cmd+Click / Ctrl+Click / Shift+Click to open in a new tab without switching this tab.
+    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button === 1) return;
+    ev.preventDefault();
+    setView(btn.dataset.view);
+  });
 });
 
 function canModule(modKey) {
   const p = state.access?.permissions;
-  if (!p) return true;
-  // A module the permission table has never heard of (a dashboard added after the
-  // role was saved) is not restricted by it.
-  if (!(modKey in p)) return true;
+  if (!p) return false;
+  if (!(modKey in p)) return false;
   return Boolean(p[modKey]?.enabled);
 }
 
 function canFeature(modKey, featKey) {
   const p = state.access?.permissions;
-  if (!p) return true;
+  if (!p) return false;
   return Boolean(p[modKey]?.enabled && p[modKey]?.features?.[featKey]);
 }
 
@@ -370,9 +396,25 @@ async function loadActorAccess() {
       const mod = btn.dataset.view;
       btn.hidden = !canModule(mod);
     });
-    if (!canModule(state.view)) {
-      const firstVisible = Array.from(document.querySelectorAll(".nav-item")).find((b) => !b.hidden);
-      if (firstVisible) setView(firstVisible.dataset.view);
+    const firstVisible = Array.from(document.querySelectorAll(".nav-item")).find((b) => !b.hidden);
+    if (!firstVisible) {
+      document.querySelectorAll(".view").forEach((v) => { v.hidden = true; });
+      let banner = document.getElementById("no-access-banner");
+      if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "no-access-banner";
+        banner.className = "card";
+        banner.style.margin = "32px auto";
+        banner.style.maxWidth = "540px";
+        banner.innerHTML = `<h2>No Access Assigned</h2>
+          <p class="hint">Your user account currently has no role or permissions assigned. Contact your Platform Admin to assign a role or team.</p>`;
+        document.querySelector("main")?.appendChild(banner);
+      }
+      banner.hidden = false;
+    } else {
+      const banner = document.getElementById("no-access-banner");
+      if (banner) banner.hidden = true;
+      if (!canModule(state.view)) setView(firstVisible.dataset.view);
     }
     syncOperatorSelect();
   } catch (e) {
@@ -421,6 +463,7 @@ function setView(view) {
   if (view === "simulator") renderSimulator();
   if (view === "programs") { state.selectedProgramId = null; renderPrograms(); }
   if (view === "policies") { state.selectedPolicyId = null; renderPolicies(); }
+  if (view === "agent-policies" && typeof renderAgentPolicies === "function") renderAgentPolicies();
   if (view === "agents") renderAgents();
   if (view === "calls") renderCalls();
   if (view === "footprint") renderFootprint();
@@ -749,6 +792,58 @@ document.addEventListener("click", async (e) => {
     renderAccountPanel();
     return;
   }
+  const simSub = e.target.closest("[data-sim-subtab]");
+  if (simSub) {
+    state.simSubTab = simSub.dataset.simSubtab;
+    renderAccountPanel();
+    return;
+  }
+  const simActFilter = e.target.closest("[data-sim-act-filter]");
+  if (simActFilter) {
+    state.simActFilter = simActFilter.dataset.simActFilter;
+    renderAccountPanel();
+    return;
+  }
+  const simDayToggle = e.target.closest("[data-sim-day-toggle]");
+  if (simDayToggle) {
+    state.openSimDays = state.openSimDays || {};
+    const id = simDayToggle.dataset.simDayToggle;
+    state.openSimDays[id] = !state.openSimDays[id];
+    renderAccountPanel();
+    return;
+  }
+  const a360Call = e.target.closest("[data-a360-inbound-call]");
+  if (a360Call) {
+    const slot = document.getElementById("a360-inline-voice");
+    if (!slot) return;
+    if (!slot.hidden) {
+      slot.hidden = true;
+      slot.innerHTML = "";
+      return;
+    }
+    const c = state.context;
+    const mobile = a360Call.dataset.a360InboundCall || c?.customer?.mobile_number || "";
+    const accList = c ? [{
+      account_id: c.account.account_id,
+      customer_name: c.customer.full_name,
+      mobile,
+      program_name: c.program?.program_name || c.account.program_id,
+    }] : [];
+    if (typeof window.renderLiveVoiceStudioHtml === "function") {
+      const fpBody = document.getElementById("footprint-body");
+      if (fpBody && fpBody.querySelector("#vs-phone")) fpBody.innerHTML = "";
+      slot.innerHTML = window.renderLiveVoiceStudioHtml(accList);
+      slot.hidden = false;
+      const phoneInp = slot.querySelector("#vs-phone");
+      if (phoneInp && mobile) phoneInp.value = mobile;
+      const modeSel = slot.querySelector("#vs-mode");
+      if (modeSel) modeSel.value = "INBOUND";
+      slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else {
+      toast("Voice studio not loaded.", "error");
+    }
+    return;
+  }
   const block = e.target.closest("[data-a360-block]");
   if (block) {
     const [level, mode] = block.dataset.a360Block.split("|");
@@ -876,8 +971,12 @@ document.addEventListener("click", async (e) => {
     });
     if (!res.confirmed) return;
     try {
-      await api(`${CMS}/policies/${activate.dataset.activatePolicy}/activate`, { method: "POST", body: {} });
-      toast("Policy activated.", "ok");
+      const result = await api(`${CMS}/policies/${activate.dataset.activatePolicy}/activate`,
+                               { method: "POST", body: {} });
+      if (typeof setLastOperation === "function" && result?.operation_id) {
+        setLastOperation(result.operation_id);
+      }
+      toast(`Policy activated${result?.operation_id ? ` · ${result.operation_id}` : ""}.`, "ok");
       renderPolicies();
     } catch (err) { toast(`${err.code}: ${err.message}`, "error"); }
     return;
@@ -1247,12 +1346,18 @@ function renderSupport() {
   const header = `
     <div class="ops-bar" style="margin-bottom:12px">
       <button class="btn btn-secondary btn-sm" data-a360-back-search="1">&#8592; Back to Customer Search</button>
-      ${actionItems.length ? `
-        <div class="dropdown">
-          <button class="btn" type="button" data-dropdown-toggle="a360-actions-menu">+ Account Actions &#9662;</button>
-          <div class="dropdown-menu" id="a360-actions-menu" hidden>${actionItems.join("")}</div>
-        </div>` : ""}
+      <div class="btn-row">
+        <button class="btn btn-secondary" type="button" data-a360-inbound-call="${esc(c.customer.mobile_number || "")}" title="Launch live Inbound Call Studio pre-dialed with this customer's mobile number">
+          &#128222; Inbound Call
+        </button>
+        ${actionItems.length ? `
+          <div class="dropdown">
+            <button class="btn" type="button" data-dropdown-toggle="a360-actions-menu">+ Account Actions &#9662;</button>
+            <div class="dropdown-menu" id="a360-actions-menu" hidden>${actionItems.join("")}</div>
+          </div>` : ""}
+      </div>
     </div>
+    <div id="a360-inline-voice" hidden style="margin-bottom:16px"></div>
     <div class="card" style="margin-bottom:16px">
       <div class="card-head">
         <div>
@@ -1298,7 +1403,7 @@ const ACCOUNT_TABS = [
   ["transactions", "Transactions"], ["apportionment", "Apportionment"],
   ["delinquency", "Delinquency"], ["bills", "Bills"], ["loans", "Loans"],
   ["form-factors", "Form factors"], ["channels", "Channels"],
-  ["requests", "Requests"],
+  ["requests", "Requests"], ["simulation", "Accruals & EOD Log"],
 ];
 
 function accountTabBar() {
@@ -1335,6 +1440,7 @@ async function renderAccountPanel() {
       case "form-factors": return await renderFormFactorsTab(panel, c);
       case "channels": return await renderChannelsTab(panel, c);
       case "requests": return await renderRequestsTab(panel, c);
+      case "simulation": return await renderSimulationTimelineTab(panel, c);
       default: return renderOverviewTab(panel, c);
     }
   } catch (e) {
@@ -1348,6 +1454,210 @@ function renderCustomerProfileTab(panel, c) {
   );
 }
 
+async function renderSimulationTimelineTab(panel, c) {
+  const accId = c.account.account_id;
+  if (!state.simTimelineCache || state.simTimelineCache.account_id !== accId) {
+    panel.innerHTML = `<div class="card"><p class="hint">Loading daily accruals, EOD processes, and activity log…</p></div>`;
+    const fetched = await api(`${CMS}/accounts/${accId}/simulation-timeline`);
+    state.simTimelineCache = fetched;
+  }
+  const data = state.simTimelineCache;
+  const sim = data.simulation;
+  const sum = data.summary || {};
+  const sub = state.simSubTab || "all";
+  const actFilter = state.simActFilter || "ALL";
+
+  const ratePct = (bp) => bp ? `${(bp / 100).toFixed(2)}% APR` : "—";
+  const tierLabel = (t) => {
+    if (t === "MAD_UNPAID") return "MAD Unpaid (Delinquent)";
+    if (t === "MAD_PAID") return "MAD Paid (Revolving)";
+    if (t === "PRE_BILL") return "Pre-Bill";
+    return t || "—";
+  };
+  const fmtDetails = (d) => {
+    if (!d || typeof d !== "object") return "—";
+    const pairs = [];
+    for (const [k, v] of Object.entries(d)) {
+      if (v === null || v === undefined || v === "" || k === "payload") continue;
+      if (k.endsWith("_paise") && typeof v === "number") {
+        pairs.push(`${humanize(k.replace(/_paise$/, ""))}: ${money(v)}`);
+      } else if (Array.isArray(v)) {
+        if (v.length) pairs.push(`${humanize(k)}: ${v.length}`);
+      } else if (typeof v === "object") {
+        continue;
+      } else {
+        pairs.push(`${humanize(k)}: ${String(v)}`);
+      }
+      if (pairs.length >= 4) break;
+    }
+    return pairs.join(" · ") || "—";
+  };
+
+  // Flatten per-entry accruals for immediate visibility
+  const entryAccrualRows = [];
+  for (const day of (data.daily_accruals || [])) {
+    if (day.entries && day.entries.length) {
+      for (const e of day.entries) {
+        entryAccrualRows.push({ ...e, day_basis_paise: day.basis_paise, day_total_paise: day.amount_paise });
+      }
+    } else {
+      entryAccrualRows.push({
+        accrual_date: day.accrual_date,
+        transaction_number: null,
+        entry_id: day.financial_charge_id,
+        narrative: "Account-level principal balance",
+        merchant_name: null,
+        ledger_code: "PRINCIPAL",
+        original_amount_paise: day.basis_paise,
+        due_amount_paise: day.basis_paise,
+        rate_bp: day.rate_bp,
+        tier: day.tier,
+        accrued_amount_paise: day.amount_paise,
+        charge_state: day.charge_state,
+      });
+    }
+  }
+
+  const accrualsHtml = `<div class="card" style="margin-bottom:16px">
+    <div class="card-head">
+      <div>
+        <h2>Daily Accruals by Entry</h2>
+        <div class="muted" style="font-size:12px;margin-top:2px">Per-entry EOD unpaid due amount and daily financial charge accrued (excludes EMI Principal)</div>
+      </div>
+      <span class="muted mono">${entryAccrualRows.length} entry-day rows across ${sum.accrual_days || 0} days</span>
+    </div>
+    ${entryAccrualRows.length ? `<div class="table-wrap"><table class="data">
+      <thead><tr>
+        <th>Accrual Date</th><th>Entry</th><th>Merchant / Narrative</th><th>Ledger</th>
+        <th class="num">Original</th><th class="num">EOD Due Amt</th>
+        <th>Rate Tier</th><th class="num">Daily Accrual</th><th>State</th>
+      </tr></thead>
+      <tbody>${entryAccrualRows.map((r) => `<tr>
+        <td class="mono">${shortDate(r.accrual_date)}</td>
+        <td class="mono">${r.transaction_number ? `#${esc(String(r.transaction_number))}` : esc((r.entry_id || "").slice(0, 12))}</td>
+        <td><div class="strong">${esc(r.merchant_name || r.narrative || "—")}</div>
+            ${r.merchant_name && r.narrative ? `<div class="muted" style="font-size:11px">${esc(r.narrative)}</div>` : ""}</td>
+        <td class="mono">${esc(r.ledger_code || "—")}</td>
+        <td class="num">${money(r.original_amount_paise || 0)}</td>
+        <td class="num strong">${money(r.due_amount_paise || 0)}</td>
+        <td><div>${esc(ratePct(r.rate_bp))}</div><div class="muted" style="font-size:11px">${esc(tierLabel(r.tier))}</div></td>
+        <td class="num strong">${money(r.accrued_amount_paise || 0)}</td>
+        <td>${badge(r.charge_state, r.charge_state === "WAIVED" ? "ok" : (r.charge_state === "LIQUIDATED" ? "warn" : "info"))}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>` : `<p class="hint">No financial charge accruals recorded for this account (e.g. Personal Loan / EMI Principal only or zero unpaid principal).</p>`}
+  </div>`;
+
+  const openDays = state.openSimDays || {};
+  const processesHtml = `<div class="card" style="margin-bottom:16px">
+    <div class="card-head">
+      <div>
+        <h2>Daily EOD / SOD Process Status</h2>
+        <div class="muted" style="font-size:12px;margin-top:2px">Every batch process executed at end-of-day and start-of-day across simulated dates</div>
+      </div>
+      <span class="muted mono">${(data.daily_processes || []).length} simulated day${(data.daily_processes || []).length === 1 ? "" : "s"}</span>
+    </div>
+    ${(data.daily_processes || []).length ? `<div class="table-wrap"><table class="data">
+      <thead><tr>
+        <th style="width:28px"></th><th>Business Date</th><th>Day Type</th><th>Batch Status</th>
+        <th>EOD Completed</th><th>Processes Executed</th>
+      </tr></thead>
+      <tbody>${(data.daily_processes || []).map((d) => {
+        const isOpen = Boolean(openDays[d.day_run_id]);
+        const jobs = d.jobs || [];
+        return `
+          <tr class="row-link" data-sim-day-toggle="${esc(d.day_run_id)}">
+            <td class="mono strong" style="text-align:center">${isOpen ? "−" : "+"}</td>
+            <td class="mono strong">${shortDate(d.business_date)}</td>
+            <td>${badge(d.day_type, d.day_type === "NORMAL" ? "info" : "warn")}</td>
+            <td>${badge(d.day_run_status, d.day_run_status === "COMPLETED" ? "ok" : (d.day_run_status === "FAILED" ? "danger" : "warn"))}</td>
+            <td class="mono muted">${d.eod_completed_at ? shortDateTime(d.eod_completed_at) : "—"}</td>
+            <td><div style="display:flex;flex-wrap:wrap;gap:4px">${jobs.map((j) =>
+              `<span class="badge ${j.job_run_status === "COMPLETED" ? "ok" : (j.job_run_status === "FAILED" ? "danger" : "warn")}" style="font-size:10px">${esc(j.job_phase)}:${esc(j.job_code)}</span>`
+            ).join("")}</div></td>
+          </tr>
+          ${isOpen ? `<tr><td></td><td colspan="5" style="padding:0 0 12px 0">
+            <table class="data" style="margin:0">
+              <thead><tr><th>Seq</th><th>Phase</th><th>Process</th><th>Status</th><th>Started</th><th>Finished</th><th>Outcome</th></tr></thead>
+              <tbody>${jobs.map((j) => `<tr>
+                <td class="mono">${j.sequence_no}</td>
+                <td class="mono">${esc(j.job_phase)}</td>
+                <td class="strong mono">${esc(j.job_code)}</td>
+                <td>${badge(j.job_run_status, j.job_run_status === "COMPLETED" ? "ok" : (j.job_run_status === "FAILED" ? "danger" : "warn"))}</td>
+                <td class="mono muted">${j.started_at ? shortDateTime(j.started_at) : "—"}</td>
+                <td class="mono muted">${j.finished_at ? shortDateTime(j.finished_at) : "—"}</td>
+                <td class="muted">${esc(j.error || fmtDetails(j.result))}</td>
+              </tr>`).join("")}</tbody>
+            </table>
+          </td></tr>` : ""}`;
+      }).join("")}</tbody>
+    </table></div>` : `<p class="hint">No EOD/SOD batch runs recorded for this account yet.</p>`}
+  </div>`;
+
+  const allActivities = data.activity_log || [];
+  const filteredActivities = actFilter === "ALL"
+    ? allActivities
+    : allActivities.filter((a) => a.activity_kind === actFilter);
+  const activityHtml = `<div class="card">
+    <div class="card-head">
+      <div>
+        <h2>API &amp; Process Execution Log</h2>
+        <div class="muted" style="font-size:12px;margin-top:2px">Every API called and process executed on this account with its simulation date and execution timestamp</div>
+      </div>
+      <div class="btn-row">
+        ${[["ALL", "All"], ["API", "APIs"], ["PROCESS", "Processes"], ["EOD_JOB", "EOD Jobs"], ["SOD_JOB", "SOD Jobs"]].map(([k, lbl]) =>
+          `<button class="pill ${actFilter === k ? "is-active" : ""}" data-sim-act-filter="${k}">${lbl}</button>`
+        ).join("")}
+      </div>
+    </div>
+    ${filteredActivities.length ? `<div class="table-wrap"><table class="data">
+      <thead><tr>
+        <th>Simulation Date</th><th>Executed Timestamp</th><th>Kind</th>
+        <th>API / Process</th><th>Status</th><th>Actor</th><th>Details</th>
+      </tr></thead>
+      <tbody>${filteredActivities.map((a) => `<tr>
+        <td class="mono strong">${a.simulation_date ? shortDate(a.simulation_date) : "—"}</td>
+        <td class="mono muted">${a.executed_at ? shortDateTime(a.executed_at) : "—"}</td>
+        <td>${badge(a.activity_kind, a.activity_kind === "API" ? "info" : (a.activity_kind === "PROCESS" ? "warn" : "ok"))}</td>
+        <td class="mono strong">${esc(a.action_name)}${a.day_type ? ` <span class="muted" style="font-weight:400">(${esc(a.day_type)})</span>` : ""}</td>
+        <td>${badge(a.status, a.status === "COMPLETED" ? "ok" : (a.status === "FAILED" ? "danger" : "warn"))}</td>
+        <td class="mono muted">${esc(a.actor || "—")}</td>
+        <td class="muted">${esc(fmtDetails(a.details))}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>` : `<p class="hint">No matching API calls or processes found.</p>`}
+  </div>`;
+
+  panel.innerHTML = `
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-head">
+        <div>
+          <h2>${sim ? `Simulation: ${esc(sim.simulation_name)}` : "Account Simulation &amp; EOD Timeline"}</h2>
+          <div class="muted mono" style="font-size:12px;margin-top:2px">
+            ${sim ? `ID: ${esc(sim.simulation_id)} · Window: ${shortDate(sim.start_date)} → ${shortDate(sim.current_date)}` : "Live / non-simulated account"}
+          </div>
+        </div>
+        ${sim ? badge(sim.simulation_status, "ok") : badge("LIVE", "info")}
+      </div>
+      <div class="grid grid-4" style="margin-top:8px">
+        <div class="stat"><div class="stat-label">Simulated Days</div><div class="stat-value">${sum.days_simulated || 0}</div></div>
+        <div class="stat"><div class="stat-label">Accrued / Liquidated FC</div><div class="stat-value">${money((sum.total_accrued_paise || 0) + (sum.total_liquidated_paise || 0))}</div></div>
+        <div class="stat"><div class="stat-label">Waived FC (Grace)</div><div class="stat-value">${money(sum.total_waived_paise || 0)}</div></div>
+        <div class="stat"><div class="stat-label">APIs &amp; Processes Logged</div><div class="stat-value">${sum.activity_count || 0}</div></div>
+      </div>
+      <div class="btn-row" style="margin-top:12px">
+        ${[
+          ["all", "Show All"],
+          ["accruals", `Daily Accruals (${entryAccrualRows.length})`],
+          ["processes", `EOD / SOD Processes (${(data.daily_processes || []).length})`],
+          ["activity", `API & Process Log (${allActivities.length})`],
+        ].map(([k, lbl]) => `<button class="pill ${sub === k ? "is-active" : ""}" data-sim-subtab="${k}">${lbl}</button>`).join("")}
+      </div>
+    </div>
+    ${sub === "all" || sub === "accruals" ? accrualsHtml : ""}
+    ${sub === "all" || sub === "processes" ? processesHtml : ""}
+    ${sub === "all" || sub === "activity" ? activityHtml : ""}
+  `;
+}
+
 function renderOverviewTab(panel, c) {
   if (!canFeature("support", "view_details")) {
     panel.innerHTML = `<div class="card"><p class="hint">Your role can't view account details.</p></div>`;
@@ -1357,7 +1667,7 @@ function renderOverviewTab(panel, c) {
     ${limitsCard(c)}
     <div class="split" style="margin-top:16px">
       <div class="grid" style="gap:16px">${feesCard(c)}${billsCard(c)}</div>
-      <div class="grid" style="gap:16px">${restrictionsCard(c)}${instrumentsCard(c)}${closuresCard(c)}</div>
+      <div class="grid" style="gap:16px">${instrumentsCard(c)}${closuresCard(c)}</div>
     </div>`;
 }
 
@@ -1519,7 +1829,7 @@ async function renderLedgersTab(panel, c) {
 /* transactions — Postings, Authorisations, Settlements with Type Filter & Unified Posting Details */
 async function renderTransactionsTab(panel, c) {
   const f = state.txFilters || {};
-  const query = new URLSearchParams({ limit: "200" });
+  const query = new URLSearchParams({ limit: "200", customer_only: "true" });
   if (f.q) query.set("q", f.q);
   if (f.billed) query.set("billed", f.billed === "billed" ? "true" : "false");
   if (f.from) query.set("from_date", f.from);
@@ -1868,21 +2178,43 @@ async function renderDrill(panel, drill) {
           <span class="v mono strong">${money(book.balance_paise)}</span></div>
       </div>
     </div>
-    <div class="card"><div class="table-wrap"><table class="data">
-      <thead><tr><th>ID</th><th>Value Date</th><th>Ledger</th><th>Type</th><th>Narrative</th>
-        <th class="num">Debit</th><th class="num">Credit</th></tr></thead>
-      <tbody>${entries.map((e) => `
+    <div class="card"><div class="table-wrap table-scroll"><table class="data">
+      <thead><tr>
+        <th>Transaction ID</th><th>Code</th><th>Type</th><th>Sub-Type</th><th>Ledger</th><th>Dr / Cr</th>
+        <th>Txn Currency</th><th class="num">Txn Amount</th>
+        <th>Billing Currency</th><th class="num">Billing Amount</th>
+        <th class="num">Amount Due</th><th>Book Date</th><th>Value Date</th>
+        <th>Bill Status</th><th>Bill ID</th><th>Merchant / Narrative</th>
+        <th class="num">Debit</th><th class="num">Credit</th>
+      </tr></thead>
+      <tbody>${entries.map((e) => {
+        const displayDue = e.direction === "C" ? 0 : Math.max(0, e.due_amount_paise || 0);
+        const narr = e.merchant_name || e.narrative || "—";
+        const subType = typeof txSubType === "function" ? txSubType(e) : humanize(e.transaction_code || e.ledger_code);
+        return `
         <tr class="row-link" data-drill-kind="transaction" data-drill-id="${esc(e.entry_id)}">
-          <td class="mono">#${esc(String(e.number ?? "—"))}</td>
-          <td>${shortDate(e.value_date || e.transaction_date)}</td>
+          <td class="mono strong">${e.number ? `#${esc(String(e.number))}` : "—"}</td>
+          <td class="mono strong">${esc(e.numeric_code || "—")}</td>
+          <td class="strong">${esc(e.numeric_code_label || humanize(e.transaction_type || e.transaction_code))}</td>
+          <td>${esc(subType)}</td>
           <td>${esc(humanize(e.ledger_code))}</td>
-          <td>${esc(humanize(e.transaction_type || e.transaction_code))}</td>
-          <td class="muted">${esc(e.narrative || "—")}</td>
+          <td><span class="drcr ${esc(e.direction)}">${e.direction === "D" ? "Dr" : "Cr"}</span></td>
+          <td class="mono">${esc(e.transaction_currency || "INR")}</td>
+          <td class="num">${money(e.transaction_amount_paise)}</td>
+          <td class="mono">${esc(e.billing_currency || "INR")}</td>
+          <td class="num">${money(e.billing_amount_paise)}</td>
+          <td class="num strong">${money(displayDue)}</td>
+          <td class="muted">${shortDate(e.posted_at)}</td>
+          <td>${shortDate(e.value_date || e.transaction_date)}</td>
+          <td>${e.is_billed ? badge("BILLED", "ok") : badge("UNBILLED", "warn")}</td>
+          <td class="mono">${e.is_billed && e.bill_id ? `<a href="#" class="entity-link" data-stop="1" data-drill-kind="bill" data-drill-id="${esc(e.bill_id)}">#${esc(String(e.bill_number || "—"))}</a>` : "—"}</td>
+          <td class="col-narrative" title="${esc(narr)}">${esc(narr)}</td>
           <td class="num">${e.direction === "D" ? money(e.transaction_amount_paise) : "—"}</td>
-          <td class="num">${e.direction === "C" ? money(e.transaction_amount_paise) : "—"}</td></tr>`).join("")
-        || `<tr><td colspan="7" class="muted">No entries in this ledger.</td></tr>`}
+          <td class="num">${e.direction === "C" ? money(e.transaction_amount_paise) : "—"}</td></tr>`;
+      }).join("")
+        || `<tr><td colspan="18" class="muted">No entries in this ledger.</td></tr>`}
         ${entries.length ? `<tr style="background:var(--surface-subtle);font-weight:700">
-          <td colspan="5">Sum (Debit - Credit) = ${money(netDrCr)}</td>
+          <td colspan="16">Sum (Debit - Credit) = ${money(netDrCr)}</td>
           <td class="num">${money(drSum)}</td>
           <td class="num">${money(crSum)}</td></tr>` : ""}
       </tbody>
@@ -1920,7 +2252,7 @@ async function renderDrill(panel, drill) {
   }
 
   if (drill.kind === "main-ledger") {
-    const data = await api(`${CMS}/accounts/${accountId}/ledger?limit=300`);
+    const data = await api(`${CMS}/accounts/${accountId}/ledger?limit=300&customer_only=true`);
     const items = data.items || [];
     state.acctLedger = items;
     const due = items.reduce((sum, e) => sum + (e.due_amount_paise || 0), 0);
@@ -2021,29 +2353,118 @@ async function renderDrill(panel, drill) {
 
   if (drill.kind === "bill") {
     const [bill, lines] = await Promise.all([
-      api(`${CMS}/bills/${drill.id}`), api(`${CMS}/bills/${drill.id}/lines`).catch(() => ({ items: [] })),
+      api(`${CMS}/bills/${drill.id}`),
+      api(`${CMS}/bills/${drill.id}/lines`).catch(() => ({ items: [] })),
     ]);
-    panel.innerHTML = `<div class="card">
-      ${drillBar(`Statement #${bill.number ?? bill.bill_number}`, `${shortDate(bill.statement_date)} → due ${shortDate(bill.payment_due_date)}`)}
-      <div class="grid grid-3" style="margin-top:12px">
-        <div class="list-row"><span class="k">Total amount due</span><span class="v strong">${money(bill.total_amount_due_paise)}</span></div>
-        <div class="list-row"><span class="k">Minimum due</span><span class="v">${money(bill.minimum_amount_due_paise)}</span></div>
-        <div class="list-row"><span class="k">Paid</span><span class="v">${money(bill.amount_paid_paise)}</span></div>
-        <div class="list-row"><span class="k">Previous balance</span><span class="v">${money(bill.previous_balance_paise)}</span></div>
-        <div class="list-row"><span class="k">EMI principal</span><span class="v">${money(bill.emi_principal_paise)}</span></div>
-        <div class="list-row"><span class="k">Fees / interest / GST</span><span class="v">${money(bill.fees_paise)} · ${money(bill.interest_paise)} · ${money(bill.taxes_paise)}</span></div>
+    const due = Math.max(0, bill.total_amount_due_paise);
+    const paid = Math.min(bill.amount_paid_paise, due || bill.amount_paid_paise);
+    const outstanding = Math.max(0, due - bill.amount_paid_paise);
+    const paidPct = due > 0 ? Math.min(100, Math.round((paid * 100) / due)) : 0;
+    const components = [
+      ["Purchases", bill.purchases_paise],
+      ["EMI principal", bill.emi_principal_paise],
+      ["Fees", bill.fees_paise],
+      ["Interest", bill.interest_paise],
+      ["GST", bill.taxes_paise],
+    ].filter(([, value]) => value);
+
+    const lineRows = (lines.items || []).map((l) => `
+      <tr>
+        <td><span class="comp-chip">${esc(humanize(l.component))}</span></td>
+        <td class="col-narrative" title="${esc(l.description || "")}">${esc(l.description || "—")}</td>
+        <td class="num">${money(l.amount_paise)}</td>
+      </tr>`).join("");
+
+    panel.innerHTML = `
+      <div class="bill-hero">
+        <div class="bill-hero-main">
+          <div class="bill-hero-top">
+            <div>
+              <div class="bill-eyebrow">Statement</div>
+              <h2 class="bill-title">Bill #${esc(String(bill.number ?? bill.bill_number))}</h2>
+              <div class="bill-dates">
+                Statement ${shortDate(bill.statement_date)}
+                <span class="dot-sep">·</span>
+                Due ${shortDate(bill.payment_due_date)}
+                ${bill.billing_cycle_id ? `<span class="dot-sep">·</span> Cycle ${esc(String(bill.billing_cycle_id).slice(-6))}` : ""}
+              </div>
+            </div>
+            <div class="bill-hero-badges">
+              ${badge(bill.bill_status)}
+              ${bill.is_current ? badge("CURRENT", "brand") : ""}
+            </div>
+          </div>
+
+          <div class="bill-numbers">
+            <div class="bill-number-block">
+              <div class="bill-number-label">Total amount due</div>
+              <div class="bill-number">${money(bill.total_amount_due_paise)}</div>
+            </div>
+            <div class="bill-number-block">
+              <div class="bill-number-label">Minimum due</div>
+              <div class="bill-number-sm">${money(bill.minimum_amount_due_paise)}</div>
+            </div>
+            <div class="bill-number-block">
+              <div class="bill-number-label">Paid</div>
+              <div class="bill-number-sm positive">${money(bill.amount_paid_paise)}</div>
+            </div>
+            <div class="bill-number-block">
+              <div class="bill-number-label">Outstanding</div>
+              <div class="bill-number-sm ${outstanding ? "due" : "positive"}">${money(outstanding)}</div>
+            </div>
+          </div>
+
+          <div class="bill-progress" role="progressbar" aria-valuenow="${paidPct}"
+               aria-valuemin="0" aria-valuemax="100" aria-label="Share of the bill paid">
+            <div class="bill-progress-fill" style="width:${paidPct}%"></div>
+          </div>
+          <div class="bill-progress-note">${paidPct}% settled${bill.amount_paid_paise > due ? " · overpaid" : ""}</div>
+        </div>
+
+        <aside class="bill-hero-side">
+          <div class="bill-side-title">How this bill was built</div>
+          ${components.length ? components.map(([label, value]) => `
+            <div class="bill-side-row"><span>${esc(label)}</span><span class="mono">${money(value)}</span></div>`).join("")
+            : `<div class="bill-side-row"><span>No charge components</span><span class="mono">—</span></div>`}
+          <div class="bill-side-row bill-side-strong">
+            <span>Previous balance</span><span class="mono">${money(bill.previous_balance_paise)}</span>
+          </div>
+          <div class="bill-side-row">
+            <span>Payments and credits</span><span class="mono">${money(bill.payments_credits_paise)}</span>
+          </div>
+        </aside>
       </div>
-      <div class="btn-row" style="margin-top:12px">
-        ${badge(bill.bill_status)}
-        ${bill.statement_pdf_url ? `<a class="btn btn-secondary btn-sm" href="${esc(bill.statement_pdf_url)}" target="_blank" rel="noopener">Statement PDF</a>` : ""}
-      </div></div>
-      <div class="card"><div class="card-head"><h2>Lines</h2><span class="muted mono">${lines.items.length}</span></div>
-      <div class="table-wrap"><table class="data">
-        <thead><tr><th>Component</th><th>Description</th><th class="num">Amount</th></tr></thead>
-        <tbody>${lines.items.map((l) => `<tr><td>${esc(humanize(l.component))}</td>
-          <td class="muted">${esc(l.description || "")}</td>
-          <td class="num">${money(l.amount_paise)}</td></tr>`).join("")
-          || `<tr><td colspan="3" class="muted">No lines.</td></tr>`}</tbody></table></div></div>`;
+
+      <div class="card bill-lines">
+        <div class="card-head">
+          <div>
+            <h2>Line items</h2>
+            <div class="muted" style="font-size:12px">What the statement billed, in order of posting</div>
+          </div>
+          <span class="muted mono">${(lines.items || []).length} ${(lines.items || []).length === 1 ? "line" : "lines"}</span>
+        </div>
+        ${(lines.items || []).length ? `<div class="table-wrap"><table class="data bill-table">
+          <thead><tr><th>Component</th><th>Description</th><th class="num">Amount</th></tr></thead>
+          <tbody>${lineRows}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2">Total billed this cycle</td>
+              <td class="num">${money(bill.cycle_due_paise)}</td>
+            </tr>
+            <tr>
+              <td colspan="2">Total amount due</td>
+              <td class="num strong">${money(bill.total_amount_due_paise)}</td>
+            </tr>
+          </tfoot>
+        </table></div>`
+          : `<p class="hint" style="padding:0 18px 16px">No line items were recorded for this statement.</p>`}
+        <div class="bill-actions">
+          ${bill.statement_pdf_url ? `<a class="btn btn-secondary btn-sm" href="${esc(bill.statement_pdf_url)}" target="_blank" rel="noopener">Statement PDF</a>` : ""}
+          <a class="btn btn-secondary btn-sm" href="${CMS}/bills/${esc(bill.bill_id)}/statement-email.html" target="_blank" rel="noopener">Preview email</a>
+          ${canFeature("support", "statement_email") ? `<button class="btn btn-secondary btn-sm" data-resend-bill="${esc(bill.bill_id)}">Re-send email</button>` : ""}
+          <button class="btn btn-secondary btn-sm" data-drill-back="1">Back to bills</button>
+        </div>
+      </div>`;
     return;
   }
 
@@ -2103,21 +2524,28 @@ async function renderDrill(panel, drill) {
   if (drill.kind === "request") {
     const data = await api(`${CRM}/service-requests/${drill.id}`);
     const r = data.request;
-    panel.innerHTML = `<div class="card">
-      ${drillBar(r.subject || r.type, `#${r.number ?? "—"} · ${r.service_request_id}`)}
-      <div class="grid grid-2" style="margin-top:12px">
-        <div class="list-row"><span class="k">Category</span><span class="v">${esc(humanize(r.category))}</span></div>
-        <div class="list-row"><span class="k">Type</span><span class="v">${esc(shortRequestType(r.type))}</span></div>
-        <div class="list-row"><span class="k">Workflow</span><span class="v">${esc(humanize(r.workflow_type || "—"))}</span></div>
-        <div class="list-row"><span class="k">Team</span><span class="v">${esc(humanize(state.teamNames?.[r.assigned_team_id] || "—"))}</span></div>
-        <div class="list-row"><span class="k">Status</span><span class="v">${badge(r.status)}</span></div>
-        <div class="list-row"><span class="k">Remarks</span><span class="v">${esc(r.resolution_reason || r.resolution || "—")}</span></div>
-        <div class="list-row"><span class="k">Raised</span><span class="v">${shortDateTime(r.created_at)}</span></div>
-        <div class="list-row"><span class="k">SLA due</span><span class="v">${shortDateTime(r.sla_due_at)}</span></div>
+    const issueLabel = r.catalogue_name || shortRequestType(r.type);
+    const issueCode = r.catalogue_code || r.type || "—";
+    const srAlias = r.alias || (r.number ? `SR-${r.number}` : r.service_request_id);
+    const acctDisplay = r.account_number ? `#${r.account_number}` : (r.account_id || "—");
+    panel.innerHTML = `<div class="card" style="margin-bottom:16px">
+      ${drillBar(`${srAlias} · ${issueLabel}`, `${humanize(r.category)} · ${issueCode}`)}
+      ${r.catalogue_description ? `<p class="hint" style="margin:6px 0 12px">${esc(r.catalogue_description)}</p>` : ""}
+      <div class="grid grid-4" style="gap:10px;margin-top:12px">
+        <div class="kv"><span class="k">Service Request</span><span class="v mono strong"><a href="#" class="entity-link" data-open-sr="${esc(r.service_request_id)}">${esc(srAlias)}</a></span></div>
+        <div class="kv"><span class="k">Account</span><span class="v mono">${r.account_id ? `<a href="#/support/${esc(r.account_id)}" class="entity-link" data-open-acct="${esc(r.account_id)}">${esc(acctDisplay)}</a>` : esc(acctDisplay)}${r.customer_name ? `<br><span class="muted" style="font-size:11.5px;font-family:var(--sans)">${esc(r.customer_name)}${r.program_name ? ` · <a href="#/programs" class="entity-link" data-open-program="1">${esc(r.program_name)}</a>` : ""}</span>` : ""}</span></div>
+        <div class="kv"><span class="k">Specific Issue Type</span><span class="v strong">${esc(issueLabel)}<br><span class="muted mono" style="font-size:11px">${esc(issueCode)}</span></span></div>
+        <div class="kv"><span class="k">Category &amp; Workflow</span><span class="v">${badge(humanize(r.category))} ${badge(r.workflow_type || "—", r.workflow_type === "STP" ? "ok" : "warn")}</span></div>
+        <div class="kv"><span class="k">Status</span><span class="v">${badge(r.status)}</span></div>
+        <div class="kv"><span class="k">Assigned Team</span><span class="v">${esc(humanize(state.teamNames?.[r.assigned_team_id] || "—"))}</span></div>
+        <div class="kv"><span class="k">Raised</span><span class="v">${shortDateTime(r.created_at)}</span></div>
+        <div class="kv"><span class="k">Remarks / Resolution</span><span class="v">${esc(r.resolution_reason || r.resolution || "—")}</span></div>
       </div>
-      ${r.description ? `<p class="hint" style="margin-top:10px">${esc(r.description)}</p>` : ""}
+      ${r.description ? `<div class="kv" style="margin-top:12px"><span class="k">Issue Details / Description</span><span class="v">${esc(r.description)}</span></div>` : ""}
+      ${r.parameters && Object.keys(r.parameters).length ? `<div style="margin-top:12px"><details class="unhold-expand" open><summary>Request Parameters</summary><div class="expand-body"><pre class="code-block">${esc(JSON.stringify(r.parameters, null, 2))}</pre></div></details></div>` : ""}
+      ${r.response_payload && Object.keys(r.response_payload).length ? `<div style="margin-top:12px"><details class="unhold-expand" open><summary>Execution / Query Result Details</summary><div class="expand-body"><pre class="code-block">${esc(JSON.stringify(r.response_payload, null, 2))}</pre></div></details></div>` : ""}
     </div>
-    <div class="card"><div class="card-head"><h2>Timeline</h2><span class="muted mono">${data.notes.length}</span></div>
+    <div class="card"><div class="card-head"><h2>Timeline &amp; Notes</h2><span class="muted mono">${data.notes.length}</span></div>
       ${data.notes.map((n) => `<div class="list-row"><span class="k">${shortDateTime(n.created_at)} · ${esc(n.author || "system")}</span>
         <span class="v">${esc(n.note)}</span></div>`).join("") || `<p class="hint">No notes.</p>`}</div>`;
     return;
@@ -2779,7 +3207,7 @@ async function renderBlockDefs() {
               <td>${badge(d.type, d.type === "PERMANENT" ? "bad" : "warn")}</td>
               <td class="num mono">${d.priority}</td>
               <td>${badge(d.status)}</td>
-              <td><details class="unstop-expand"><summary>View Matrix</summary>
+              <td><details class="unhold-expand"><summary>View Matrix</summary>
                 <div class="expand-body"><div class="matrix">
                   ${Object.entries(d.function_matrix || {}).map(([k, v]) => `
                     <div class="matrix-cell ${v ? "" : "is-denied"}"><span>${esc(humanize(k))}</span>
@@ -3069,6 +3497,9 @@ async function renderPrograms() {
 /* ---------------- policies ---------------- */
 
 const POLICY_PARAM_DESC = {
+  fee_type: "Which fee definition this policy configures (joining fee, late payment, FX markup, and so on).",
+  fee_method: "How the amount is derived: a flat amount, a percentage of a base, or a slab lookup.",
+  gst_bp: "GST applied on top of this charge, in basis points (1800 = 18%).",
   flat_amount_paise: "Fixed flat fee amount charged whenever this fee triggers.",
   percentage_bp: "Percentage rate applied to the base amount (in basis points; 100 bp = 1%).",
   cap_paise: "Maximum ceiling amount that can be charged for this percentage-based fee.",
@@ -3177,7 +3608,7 @@ function policyProgramSearchCard(selectedProg, policyCount) {
   const setupFilter = state.policyFilterSetup || "";
   const catFilter = state.policyFilterCategory || "";
   const categories = [
-    "FEE", "LOAN", "BILL", "BILLING_CYCLE", "REPAYMENT", "DELINQUENCY",
+    "FEE", "LOAN", "BILL", "BILLING_CYCLE", "REWARDS", "REPAYMENT", "DELINQUENCY",
     "SUPPORT", "WAIVER", "FORECLOSURE", "CANCELLATION",
   ];
   return `
@@ -3200,10 +3631,8 @@ function policyProgramSearchCard(selectedProg, policyCount) {
         </div>
         <div class="field">
           <label>Policy Setup Type</label>
-          <select id="policy-filter-setup">
-            <option value="" ${!setupFilter ? "selected" : ""}>All Policy Types</option>
-            <option value="DETERMINISTIC" ${setupFilter === "DETERMINISTIC" ? "selected" : ""}>Deterministic Policy</option>
-            <option value="NON_DETERMINISTIC" ${setupFilter === "NON_DETERMINISTIC" || setupFilter === "SUPPORT" ? "selected" : ""}>Non-Deterministic Policy</option>
+          <select id="policy-filter-setup" disabled>
+            <option value="DETERMINISTIC" selected>Deterministic Policy (Configure)</option>
           </select>
         </div>
         <div class="field">
@@ -3238,8 +3667,8 @@ async function renderPolicies() {
 
   const qs = new URLSearchParams();
   qs.set("ui_only", "true");
+  qs.set("policy_setup_type", "DETERMINISTIC");
   if (selected) qs.set("program_id", selected);
-  if (state.policyFilterSetup) qs.set("policy_setup_type", state.policyFilterSetup);
   if (state.policyFilterCategory) qs.set("category", state.policyFilterCategory);
 
   const data = await api(`${CMS}/policies?${qs.toString()}`).catch(() => ({ items: [] }));
@@ -3254,64 +3683,121 @@ async function renderPolicies() {
     const pol = state.policies.find((x) => x.policy_id === state.selectedPolicyId);
     if (pol) {
       const ruleEntries = Object.entries(pol.rules || {});
-      const setupType = pol.policy_setup_type || (pol.policy_category === "SUPPORT" ? "SUPPORT" : "DETERMINISTIC");
-      const isNonDet = setupType === "NON_DETERMINISTIC" || setupType === "SUPPORT" || ["SUPPORT", "WAIVER", "FORECLOSURE", "CANCELLATION"].includes(pol.policy_category);
+      const setupType = pol.policy_setup_type
+        || (pol.policy_category === "SUPPORT" ? "SUPPORT" : "DETERMINISTIC");
+      const isNonDet = setupType === "NON_DETERMINISTIC" || setupType === "SUPPORT"
+        || ["SUPPORT", "WAIVER", "FORECLOSURE", "CANCELLATION"].includes(pol.policy_category);
+      const setupTone = isNonDet ? "muted" : "brand";
+      const statusTone = pol.status === "ACTIVE" ? "ok" : pol.status === "DRAFT" ? "brand" : "muted";
+      const programName = pol.program_name || selectedProgObj?.program_name || "—";
+
+      // Version chain: what this version replaces, from the same code in view.
+      const siblings = state.policies
+        .filter((x) => x.policy_code === pol.policy_code && x.program_id === pol.program_id)
+        .sort((a, b) => (b.version || 0) - (a.version || 0));
+      const supersedes = siblings.find((x) => (x.version || 0) === (pol.version || 0) - 1);
+
+      const kpis = [
+        ["Version", `v${pol.version}`, siblings.length > 1 ? `${siblings.length} versions on this program` : "First version", ""],
+        ["Status", humanize(pol.status), pol.status === "ACTIVE" ? "Live for the program" : pol.status === "DRAFT" ? "Not live until activated" : "No longer live", "small"],
+        ["Effective from", pol.effective_from ? shortDate(pol.effective_from) : "—",
+         pol.effective_to ? `Until ${shortDate(pol.effective_to)}` : "Open-ended", "small"],
+        ["Parameters", String(ruleEntries.length), isNonDet ? "Instructions and conditions" : "Deterministic rule values", ""],
+      ];
+
       body.innerHTML = `
-        ${policyProgramSearchCard(selectedProgObj, state.policies.length)}
-        <div class="ops-bar" style="margin-bottom:14px">
-          <button class="btn btn-secondary btn-sm" type="button" data-policy-back="1">&#8592; Back to Policies</button>
-          <div class="btn-row">
-            ${badge(isNonDet ? "NON-DETERMINISTIC POLICY" : "DETERMINISTIC POLICY", isNonDet ? "info" : "plain")}
-            ${badge(pol.status, statusTone(pol.status))}
-            ${canMakePolicy ? `<button class="btn btn-secondary btn-sm" type="button" data-policy-copy="${esc(pol.policy_id)}">Copy as New Policy</button>` : ""}
-            ${pol.status === "DRAFT" ? `<button class="btn btn-sm" data-activate-policy="${esc(pol.policy_id)}">Activate Policy</button>` : ""}
+        <article class="policy-detail">
+          <div class="policy-back">
+            <button class="btn btn-secondary btn-sm" type="button" data-policy-back="1">&#8592; All policies</button>
+            <span class="muted mono">Policy #${esc(String(pol.number || "—"))}</span>
           </div>
-        </div>
-        <div class="card" style="margin-bottom:16px">
-          <div class="card-head">
+
+          <header class="policy-hero">
             <div>
-              <h2>${esc(pol.policy_name || humanize(pol.policy_code))}</h2>
-              <p class="hint">${esc(pol.description || "")}</p>
+              <div class="policy-eyebrow">${esc(humanize(pol.policy_category))} policy</div>
+              <h1 class="policy-title">${esc(pol.policy_name || humanize(pol.policy_code))}</h1>
+              ${pol.description ? `<p class="policy-sub">${esc(pol.description)}</p>` : ""}
+              <div class="policy-meta-line">
+                <span>Program <strong>${esc(programName)}</strong></span>
+                <span>Code <code>${esc(pol.policy_code)}</code></span>
+                <span>Version <strong>v${esc(String(pol.version))}</strong></span>
+              </div>
+              <div class="policy-badges">
+                ${badge(pol.status, statusTone)}
+                ${badge(isNonDet ? "NON-DETERMINISTIC" : "DETERMINISTIC", setupTone)}
+              </div>
             </div>
-            <span class="mono strong">#${esc(String(pol.number || "—"))}</span>
-          </div>
-          <div class="grid grid-4" style="margin-top:8px">
-            <div class="kv"><span class="k">Policy Code</span><span class="v mono">${esc(humanize(pol.policy_code))}</span></div>
-            <div class="kv"><span class="k">Setup Type</span><span class="v">${esc(humanize(setupType))}</span></div>
-            <div class="kv"><span class="k">Category</span><span class="v">${esc(humanize(pol.policy_category))}</span></div>
-            <div class="kv"><span class="k">Program</span><span class="v">${esc(pol.program_name || selectedProgObj?.program_name || "—")}</span></div>
-            <div class="kv"><span class="k">Version</span><span class="v mono">v${pol.version}</span></div>
-            <div class="kv"><span class="k">Status</span><span class="v">${esc(humanize(pol.status))}</span></div>
-            <div class="kv"><span class="k">Effective From</span><span class="v">${pol.effective_from ? shortDate(pol.effective_from) : "—"}</span></div>
-            <div class="kv"><span class="k">Effective To</span><span class="v">${pol.effective_to ? shortDate(pol.effective_to) : "Open-ended"}</span></div>
-          </div>
-        </div>
-        <div class="card" style="margin-bottom:16px">
-          <div class="card-head">
-            <div>
-              <h2>${setupType === "SUPPORT" ? "Support Policy Instructions" : "Policy Parameters & Rules"}</h2>
-              <p class="hint">${setupType === "SUPPORT"
-                ? "Plain-English guidance referenced by the agent while handling this request or complaint."
-                : "Parametric breakdown of each rule value and its operational effect."}</p>
+            <div class="policy-hero-actions">
+              ${pol.status === "DRAFT" && canCheckPolicy
+                ? `<button class="btn btn-sm" data-activate-policy="${esc(pol.policy_id)}">Activate policy</button>`
+                : ""}
+              ${canMakePolicy
+                ? `<button class="btn btn-secondary btn-sm" type="button" data-policy-copy="${esc(pol.policy_id)}">Copy as new version</button>`
+                : ""}
             </div>
-            <span class="muted mono">${ruleEntries.length} parameters</span>
-          </div>
-          ${ruleEntries.length ? `<div style="display:flex;flex-direction:column;gap:12px">
-            ${ruleEntries.map(([k, v]) => `
-              <div class="kv" style="background:var(--paper);border:1px solid var(--line-strong);padding:14px 16px">
-                <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
-                  <span class="k" style="color:var(--brand);font-size:11.5px">${esc(humanize(k.replace(/_paise$|_bp$/, "")))}</span>
-                  <span class="muted mono" style="font-size:11px">${esc(k)}</span>
-                </div>
-                <div class="hint" style="margin:2px 0 8px">${esc(describePolicyParam(k))}</div>
-                <div class="v">${k === "agent_instructions" ? `<div style="white-space:pre-wrap;line-height:1.55">${esc(String(v))}</div>` : formatPolicyParam(k, v)}</div>
+          </header>
+
+          <section class="policy-kpis" aria-label="Policy summary">
+            ${kpis.map(([label, value, note, cls]) => `
+              <div class="policy-kpi">
+                <div class="k">${esc(label)}</div>
+                <div class="v ${cls}">${esc(value)}</div>
+                <div class="n">${esc(note)}</div>
               </div>`).join("")}
-          </div>` : `<p class="hint">No rule parameters configured.</p>`}
-        </div>
-        <details class="unstop-expand">
-          <summary>View Raw JSON Rule Definition</summary>
-          <div class="expand-body"><pre class="code-block">${esc(JSON.stringify(pol.rules || {}, null, 2))}</pre></div>
-        </details>`;
+          </section>
+
+          <div class="policy-grid">
+            <section class="card policy-params">
+              <div class="card-head">
+                <div>
+                  <h2>${isNonDet ? "Instructions and conditions" : "Rule parameters"}</h2>
+                  <p class="hint">${isNonDet
+                    ? "Plain-English guidance the agent follows when handling this request or complaint."
+                    : "Each value below is deterministic: the engine reads it directly, with no model in the loop."}</p>
+                </div>
+                <span class="muted mono">${ruleEntries.length} parameters</span>
+              </div>
+              ${ruleEntries.length ? `<div class="policy-param-list">
+                ${ruleEntries.map(([key, value]) => `
+                  <div class="policy-param">
+                    <div>
+                      <div class="policy-param-name">${esc(humanize(key.replace(/_paise$|_bp$/, "")))}</div>
+                      <div class="policy-param-key">${esc(key)}</div>
+                      <div class="policy-param-desc">${esc(describePolicyParam(key))}</div>
+                    </div>
+                    <div class="policy-param-value">${key === "agent_instructions"
+                      ? `<div style="text-align:left;white-space:pre-wrap;font-family:var(--sans);line-height:1.55">${esc(String(value))}</div>`
+                      : formatPolicyParam(key, value)}</div>
+                  </div>`).join("")}
+              </div>
+              <div class="policy-param-note">Values are immutable once attached. A change is a new version,
+                created fresh against the program, so the history of what was live on any date is preserved.</div>`
+                : `<p class="hint" style="padding:0 18px 16px">No rule parameters are configured.</p>`}
+            </section>
+
+            <aside class="card policy-identity">
+              <div class="card-head"><div><h2>Identity</h2>
+                <p class="hint">Where this version sits in the program's policy set.</p></div></div>
+              <div class="policy-identity-row"><span class="k">Program</span><span class="v">${esc(programName)}</span></div>
+              <div class="policy-identity-row"><span class="k">Category</span><span class="v">${esc(humanize(pol.policy_category))}</span></div>
+              <div class="policy-identity-row"><span class="k">Setup type</span><span class="v">${esc(humanize(setupType))}</span></div>
+              <div class="policy-identity-row"><span class="k">Policy code</span><span class="v">${esc(pol.policy_code)}</span></div>
+              <div class="policy-identity-row"><span class="k">Version</span><span class="v">v${esc(String(pol.version))}</span></div>
+              <div class="policy-identity-row"><span class="k">Effective from</span><span class="v">${pol.effective_from ? shortDate(pol.effective_from) : "—"}</span></div>
+              <div class="policy-identity-row"><span class="k">Effective to</span><span class="v">${pol.effective_to ? shortDate(pol.effective_to) : "Open-ended"}</span></div>
+              <div class="policy-identity-row"><span class="k">Supersedes</span><span class="v">${supersedes ? `v${supersedes.version}` : "Nothing"}</span></div>
+              <div class="policy-identity-row"><span class="k">Created by</span><span class="v">${esc(pol.created_by || "—")}</span></div>
+              <div class="policy-identity-row"><span class="k">Approved by</span><span class="v">${esc(pol.approved_by || "—")}</span></div>
+              <div class="policy-identity-note">A policy is never edited in place. Attaching a new version
+                leaves this one intact and unchanged.</div>
+            </aside>
+          </div>
+
+          <details class="policy-raw">
+            <summary>Raw JSON rule definition</summary>
+            <pre>${esc(JSON.stringify(pol.rules || {}, null, 2))}</pre>
+          </details>
+        </article>`;
       return;
     }
   }
@@ -3330,7 +3816,7 @@ async function renderPolicies() {
       api(`${CMS}/policies?ui_only=true`).catch(() => ({ items: [] })),
     ]);
     state.allPoliciesCatalog = allPolData.items || [];
-    const allowedDetCats = ["FEE", "LOAN", "BILL", "BILLING_CYCLE"];
+    const allowedDetCats = ["FEE", "LOAN", "BILL", "BILLING_CYCLE", "REWARDS"];
     const detInstances = (detData.items || []).filter((dp) => allowedDetCats.includes(dp.policy_category));
     const todayIso = new Date().toISOString().slice(0, 10);
     const draftRules = draft?.rules || {};
@@ -3368,6 +3854,7 @@ async function renderPolicies() {
       ["CARD_UPGRADE", "Upgrade"],
       ["ACCOUNT_CLOSURE", "Close Account"],
       ["BILLING_CYCLE_CHANGE", "Billing Cycle Change"],
+      ["REWARDS_ADJUSTMENT", "Rewards Adjustment"],
     ];
     const filteredCatalogue = catalogueItems.filter((e) => (e.category || "").toUpperCase() === catFilterKey);
 
@@ -3486,6 +3973,34 @@ async function renderPolicies() {
         <div class="field"><label>Minimum Amount Due (% of TAD)</label><input name="mad_pct" type="number" step="0.01" min="0.01" max="100" required value="${((md.percentage_bp ?? 500) / 100).toFixed(2)}" /></div>
         <div class="field"><label>Minimum Due Floor (INR)</label><input name="mad_floor_inr" type="number" step="1" min="0" required value="${((md.floor_paise ?? 20000) / 100).toFixed(0)}" /></div>
         <div class="field"><label>Max MAD Cap (% of TAD)</label><input name="mad_max_pct" type="number" step="0.01" min="1" max="100" required value="${((md.max_percentage_of_tad_bp ?? 10000) / 100).toFixed(2)}" /></div>`;
+    } else if (detCat === "REWARDS") {
+      const rewMethod = state.policyCreateRewardsMethod || draftRules.earn_method || "PERCENTAGE";
+      const eligVal = Array.isArray(draftRules.eligible_transaction_types)
+        ? draftRules.eligible_transaction_types.join(", ")
+        : "POS, ECOM, CONTACTLESS, UPI";
+      detParamFieldsHtml = `
+        <div class="field"><label>Rewards Calculation Method</label>
+          <select id="policy-create-rewards-method" name="earn_method" required>
+            <option value="PERCENTAGE" ${rewMethod === "PERCENTAGE" ? "selected" : ""}>Percentage of Authorised Transaction</option>
+            <option value="FLAT" ${rewMethod === "FLAT" ? "selected" : ""}>Flat Points per Authorised Transaction</option>
+          </select></div>
+        <div class="field"><label>Eligible Authorised Transaction Types (comma-separated or *)</label>
+          <input name="eligible_transaction_types" required value="${esc(eligVal)}" placeholder="POS, ECOM, CONTACTLESS, UPI" /></div>
+        ${rewMethod === "PERCENTAGE" ? `
+          <div class="field"><label>Reward Rate (% of Transaction Value)</label>
+            <input name="rewards_percentage_pct" type="number" step="0.01" min="0.01" max="100" required value="${((draftRules.percentage_bp ?? 200) / 100).toFixed(2)}" /></div>
+          <div class="field"><label>Cap Points per Txn (Optional)</label>
+            <input name="rewards_cap_points" type="number" min="1" value="${draftRules.cap_points ?? ""}" placeholder="No cap" /></div>
+        ` : `
+          <div class="field"><label>Flat Points per Transaction</label>
+            <input name="rewards_flat_points" type="number" min="1" required value="${draftRules.flat_points ?? 100}" /></div>
+          <div class="field"><label>Min Transaction Amount (INR)</label>
+            <input name="rewards_min_txn_inr" type="number" step="1" min="0" value="${((draftRules.min_txn_amount_paise ?? 10000) / 100).toFixed(0)}" /></div>
+        `}
+        <div class="field"><label>Point Liability Value (Paise per Point)</label>
+          <input name="redemption_paise_per_point" type="number" min="1" required value="${draftRules.redemption_paise_per_point ?? 25}" /></div>
+        <div class="field"><label>Min Redemption Points</label>
+          <input name="min_redemption_points" type="number" min="0" required value="${draftRules.min_redemption_points ?? 500}" /></div>`;
     } else {
       detParamFieldsHtml = `
         <div class="field"><label>Statement Cycle Day of Month (1–28)</label><input name="cycle_day" type="number" min="1" max="28" required value="${firstCycleDay}" /></div>
@@ -3518,8 +4033,7 @@ async function renderPolicies() {
         <form data-form="policy-create" class="form-grid">
           <div class="field"><label>Policy Setup Type</label>
             <select id="policy-create-setup-type" name="policy_setup_type">
-              <option value="DETERMINISTIC" ${createSetup === "DETERMINISTIC" ? "selected" : ""}>Deterministic Policy (Fee / Loan / Bill / Billing Cycle)</option>
-              <option value="NON_DETERMINISTIC" ${createSetup === "NON_DETERMINISTIC" ? "selected" : ""}>Non-Deterministic Policy (Support / Complaints / Queries)</option>
+              <option value="DETERMINISTIC" selected>Deterministic Policy (Fee / Loan / Bill / Billing Cycle / Rewards)</option>
             </select></div>
           <div class="field"><label>Program</label>
             <select id="policy-create-program" name="program_id" required>
@@ -3561,6 +4075,7 @@ async function renderPolicies() {
                 <option value="LOAN" ${detCat === "LOAN" ? "selected" : ""}>Loan</option>
                 <option value="BILL" ${detCat === "BILL" ? "selected" : ""}>Bill</option>
                 <option value="BILLING_CYCLE" ${detCat === "BILLING_CYCLE" ? "selected" : ""}>Billing Cycle</option>
+                <option value="REWARDS" ${detCat === "REWARDS" ? "selected" : ""}>Rewards (Liability Ledger)</option>
               </select></div>
             <div class="field"><label>Policy Code</label><input name="policy_code" required value="${esc(draftPolicyCode)}" /></div>
             <div class="field"><label>Policy Name</label><input name="policy_name" required value="${esc(draftPolicyName)}" /></div>
@@ -3720,7 +4235,13 @@ async function renderAgents() {
           <option value="COLLECTIONS_OTS">Outbound: Delinquency Collections &amp; OTS</option>
           <option value="SURPLUS_REFUND">Outbound: Surplus refund bank details</option>
           <option value="DISPUTE_FORM">Outbound: Dispute form</option>
+          <option value="FRAUD_ALERT">Outbound: Unusual spend alert</option>
+          <option value="CARD_ACTIVATION">Outbound: Card activation</option>
+          <option value="OFFER_INTIMATION">Outbound: Offer call</option>
         </select>
+      </div>
+      <div class="field"><label>Language</label>
+        <select name="language">${typeof languageOptions === "function" ? languageOptions("", true) : `<option value="">Follow the customer</option>`}</select>
       </div>
       <div class="field full"><label>Customer Message</label>
         <input name="message" required placeholder="e.g. What is my outstanding balance? / Please waive my late payment charge of INR 400 / I want a One Time Settlement of INR 10000" />
@@ -3742,12 +4263,12 @@ async function renderAgents() {
       </div>
       <button class="btn btn-sm" type="button" data-run-outbound-campaigns="1">Queue calls</button>
     </div>
-    <div class="tabs" role="tablist" style="margin-bottom:8px">${[["", "All"], ["SURPLUS_REFUND", "Surplus refund"], ["DISPUTE_FORM", "Dispute form"], ["COLLECTIONS_OTS", "Collections"], ["PRE_DUE_REMINDER", "Pre-due"]].map(([k, l]) => `<button class="tab ${(state.outboundFilter || "") === k ? "is-active" : ""}" role="tab" aria-selected="${(state.outboundFilter || "") === k}" data-outbound-filter="${k}">${l} <span class="muted">${k ? tasks.filter((t) => t.campaign_type === k).length : tasks.length}</span></button>`).join("")}</div>
+    <div class="tabs" role="tablist" style="margin-bottom:8px">${[["", "All"], ["FRAUD_ALERT", "Unusual spend"], ["CARD_ACTIVATION", "Activation"], ["OFFER_INTIMATION", "Offers"], ["SURPLUS_REFUND", "Surplus refund"], ["DISPUTE_FORM", "Dispute form"], ["COLLECTIONS_OTS", "Collections"], ["PRE_DUE_REMINDER", "Pre-due"]].map(([k, l]) => `<button class="tab ${(state.outboundFilter || "") === k ? "is-active" : ""}" role="tab" aria-selected="${(state.outboundFilter || "") === k}" data-outbound-filter="${k}">${l} <span class="muted">${k ? tasks.filter((t) => t.campaign_type === k).length : tasks.length}</span></button>`).join("")}</div>
     <div class="table-wrap"><table class="data">
       <thead><tr><th>Customer</th><th>Call</th><th>Why</th><th class="num">Amount</th><th>Status</th><th>Outcome</th><th>Actions</th></tr></thead>
       <tbody>${tasks.filter((t) => !state.outboundFilter || t.campaign_type === state.outboundFilter).map((t) => {
         const open = ["QUEUED", "IN_PROGRESS", "NO_ANSWER"].includes(t.status);
-        const tone = { SURPLUS_REFUND: "brand", DISPUTE_FORM: "warn", COLLECTIONS_OTS: "danger", PRE_DUE_REMINDER: "info" }[t.campaign_type] || "plain";
+        const tone = { SURPLUS_REFUND: "brand", DISPUTE_FORM: "warn", COLLECTIONS_OTS: "danger", PRE_DUE_REMINDER: "info", FRAUD_ALERT: "danger", CARD_ACTIVATION: "info", OFFER_INTIMATION: "brand" }[t.campaign_type] || "plain";
         const staff = t.campaign_type === "SURPLUS_REFUND" ? `<button class="btn btn-quiet btn-sm" type="button" data-outbound-bank="${esc(t.task_id)}">Enter bank details</button>`
           : t.campaign_type === "DISPUTE_FORM" ? `<button class="btn btn-quiet btn-sm" type="button" data-outbound-form="${esc(t.reference_id)}">Fill form</button>` : "";
         return `<tr>
@@ -3829,72 +4350,127 @@ async function showCallDetail(sessionId) {
   if (!box) return;
   const data = await api(`${CMS}/unhold/sessions/${sessionId}`);
   const s = data.session;
+  const issues = data.issues || [];
+  const ic = data.issue_counts || { total: issues.length, queries: 0, requests: 0, complaints: 0 };
+  const transcript = data.transcript || [];
+  const catTone = (c) => (c === "COMPLAINT" ? "danger" : c === "REQUEST" ? "info" : "plain");
+  const stTone = (st) => (st === "RESOLVED" ? "ok" : st === "PENDING_APPROVAL" ? "warn" : "plain");
   box.innerHTML = `<div class="card" style="margin-top:0">
-    <div class="card-head"><h2>${esc(s.intent || "Call")}</h2>
-      <span class="muted mono">${shortDateTime(s.started_at)} · ${Math.round(s.duration_seconds / 60)}m</span></div>
-    <p class="hint">${esc(s.summary || "")}</p>
-    <div class="grid grid-3">
-      <div class="list-row"><span class="k">Agent</span><span class="v">${esc(data.agent?.name || "")}</span></div>
-      <div class="list-row"><span class="k">Customer</span><span class="v">${esc(data.customer?.name || "—")}</span></div>
-      <div class="list-row"><span class="k">Outcome</span><span class="v">${esc(s.outcome || s.status)}</span></div>
+    <div class="card-head">
+      <div>
+        <h2>${esc(s.intent || "Live Conversation")}</h2>
+        <p class="hint">${esc(s.summary || "Stored conversation transcript, agent actions, and created issues.")}</p>
+      </div>
+      <span class="muted mono">${shortDateTime(s.started_at)} · ${s.duration_seconds || 0}s · ${esc(s.channel || "VOICE")}</span>
     </div>
-    <h3 style="margin:14px 0 6px">Actions</h3>
+    <div class="grid grid-4" style="margin-bottom:14px">
+      <div class="list-row"><span class="k">Agent</span><span class="v">${esc(data.agent?.name || "—")}</span></div>
+      <div class="list-row"><span class="k">Customer</span><span class="v">${esc(data.customer?.name || "—")} ${data.customer?.mobile ? `<span class="muted">(${esc(data.customer.mobile)})</span>` : ""}</span></div>
+      <div class="list-row"><span class="k">Outcome</span><span class="v">${badge(s.outcome || s.status, s.escalated ? "warn" : "ok")}</span></div>
+      <div class="list-row"><span class="k">Issues Created</span><span class="v mono">${ic.total} (${ic.queries}Q · ${ic.requests}R · ${ic.complaints}C)</span></div>
+    </div>
+
+    <h3 style="margin:14px 0 6px">Created Issues (Queries, Requests &amp; Complaints)</h3>
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th>Issue ID</th><th>Category</th><th>Type</th><th>Workflow</th><th>Status</th><th>Details</th></tr></thead>
+      <tbody>${issues.map((i) => `<tr>
+        <td class="mono">${esc(i.service_request_id)}</td>
+        <td>${badge(i.category, catTone(i.category))}</td>
+        <td class="strong">${esc(humanize(i.catalogue_code || ""))}</td>
+        <td class="mono">${esc(i.workflow_type || "—")}</td>
+        <td>${badge(i.status, stTone(i.status))}</td>
+        <td>${esc((i.description || "").slice(0, 100))}</td></tr>`).join("")
+        || `<tr><td colspan="6" class="muted">No issues logged in this conversation.</td></tr>`}</tbody>
+    </table></div>
+
+    <h3 style="margin:16px 0 6px">Agent Actions</h3>
     <div class="table-wrap"><table class="data">
       <thead><tr><th>When</th><th>Action</th><th>Reference</th><th>Description</th>
         <th class="num">Amount</th></tr></thead>
       <tbody>${(data.actions || []).map((a) => `<tr>
         <td class="muted mono">${shortDateTime(a.acted_at)}</td>
         <td class="strong">${esc(a.action_type)}</td>
-        <td class="mono">${esc(a.reference_type || "")}</td>
+        <td class="mono">${esc(a.reference_id || a.reference_type || "—")}</td>
         <td>${esc(a.description || "")}</td>
         <td class="num">${a.amount_paise ? money(a.amount_paise) : "—"}</td></tr>`).join("")
-        || `<tr><td colspan="5" class="muted">No actions.</td></tr>`}</tbody>
+        || `<tr><td colspan="5" class="muted">No actions recorded.</td></tr>`}</tbody>
     </table></div>
+
+    <h3 style="margin:16px 0 6px">Conversation Transcript (${transcript.length} turns)</h3>
+    <div style="display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto;padding:10px;background:var(--paper);border:1px solid var(--line);border-radius:10px">
+      ${transcript.map((t) => `<div style="padding:8px 10px;border-radius:8px;background:${t.speaker === "CUSTOMER" ? "var(--surface)" : (t.speaker === "SYSTEM" ? "var(--paper)" : "var(--brand-soft, rgba(27,77,255,0.06))")};border:1px solid var(--line)">
+        <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">
+          <strong class="mono">${esc(t.speaker)}</strong>
+          <span class="muted mono">#${t.sequence_no} · ${shortDateTime(t.spoken_at)}</span>
+        </div>
+        <div style="white-space:pre-wrap;font-size:13px">${esc(t.text)}</div>
+      </div>`).join("") || `<div class="muted">No transcript turns recorded yet.</div>`}
+    </div>
   </div>`;
 }
 
 async function renderFootprint() {
   const body = $("#footprint-body");
   if (!body) return;
-  const [fp, agents] = await Promise.all([
-    api(`${CMS}/unhold/footprint`).catch(() => null),
-    api(`${CMS}/unhold/agents`).catch(() => ({ items: [] })),
+  const [custDir, recent] = await Promise.all([
+    api(`${CRM}/customers?limit=50`).catch(() => ({ items: [] })),
+    api(`${CMS}/unhold/sessions?limit=10`).catch(() => ({ items: [] })),
   ]);
-  if (!fp) { body.innerHTML = `<div class="card"><p class="hint">Unhold is not reachable.</p></div>`; return; }
-  const stat = (label, value) => `<div class="stat"><div class="stat-label">${label}</div>
-    <div class="stat-value">${value}</div></div>`;
+  const flatAccounts = [];
+  for (const c of (custDir.items || [])) {
+    for (const a of (c.accounts || [])) {
+      flatAccounts.push({
+        account_id: a.account_id,
+        customer_name: c.name || c.full_name || c.customer_full_name || "Customer",
+        mobile: c.mobile || c.customer_mobile_number || "",
+        program_name: a.program_name || a.programme_code || a.program_id || c.program_id || "",
+        dpd: a.dpd || 0,
+      });
+    }
+  }
+  const studioHtml = typeof window.renderLiveVoiceStudioHtml === "function"
+    ? window.renderLiveVoiceStudioHtml(flatAccounts)
+    : "";
+  const sessions = (recent.items || []).slice(0, 10);
   body.innerHTML = `
-    <div class="card"><div class="grid grid-4">
-      ${stat("Sessions", fp.sessions)}
-      ${stat("Contained", `${fp.contained} (${fp.sessions ? Math.round(fp.contained * 100 / fp.sessions) : 0}%)`)}
-      ${stat("Escalated", fp.escalated)}
-      ${stat("Average call", `${Math.floor(fp.average_duration_seconds / 60)}m ${fp.average_duration_seconds % 60}s`)}
-    </div></div>
-    <div class="card" style="margin-top:16px">
-      <div class="card-head"><h2>Actions by type</h2>
-        <span class="muted mono">${fp.actions} actions</span></div>
+    ${studioHtml}
+    <div class="card" style="padding:0;overflow:hidden">
+      <div class="card-head" style="padding:14px 16px 12px;margin:0;border-bottom:1px solid var(--line)">
+        <div>
+          <h2 style="margin:0">Last 10 Sessions</h2>
+          <p class="hint">Click any session to inspect its full transcript, created service requests, action confidence, mood, and evaluation.</p>
+        </div>
+        <span class="mono muted">${sessions.length} recent</span>
+      </div>
       <div class="table-wrap"><table class="data">
-        <thead><tr><th>Action</th><th class="num">Count</th><th class="num">Amount</th></tr></thead>
-        <tbody>${Object.entries(fp.actions_by_type || {}).map(([type, v]) => `<tr>
-          <td class="strong">${esc(type)}</td><td class="num">${v.count}</td>
-          <td class="num">${money(v.amount_paise)}</td></tr>`).join("")
-          || `<tr><td colspan="3" class="muted">No actions.</td></tr>`}</tbody>
-      </table></div>
-      <div class="hint" style="margin-top:8px">Total moved ${money(fp.amount_moved_paise)} ·
-        ${fp.queries_answered} queries answered · ${fp.service_requests} service requests raised.</div>
-    </div>
-    <div class="card" style="margin-top:16px">
-      <div class="card-head"><h2>Per agent</h2></div>
-      <div class="table-wrap"><table class="data">
-        <thead><tr><th>Agent</th><th class="num">Sessions</th><th class="num">Completed</th>
-          <th class="num">Escalated</th><th class="num">Actions</th><th class="num">Money</th><th></th></tr></thead>
-        <tbody>${(agents.items || []).map((a) => `<tr>
-          <td class="strong">${esc(a.name)} <span class="muted mono">${esc(a.code)}</span></td>
-          <td class="num">${a.sessions}</td><td class="num">${a.completed}</td>
-          <td class="num">${a.escalated}</td><td class="num">${a.actions}</td>
-          <td class="num">${money(a.amount_moved_paise)}</td>
-          <td><button class="btn btn-secondary btn-sm" data-agent-footprint="${esc(a.voice_agent_id)}">Sessions</button></td>
-        </tr>`).join("")}</tbody>
+        <thead><tr>
+          <th style="white-space:nowrap">Started</th>
+          <th style="white-space:nowrap">Agent</th>
+          <th style="white-space:nowrap">Direction</th>
+          <th style="white-space:nowrap">Outcome</th>
+          <th style="white-space:nowrap">Mood</th>
+          <th class="num" style="white-space:nowrap">Agent CSAT</th>
+          <th style="white-space:nowrap">Human Eval</th>
+          <th class="num" style="white-space:nowrap">Duration</th>
+        </tr></thead>
+        <tbody>${sessions.map((c) => {
+          const mood = c.overall_mood || c.sentiment || "—";
+          const moodTone = ["POSITIVE", "CALM"].includes(mood) ? "ok" : (["FRUSTRATED", "DISTRESSED", "ANGRY"].includes(mood) ? "bad" : "plain");
+          const evBadge = c.human_eval_rating
+            ? badge(`★ ${c.human_eval_rating}/5`, c.human_eval_verdict === "FAIL" ? "bad" : (c.human_eval_verdict === "NEEDS_COACHING" ? "warn" : "ok"))
+            : `<span class="muted">Pending</span>`;
+          return `<tr class="row-link" tabindex="0" data-call-session="${esc(c.session_id)}">
+            <td style="white-space:nowrap"><a href="#" class="entity-link" data-call-session="${esc(c.session_id)}">${shortDateTime(c.started_at)}</a></td>
+            <td style="white-space:nowrap"><a href="#" class="entity-link" data-open-agent="${esc(c.agent_id)}">${esc(c.agent_name || c.agent_id)}</a></td>
+            <td style="white-space:nowrap">${esc(humanize(c.direction || "INBOUND"))}</td>
+            <td style="white-space:nowrap">${badge(c.outcome || c.status, c.escalated ? "warn" : "ok")}</td>
+            <td style="white-space:nowrap">${mood === "—" ? "—" : badge(humanize(mood), moodTone)}</td>
+            <td class="num" style="white-space:nowrap">${c.agent_csat_score != null ? `<strong>${c.agent_csat_score}/5</strong>` : "—"}</td>
+            <td style="white-space:nowrap">${evBadge}</td>
+            <td class="num" style="white-space:nowrap">${Math.floor((c.duration_seconds || 0) / 60)}m ${(c.duration_seconds || 0) % 60}s</td>
+          </tr>`;
+        }).join("")
+          || `<tr><td colspan="8" class="muted" style="padding:16px">No sessions recorded yet. Start a live call above.</td></tr>`}</tbody>
       </table></div>
     </div>`;
 }
@@ -3902,10 +4478,38 @@ async function renderFootprint() {
 /* ---------------- simulator ---------------- */
 
 async function renderSimulator() {
-  const programs = await api(`${CMS}/programs`).catch(() => ({ items: [] }));
-  const clients = await api(`${CMS}/clients`).catch(() => ({ items: [] }));
+  if (!window._simWfWired) {
+    window._simWfWired = true;
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-sim-wf-run]");
+      if (!btn) return;
+      const code = btn.dataset.simWfRun;
+      const cleanFirst = btn.dataset.simWfClean === "1";
+      const origText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = cleanFirst ? "Cleaning & running all workflows…" : "Running…";
+      try {
+        const out = await api(`${CMS}/simulations/workflows/run`, {
+          method: "POST",
+          body: { workflow_code: code, clean_first: cleanFirst },
+        });
+        toast(`Executed ${out.workflows_run} simulator workflow(s) successfully.`, "ok");
+        renderSimulator();
+      } catch (err) {
+        toast(err.message || "Workflow execution failed.", "error");
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    });
+  }
+  const [programs, clients, wfResp] = await Promise.all([
+    api(`${CMS}/programs`).catch(() => ({ items: [] })),
+    api(`${CMS}/clients`).catch(() => ({ items: [] })),
+    api(`${CMS}/simulations/workflows`).catch(() => ({ items: [] })),
+  ]);
   state.programs = programs.items || [];
   state.clients = clients.items || [];
+  state.seededWorkflows = wfResp.items || [];
   state.simulation = state.simulation || null;
 
   const policyCounts = {};
@@ -3916,6 +4520,34 @@ async function renderSimulator() {
   }));
 
   $("#sim-body").innerHTML = `
+    <div class="card" style="margin-bottom:16px;padding:0;overflow:hidden;border:1.5px solid var(--brand)">
+      <div class="card-head" style="padding:14px 16px 12px;margin:0;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:10px">
+        <div>
+          <h2 style="margin:0">Seeded Simulator Workflows</h2>
+          <p class="hint">Generate 100% consistent dummy data through the real Simulator engine &amp; EOD/SOD batch (preserving Programs &amp; Policies) to test every calling agent, query, SR, fee, loan, dispute, and delinquency bucket.</p>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sm" type="button" data-sim-wf-run="ALL" data-sim-wf-clean="1">Clean Data &amp; Run All ${state.seededWorkflows.length} Workflows</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="data">
+        <thead><tr>
+          <th>Workflow</th>
+          <th style="white-space:nowrap">Test Customer &amp; Mobile</th>
+          <th style="white-space:nowrap">KBA Details</th>
+          <th>Covered Queries, SRs &amp; Scenarios</th>
+          <th style="white-space:nowrap">Action</th>
+        </tr></thead>
+        <tbody>${state.seededWorkflows.map((w) => `<tr>
+          <td><div class="strong">${esc(w.name)}</div><div class="muted" style="font-size:11.5px">${esc(w.description)}</div></td>
+          <td style="white-space:nowrap"><div class="strong">${esc(w.customer_name)}</div><div class="mono muted" style="font-size:11.5px">${esc(w.mobile)} · ${esc(w.program_code)}</div></td>
+          <td style="white-space:nowrap;font-size:11.5px"><div>F: ${esc(w.father_name)}</div><div>M: ${esc(w.mother_name)}</div><div class="mono muted">PIN: ${esc(w.permanent_pincode)} / ${esc(w.delivery_pincode)}</div></td>
+          <td style="min-width:200px">${(w.coverage || []).slice(0, 6).map((c) => badge(humanize(c), "plain")).join(" ")}${(w.coverage || []).length > 6 ? ` <span class="muted">+${w.coverage.length - 6}</span>` : ""}</td>
+          <td style="white-space:nowrap"><button class="btn btn-secondary btn-sm" type="button" data-sim-wf-run="${esc(w.code)}">Run</button></td>
+        </tr>`).join("")}</tbody>
+      </table></div>
+    </div>
+
     <div class="card" style="margin-bottom:16px">
       <div class="card-head"><h2>Programs</h2>
         <span class="muted mono">${state.programs.length} configured</span></div>
@@ -4035,7 +4667,8 @@ document.addEventListener("submit", async (e) => {
     renderAccountPanel();
     return;
   }
-  if (!kind || !kind.startsWith("sim-")) return;
+  // The agent chat and request check are handled further down this listener.
+  if (!kind || !(kind.startsWith("sim-") || kind === "adk-agent-chat" || kind === "voice-policy-check")) return;
   e.preventDefault();
   const data = Object.fromEntries(new FormData(form).entries());
   try {
@@ -4087,6 +4720,7 @@ document.addEventListener("submit", async (e) => {
           message: data.message,
           ...(harness && state.harnessSessions[data.account_id]
             ? { session_id: state.harnessSessions[data.account_id] } : {}),
+          language: data.language || null,
         },
       });
       if (harness) state.harnessSessions[data.account_id] = res.session_id;
@@ -4106,11 +4740,13 @@ document.addEventListener("submit", async (e) => {
               <strong>Agent Reply</strong>
               <div class="btn-row">
                 ${badge(res.engine, "info")}
+                ${res.language ? badge(typeof languageLabel === "function" ? languageLabel(res.language) : res.language, "plain") : ""}
                 ${badge(`Session: ${res.session_id.slice(0, 12)}…`, "plain")}
               </div>
             </div>
             ${harnessInfo}
             <div style="white-space:pre-wrap;line-height:1.5">${esc(res.reply)}</div>
+            ${typeof confidenceLine === "function" ? confidenceLine(res.confidence) : ""}
             ${res.logged_actions?.length ? `
               <div class="table-wrap" style="margin-top:12px"><table class="data">
                 <thead><tr><th>Action Type</th><th>Reference</th><th>Description</th></tr></thead>
@@ -4272,6 +4908,25 @@ document.addEventListener("submit", async (e) => {
               max_percentage_of_tad_bp: Math.round(Number(data.mad_max_pct || 100) * 100),
             },
           };
+        } else if (cat === "REWARDS") {
+          const method = (data.earn_method || "PERCENTAGE").toUpperCase();
+          const elig = String(data.eligible_transaction_types || "*")
+            .split(",")
+            .map((s) => s.trim().toUpperCase())
+            .filter(Boolean);
+          rules = {
+            earn_method: method,
+            eligible_transaction_types: elig.length ? elig : ["*"],
+            redemption_paise_per_point: Number(data.redemption_paise_per_point || 25),
+            min_redemption_points: Number(data.min_redemption_points || 0),
+          };
+          if (method === "PERCENTAGE") {
+            rules.percentage_bp = Math.round(Number(data.rewards_percentage_pct || 2) * 100);
+            if (data.rewards_cap_points) rules.cap_points = Number(data.rewards_cap_points);
+          } else {
+            rules.flat_points = Number(data.rewards_flat_points || 100);
+            rules.min_txn_amount_paise = rupeesToPaise(data.rewards_min_txn_inr || 0);
+          }
         } else if (cat === "BILLING_CYCLE") {
           const day = Math.min(28, Math.max(1, Number(data.cycle_day || 5)));
           const back = Math.max(1, Number(data.months_back || 12));
@@ -4671,39 +5326,53 @@ document.addEventListener("click", async (e) => {
 
 async function openRequest(requestId) {
   state.selectedRequestId = requestId;
+  if (state.view !== "requests" && typeof setView === "function") {
+    state._openingRequest = true;
+    setView("requests");
+    state._openingRequest = false;
+  }
   const data = await api(`${CRM}/service-requests/${requestId}`);
   const r = data.request;
   const terminal = ["RESOLVED", "REJECTED", "CANCELLED"].includes(r.status);
+  const srAlias = r.alias || (r.number ? `SR-${r.number}` : r.service_request_id);
+  const issueLabel = r.catalogue_name || shortRequestType(r.type);
+  const issueCode = r.catalogue_code || r.type || "—";
+  const acctNum = r.account_number ? `#${r.account_number}` : (r.account_id || "—");
   $("#requests-body").innerHTML = `
     <div class="ops-bar" style="margin-bottom:14px">
       <button class="btn btn-secondary btn-sm" type="button" data-sr-back="1">&#8592; Back to Service Requests</button>
-      <div class="btn-row">${badge(r.status)} ${badge(r.workflow_type || "—", r.workflow_type === "STP" ? "ok" : "warn")}</div>
+      <div class="btn-row">
+        ${badge(r.status)}
+        ${badge(r.workflow_type || "—", r.workflow_type === "STP" ? "ok" : "warn")}
+        ${r.account_id ? `<button class="btn btn-secondary btn-sm" type="button" data-open-acct="${esc(r.account_id)}">Open Account ${esc(acctNum)} →</button>` : ""}
+      </div>
     </div>
 
     <div class="card" style="margin-bottom:16px">
       <div class="card-head">
         <div>
-          <h2>Service Request ${r.number ? `#${esc(String(r.number))}` : ""} · ${esc(shortRequestType(r.type))}</h2>
-          <p class="hint">${esc(r.subject || "")}</p>
+          <h2>${esc(srAlias)} · ${esc(issueLabel)}</h2>
+          <p class="hint">${esc(r.catalogue_description || r.subject || "")}</p>
         </div>
-        <span class="mono muted">${esc(r.service_request_id)}</span>
+        <span class="mono muted">${esc(issueCode)}</span>
       </div>
-      <div class="grid grid-4" style="margin-top:8px">
-        <div class="kv"><span class="k">Service Request ID</span><span class="v mono">${r.number ? `#${esc(String(r.number))}` : esc(r.service_request_id)}</span></div>
-        <div class="kv"><span class="k">Category</span><span class="v">${esc(humanize(r.category))}</span></div>
-        <div class="kv"><span class="k">Type</span><span class="v">${esc(shortRequestType(r.type))}</span></div>
+      <div class="grid grid-4" style="gap:10px;margin-top:8px">
+        <div class="kv"><span class="k">Service Request</span><span class="v mono strong">${esc(srAlias)}</span></div>
+        <div class="kv"><span class="k">Account Executed On</span><span class="v mono">${r.account_id ? `<a href="#/support/${esc(r.account_id)}" class="entity-link" data-open-acct="${esc(r.account_id)}">${esc(acctNum)}</a>` : esc(acctNum)}${r.customer_name ? `<br><span class="muted" style="font-size:11.5px;font-family:var(--sans)">${r.account_id ? `<a href="#/support/${esc(r.account_id)}" class="entity-link" data-open-acct="${esc(r.account_id)}">${esc(r.customer_name)}</a>` : esc(r.customer_name)}${r.customer_mobile ? ` · ${esc(r.customer_mobile)}` : ""}</span>` : ""}${r.program_name ? `<br><span class="muted" style="font-size:11px;font-family:var(--sans)"><a href="#/programs" class="entity-link" data-open-program="1">${esc(r.program_name)}</a></span>` : ""}</span></div>
+        <div class="kv"><span class="k">Specific Issue Type</span><span class="v strong">${esc(issueLabel)}<br><span class="muted mono" style="font-size:11px">${esc(issueCode)}</span></span></div>
+        <div class="kv"><span class="k">Category</span><span class="v">${badge(humanize(r.category))}</span></div>
         <div class="kv"><span class="k">Workflow</span><span class="v">${esc(humanize(r.workflow_type || "—"))}</span></div>
-        <div class="kv"><span class="k">Status</span><span class="v">${esc(humanize(r.status))}</span></div>
-        <div class="kv"><span class="k">Priority</span><span class="v">${esc(humanize(r.priority))}</span></div>
-        <div class="kv"><span class="k">Channel</span><span class="v">${esc(humanize(r.channel))}</span></div>
+        <div class="kv"><span class="k">Status</span><span class="v">${badge(r.status)}</span></div>
+        <div class="kv"><span class="k">Priority &amp; Channel</span><span class="v">${esc(humanize(r.priority))} · ${esc(humanize(r.channel))}</span></div>
         <div class="kv"><span class="k">Assigned Team</span><span class="v">${esc(humanize(state.teamNames?.[r.assigned_team_id] || "—"))}</span></div>
-        <div class="kv"><span class="k">Raised By</span><span class="v mono">${esc(r.created_by || "—")}</span></div>
+        <div class="kv"><span class="k">Raised By</span><span class="v mono">${r.created_by && (r.created_by.startsWith("adk.") || r.created_by.startsWith("outbound.")) ? `<a href="#" class="entity-link" data-open-agent="${esc(r.created_by)}">${esc(r.created_by)}</a>` : esc(r.created_by || "—")}</span></div>
         <div class="kv"><span class="k">Created At</span><span class="v">${shortDateTime(r.created_at)}</span></div>
         <div class="kv"><span class="k">SLA Due</span><span class="v">${shortDateTime(r.sla_due_at)}</span></div>
-        <div class="kv"><span class="k">Remarks</span><span class="v">${esc(r.resolution_reason || r.resolution || "—")}</span></div>
+        <div class="kv"><span class="k">Remarks / Resolution</span><span class="v">${esc(r.resolution_reason || r.resolution || "—")}</span></div>
       </div>
-      ${r.description ? `<div class="kv" style="margin-top:12px"><span class="k">Description</span><span class="v">${esc(r.description)}</span></div>` : ""}
-      ${r.parameters ? `<div style="margin-top:12px"><details class="unstop-expand" open><summary>Request Parameters</summary><div class="expand-body"><pre class="code-block">${esc(JSON.stringify(r.parameters, null, 2))}</pre></div></details></div>` : ""}
+      ${r.description ? `<div class="kv" style="margin-top:12px"><span class="k">Issue Details / Description</span><span class="v">${esc(r.description)}</span></div>` : ""}
+      ${r.parameters && Object.keys(r.parameters).length ? `<div style="margin-top:12px"><details class="unhold-expand" open><summary>Request Parameters</summary><div class="expand-body"><pre class="code-block">${esc(JSON.stringify(r.parameters, null, 2))}</pre></div></details></div>` : ""}
+      ${r.response_payload && Object.keys(r.response_payload).length ? `<div style="margin-top:12px"><details class="unhold-expand" open><summary>Execution / Query Result Details</summary><div class="expand-body"><pre class="code-block">${esc(JSON.stringify(r.response_payload, null, 2))}</pre></div></details></div>` : ""}
     </div>
 
     <div class="grid grid-2">
@@ -5379,12 +6048,12 @@ async function openOpsRequestDetail(requestId) {
           <div class="kv"><span class="k">Type</span><span class="v">${esc(shortRequestType(r.type))}</span></div>
           <div class="kv"><span class="k">Workflow</span><span class="v">${esc(humanize(r.workflow_type || "—"))}</span></div>
           <div class="kv"><span class="k">Status</span><span class="v">${esc(humanize(r.status))}</span></div>
-          <div class="kv"><span class="k">Raised By</span><span class="v mono">${esc(r.created_by || "—")}</span></div>
+          <div class="kv"><span class="k">Raised By</span><span class="v mono">${r.created_by && (r.created_by.startsWith("adk.") || r.created_by.startsWith("outbound.")) ? `<a href="#" class="entity-link" data-open-agent="${esc(r.created_by)}">${esc(r.created_by)}</a>` : esc(r.created_by || "—")}</span></div>
           <div class="kv"><span class="k">Created At</span><span class="v">${shortDateTime(r.created_at)}</span></div>
           <div class="kv"><span class="k">SLA Due</span><span class="v">${shortDateTime(r.sla_due_at)}</span></div>
         </div>
         ${r.description ? `<div class="kv" style="margin-top:12px"><span class="k">Description</span><span class="v">${esc(r.description)}</span></div>` : ""}
-        ${r.parameters ? `<div style="margin-top:12px"><details class="unstop-expand" open><summary>Request Parameters</summary><div class="expand-body"><pre class="code-block">${esc(JSON.stringify(r.parameters, null, 2))}</pre></div></details></div>` : ""}
+        ${r.parameters ? `<div style="margin-top:12px"><details class="unhold-expand" open><summary>Request Parameters</summary><div class="expand-body"><pre class="code-block">${esc(JSON.stringify(r.parameters, null, 2))}</pre></div></details></div>` : ""}
       </div>
       <div class="card">
         <div class="card-head"><h2>Timeline &amp; Notes</h2><span class="muted mono">${(data.notes || []).length}</span></div>
@@ -5522,7 +6191,7 @@ function openUserModal(user = null) {
       <div class="field"><label>Full Name</label>
         <input name="full_name" required value="${esc(user?.full_name || "")}" placeholder="e.g. Priya Nair" /></div>
       <div class="field"><label>Email</label>
-        <input name="email" type="email" value="${esc(user?.email || "")}" placeholder="priya@unstop.bank" /></div>
+        <input name="email" type="email" value="${esc(user?.email || "")}" placeholder="priya@unhold.bank" /></div>
       ${isEdit ? `<div class="field"><label>Status</label>
         <select name="status">
           <option value="ACTIVE" ${user.status === "ACTIVE" ? "selected" : ""}>Active</option>
@@ -5810,6 +6479,11 @@ document.addEventListener("change", (e) => {
     renderPolicies();
     return;
   }
+  if (e.target.id === "policy-create-rewards-method") {
+    state.policyCreateRewardsMethod = e.target.value;
+    renderPolicies();
+    return;
+  }
   if (e.target.id === "policy-create-setup-type") {
     state.policyCreateSetup = e.target.value;
     if (state.policyCopyDraft) state.policyCopyDraft = { ...state.policyCopyDraft, source_id: null };
@@ -6089,6 +6763,58 @@ document.addEventListener("click", async (e) => {
     const id = repay.dataset.repaymentToggle;
     state.openRepayments[id] = !state.openRepayments[id];
     renderAccountPanel();
+    return;
+  }
+  const simSub = e.target.closest("[data-sim-subtab]");
+  if (simSub) {
+    state.simSubTab = simSub.dataset.simSubtab;
+    renderAccountPanel();
+    return;
+  }
+  const simActFilter = e.target.closest("[data-sim-act-filter]");
+  if (simActFilter) {
+    state.simActFilter = simActFilter.dataset.simActFilter;
+    renderAccountPanel();
+    return;
+  }
+  const simDayToggle = e.target.closest("[data-sim-day-toggle]");
+  if (simDayToggle) {
+    state.openSimDays = state.openSimDays || {};
+    const id = simDayToggle.dataset.simDayToggle;
+    state.openSimDays[id] = !state.openSimDays[id];
+    renderAccountPanel();
+    return;
+  }
+  const a360Call = e.target.closest("[data-a360-inbound-call]");
+  if (a360Call) {
+    const slot = document.getElementById("a360-inline-voice");
+    if (!slot) return;
+    if (!slot.hidden) {
+      slot.hidden = true;
+      slot.innerHTML = "";
+      return;
+    }
+    const c = state.context;
+    const mobile = a360Call.dataset.a360InboundCall || c?.customer?.mobile_number || "";
+    const accList = c ? [{
+      account_id: c.account.account_id,
+      customer_name: c.customer.full_name,
+      mobile,
+      program_name: c.program?.program_name || c.account.program_id,
+    }] : [];
+    if (typeof window.renderLiveVoiceStudioHtml === "function") {
+      const fpBody = document.getElementById("footprint-body");
+      if (fpBody && fpBody.querySelector("#vs-phone")) fpBody.innerHTML = "";
+      slot.innerHTML = window.renderLiveVoiceStudioHtml(accList);
+      slot.hidden = false;
+      const phoneInp = slot.querySelector("#vs-phone");
+      if (phoneInp && mobile) phoneInp.value = mobile;
+      const modeSel = slot.querySelector("#vs-mode");
+      if (modeSel) modeSel.value = "INBOUND";
+      slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else {
+      toast("Voice studio not loaded.", "error");
+    }
     return;
   }
   const block = e.target.closest("[data-a360-block]");

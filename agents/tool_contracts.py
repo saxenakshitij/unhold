@@ -175,6 +175,91 @@ TOOL_CONTRACTS: tuple[ToolContractDef, ...] = (
         input_schema=_obj(["reason"], reason=_STR, target_team=_STR),
         output_schema=_OK_OUT, side_effects=True, idempotent=True, timeout_ms=3000,
         requires_verification=False),
+    # -- live outbound voice agents (legacy mode until W10) -----------------------
+    ToolContractDef(
+        name="get_caller_security_question", category="SESSION",
+        description="Ask the caller a randomized security question before any account detail is shared.",
+        input_schema=_obj(['account_id'], account_id=_ACCOUNT),
+        output_schema=_OK_OUT, side_effects=False, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="verify_caller_security_answer", category="SESSION",
+        description="Check the caller's answer to the security question; it never says which part was wrong.",
+        input_schema=_obj(['account_id', 'question_key', 'customer_answer'], account_id=_ACCOUNT, question_key=_STR, customer_answer=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="end_voice_call", category="SESSION",
+        description="End the voice call (the caller said goodbye or the task is complete).",
+        input_schema=_obj([], reason=_STR),
+        output_schema=_OK_OUT, side_effects=False, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="send_email_change_otp", category="WRITE",
+        description="Send a one-time code to a new e-mail address the caller wants to use.",
+        input_schema=_obj(['account_id', 'new_email'], account_id=_ACCOUNT, new_email=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="verify_email_change_otp", category="WRITE",
+        description="Check the one-time code and change the e-mail address.",
+        input_schema=_obj(['account_id', 'challenge_id', 'code', 'new_email'], account_id=_ACCOUNT, challenge_id=_STR, code=_STR, new_email=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="confirm_transaction_genuine", category="WRITE",
+        description="Record that the caller recognises the transaction a fraud-alert call is about.",
+        input_schema=_obj(['task_id'], task_id=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="report_transaction_fraud", category="WRITE",
+        description="Record that the caller does not recognise the transaction and block the card.",
+        input_schema=_obj(['task_id'], task_id=_STR, note=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="activate_card_on_call", category="WRITE",
+        description="Activate the card a card-activation call is about.",
+        input_schema=_obj(['task_id'], task_id=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="accept_offer", category="WRITE",
+        description="Record that the caller accepts the pre-approved offer on an offer call.",
+        input_schema=_obj(['task_id'], task_id=_STR, tenure_months=_INT),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="decline_offer", category="WRITE",
+        description="Record that the caller declines the offer on an offer call.",
+        input_schema=_obj(['task_id'], task_id=_STR, reason=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="set_preferred_language", category="WRITE",
+        description="Remember the language the caller prefers for future calls.",
+        input_schema=_obj(['account_id', 'language'], account_id=_ACCOUNT, language=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="flag_customer_vulnerability", category="WRITE",
+        description="Raise a care signal (bereavement, hardship, vulnerability) for the customer.",
+        input_schema=_obj(['account_id', 'signal_type', 'evidence'], account_id=_ACCOUNT, signal_type=_STR, evidence=_STR, severity=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="schedule_callback", category="WRITE",
+        description="Schedule a callback on an outbound task at the caller's chosen time.",
+        input_schema=_obj(['task_id', 'callback_at_iso'], task_id=_STR, callback_at_iso=_STR, note=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
+    ToolContractDef(
+        name="send_payment_link", category="WRITE",
+        description="Send the caller a payment link for the amount they agreed to pay.",
+        input_schema=_obj(['account_id', 'amount_paise'], account_id=_ACCOUNT, amount_paise=_INT, reason=_STR),
+        output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
+        requires_verification=False),
 )
 
 BY_NAME: dict[str, ToolContractDef] = {c.name: c for c in TOOL_CONTRACTS}

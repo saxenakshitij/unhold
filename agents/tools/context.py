@@ -23,7 +23,9 @@ HARNESS, LEGACY = "harness", "legacy"
 
 #: The only agents that may still run without the harness gates (until W10).
 LEGACY_AGENT_CODES = frozenset({"outbound.predue", "outbound.collections",
-                                "outbound.surplus", "outbound.dispute"})
+                                "outbound.surplus", "outbound.dispute",
+                                "outbound.fraud", "outbound.activation", "outbound.offers",
+                                "outbound.of_offers", "outbound.cv_collections"})
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,16 @@ CURRENT_AGENT_CODE: contextvars.ContextVar[str] = contextvars.ContextVar(
 #: arguments, so a caller must not be able to talk it onto someone else's account.
 CURRENT_ACCOUNT_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "CURRENT_ACCOUNT_ID", default=None)
+#: Live calls only: the caller passed (or did not need) the security check.
+CURRENT_CALLER_VERIFIED: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "CURRENT_CALLER_VERIFIED", default=False)
+#: When True (a live call authenticated by phone number) account tools are blocked until the
+#: caller passes the randomized security questions.
+CURRENT_LIVE_KBA_REQUIRED: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "CURRENT_LIVE_KBA_REQUIRED", default=False)
+#: The turn's care / confidence guard (agents.guardrails): while set, tools that change the
+#: account are refused except the protective ones.
+CURRENT_TURN_GUARD: contextvars.ContextVar = contextvars.ContextVar("CURRENT_TURN_GUARD", default=None)
 #: The customer turn being answered; the intent for writes that need no confirmation.
 CURRENT_TURN_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "CURRENT_TURN_ID", default=None)

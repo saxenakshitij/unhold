@@ -1,4 +1,4 @@
-"""Event outbox for CMS -> Unstop at-least-once event delivery."""
+"""Event outbox for CMS -> Unhold at-least-once event delivery."""
 from __future__ import annotations
 
 from typing import Any

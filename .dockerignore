@@ -1,0 +1,13 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.env
+.DS_Store
+node_modules
+var/
+docs/screenshots/
+cms/tests/

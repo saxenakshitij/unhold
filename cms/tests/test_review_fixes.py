@@ -27,6 +27,10 @@ def _write_routes():
 def test_every_write_route_has_a_permission_rule():
     missing = []
     for method, path in _write_routes():
+        if path.startswith("/api/app/"):
+            # The consumer surface authenticates with a customer token, not an
+            # operator role; its write routes are covered by test_consumer.py.
+            continue
         concrete = path.replace("{", "").replace("}", "")  # any segment value
         try:
             perms.rule_for(method, concrete[len("/api"):])

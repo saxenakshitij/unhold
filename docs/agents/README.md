@@ -6,7 +6,7 @@ is written. Each sheet follows section 1 of the Voice AI Agent template.
 | Agent | Sheet | Owns |
 |---|---|---|
 | Coordinator | [coordinator.md](coordinator.md) | Greeting, verification, intent classification, routing, reply composition, closure. No catalogue codes and no CMS writes. |
-| Query specialist | [query_specialist.md](query_specialist.md) | 26 read-only queries |
+| Query specialist | [query_specialist.md](query_specialist.md) | 53 read-only queries |
 | Waiver specialist | [waiver_specialist.md](waiver_specialist.md) | Fee/charge and EMI interest waivers |
 | Card specialist | [card_specialist.md](card_specialist.md) | Card lifecycle, block/unblock, channel controls, card upgrades and add-ons |
 | Credit specialist | [credit_specialist.md](credit_specialist.md) | Limits, billing cycle, payment link, rewards |
@@ -217,6 +217,32 @@ Every catalogue code in `cms/domain/catalogue.py` has exactly one owning agent.
 | PAYMENT_NOT_REFLECTED | COMPLAINT | NSTP | CARD_OPS | complaint |
 | EXCESS_INTEREST_CHARGED | COMPLAINT | NSTP | LOAN_OPS | complaint |
 | BLOCK_CODE_DISPUTE | COMPLAINT | NSTP | CARD_OPS | complaint |
+| LAST_BILLED_AMOUNT | QUERY | STP | CARD_OPS | query |
+| BILL_HISTORY | QUERY | STP | CARD_OPS | query |
+| UNBILLED_TRANSACTIONS | QUERY | STP | CARD_OPS | query |
+| PENDING_AUTHORISATIONS | QUERY | STP | CARD_OPS | query |
+| REWARDS_BALANCE | QUERY | STP | CARD_OPS | query |
+| REWARDS_HISTORY | QUERY | STP | CARD_OPS | query |
+| INTEREST_AND_APR_DETAILS | QUERY | STP | CARD_OPS | query |
+| FEE_SCHEDULE | QUERY | STP | CARD_OPS | query |
+| LOAN_FORECLOSURE_QUOTE | QUERY | STP | LOAN_OPS | query |
+| CARD_LIST_AND_DETAILS | QUERY | STP | CARD_OPS | query |
+| UPI_HANDLE_STATUS | QUERY | STP | CARD_OPS | query |
+| LIMIT_UTILISATION_BREAKDOWN | QUERY | STP | CARD_OPS | query |
+| REPAYMENT_HISTORY | QUERY | STP | CARD_OPS | query |
+| COMMUNICATION_HISTORY | QUERY | STP | CARD_OPS | query |
+| PROFILE_AND_KYC_DETAILS | QUERY | STP | CARD_OPS | query |
+| PROGRAM_FEATURES_AND_BENEFITS | QUERY | STP | CARD_OPS | query |
+| NEXT_STATEMENT_DATE | QUERY | STP | CARD_OPS | query |
+| PRE_APPROVED_OFFERS | QUERY | STP | CARD_OPS | query |
+| CALL_VERIFICATION | QUERY | STP | CARD_OPS | query |
+| FEE_WAIVER_ELIGIBILITY | QUERY | STP | CARD_OPS | query |
+| INTEREST_CHARGE_EXPLANATION | QUERY | STP | CARD_OPS | query |
+| PROMISE_TO_PAY_STATUS | QUERY | STP | COLLECTIONS | query |
+| SETTLEMENT_STATUS | QUERY | STP | COLLECTIONS | query |
+| LIMIT_CHANGE_HISTORY | QUERY | STP | CARD_OPS | query |
+| CONSENTS_ON_FILE | QUERY | STP | CARD_OPS | query |
+| REWARDS_ADJUSTMENT | REQUEST | NSTP | CARD_OPS | credit |
 
 `*` marks a code whose catalogue workflow is overridden at runtime by its program
 SERVICE_REQUEST policy (`cms/services/sr_policy.py`). The policy can turn it into

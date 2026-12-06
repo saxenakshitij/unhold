@@ -6,7 +6,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,7 +19,7 @@ from cms.models import (Account, Customer, Dispute, LedgerEntry, Operation, Poli
                         Program, ServiceRequest)
 from cms.services.audit import AuditService
 from cms.services.collections import CollectionsService
-from cms.services.communications import CommunicationService
+from cms.services.communications import CommunicationService, smtp_status
 from cms.services.insights import InsightService
 from cms.services.rewards import RewardService
 from cms.services.lookups import owners
@@ -209,6 +210,11 @@ def audit_summary(session: Session = Depends(db)):
 
 
 # ---- communications ---------------------------------------------------------------
+class ResendStatementIn(BaseModel):
+    recipient_email: str | None = None
+    trigger: str = "RESEND"
+
+
 @router.get("/communications", summary="Statement e-mail delivery log")
 def communications(account_id: str | None = None, status: str | None = None,
                    q: str | None = None, limit: int = Query(default=300, le=2000),
@@ -218,11 +224,30 @@ def communications(account_id: str | None = None, status: str | None = None,
     by_status: dict[str, int] = {}
     for i in items:
         by_status[i["delivery_status"]] = by_status.get(i["delivery_status"], 0) + 1
-    return {"items": items, "count": len(items), "by_status": by_status}
+    return {"items": items, "count": len(items), "by_status": by_status, "smtp": smtp_status()}
+
+
+@router.get("/communications/{communication_id}/preview",
+            summary="Preview the branded HTML statement e-mail",
+            response_class=HTMLResponse)
+def preview_communication_html(communication_id: str, session: Session = Depends(db)):
+    html = CommunicationService(session).preview_html(communication_id)
+    return HTMLResponse(content=html)
+
+
+@router.get("/bills/{bill_id}/statement-email.html",
+            summary="Preview the branded HTML statement e-mail for a bill",
+            response_class=HTMLResponse)
+def preview_bill_email_html(bill_id: str, trigger: str = "STATEMENT_RUN",
+                            session: Session = Depends(db)):
+    html = CommunicationService(session).render_bill_email_html(bill_id, trigger=trigger)
+    return HTMLResponse(content=html)
 
 
 @router.post("/bills/{bill_id}/email", status_code=201, summary="E-mail the statement again")
-def resend_statement(bill_id: str, session: Session = Depends(db),
+def resend_statement(bill_id: str,
+                     payload: ResendStatementIn | None = Body(default=None),
+                     session: Session = Depends(db),
                      actor_name: str = Depends(actor),
                      key: str | None = Depends(idempotency_key)):
     from cms.models import Bill
@@ -230,14 +255,24 @@ def resend_statement(bill_id: str, session: Session = Depends(db),
     bill = session.get(Bill, bill_id)
     if not bill:
         raise NotFound("bill not found", details={"bill_id": bill_id})
+    req = payload or ResendStatementIn()
 
     def work(op):
         svc = CommunicationService(session)
-        return {"communication": svc.to_dict(svc.resend(bill_id, actor=actor_name))}
+        return {
+            "communication": svc.to_dict(
+                svc.resend(
+                    bill_id,
+                    actor=actor_name,
+                    trigger=req.trigger or "RESEND",
+                    recipient_email=req.recipient_email,
+                )
+            )
+        }
 
     return run_operation(session, operation_type="STATEMENT_EMAIL", key=key,
-                         payload={"bill_id": bill_id}, actor_name=actor_name,
-                         account_id=bill.account_id, fn=work)
+                         payload={"bill_id": bill_id, "recipient_email": req.recipient_email},
+                         actor_name=actor_name, account_id=bill.account_id, fn=work)
 
 
 # ---- rewards --------------------------------------------------------------------

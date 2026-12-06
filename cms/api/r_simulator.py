@@ -2,15 +2,52 @@ from __future__ import annotations
 
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from cms.api.deps import actor, db, idempotency_key, run_operation
 from cms.schemas import (SimulationAccountAdd, SimulationAdvance,
                          SimulationCreate, SimulationLoan,
                          SimulationTransaction)
+from cms.services.sim_workflows import (
+    list_seeded_workflows,
+    run_all_seeded_workflows,
+    run_seeded_workflow,
+)
 from cms.services.simulator import SimulatorService
 
 router = APIRouter(prefix="/simulations", tags=["Simulator"])
+
+
+class WorkflowRunRequest(BaseModel):
+    workflow_code: str = Field(default="ALL", max_length=64)
+    clean_first: bool = Field(default=False)
+
+
+@router.get("/workflows", summary="List all seeded Simulator workflows")
+def get_seeded_workflows():
+    items = list_seeded_workflows()
+    return {"items": items, "count": len(items)}
+
+
+@router.post("/workflows/run", status_code=201,
+             summary="Run one or all seeded Simulator workflows (optionally cleaning transactional data first)")
+def execute_seeded_workflows(
+    payload: WorkflowRunRequest,
+    session: Session = Depends(db),
+    actor_name: str = Depends(actor),
+):
+    code = (payload.workflow_code or "ALL").strip().upper()
+    if code == "ALL":
+        return run_all_seeded_workflows(
+            session, clean_first=bool(payload.clean_first), actor=actor_name
+        )
+    if payload.clean_first:
+        from cms.services.sim_workflows import clean_transactional_data
+
+        clean_transactional_data(session)
+    res = run_seeded_workflow(session, code, actor=actor_name)
+    return {"workflows_run": 1, "results": [res]}
 
 
 @router.post("", status_code=201, summary="Create a simulation")

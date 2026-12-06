@@ -1,6 +1,6 @@
 """Simulator-driven comprehensive test data generator for Google ADK Agent testing.
 
-Populates the live Unstop Core CMS via its real HTTP APIs (Programs, Policies,
+Populates the live Unhold Core CMS via its real HTTP APIs (Programs, Policies,
 Simulations, Accounts, Transactions, Loans, Time-Advance EOD/SOD Billing,
 Fees, Refunds/Surplus, Block Codes, and Beneficiaries) covering:
   1. All program types (Credit Card, Credit Line, Personal Loan, Auto Loan, Prepaid)
@@ -177,7 +177,7 @@ def _attach_standard_policies(client: TestClient, program_id: str, programme_cod
             "policy_setup_type": "SUPPORT",
             "applies_to_category": "COMPLAINT",
             "catalogue_code": "*",
-            "tagged_deterministic_policy_code": "SR_PERMISSIBLE_CHARGEBACK",
+            "tagged_deterministic_policy_code": "DELINQUENCY_BLOCK_CODE_V1",  # same parent as cms/seed.py
             "allow_all_complaints": True,
             "agent_instructions": (
                 "Base policy: Accept and log ANY type of customer complaint into the system. "

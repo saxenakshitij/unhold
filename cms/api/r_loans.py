@@ -13,6 +13,7 @@ from cms.models import Quote
 from cms.schemas import (ConsentExecute, LoanConvertRequest,
                          LoanDisburseRequest, LoanQuoteRequest)
 from cms.services.loans import LoanService
+from cms.services.sr_policy import require_permitted
 
 router = APIRouter(tags=["EMI and Loan Management"])
 
@@ -39,6 +40,7 @@ def list_loans(account_id: str, session: Session = Depends(db)):
              summary="Quote a conversion under the program's loan policy")
 def quote_conversion(account_id: str, payload: LoanQuoteRequest,
                      session: Session = Depends(db)):
+    require_permitted(session, account_id, "LOAN_CONVERSION")
     quote = LoanService(session).quote_conversion(
         account_id, entry_ids=payload.entry_ids, tenure_months=payload.tenure_months)
     return s.quote(quote)
@@ -115,6 +117,7 @@ def post_installment(loan_id: str, installment_no: int, session: Session = Depen
 @router.post("/loans/{loan_id}/foreclosure-quotes", status_code=201,
              summary="Quote a foreclosure under the program's foreclosure policy")
 def quote_foreclosure(loan_id: str, session: Session = Depends(db)):
+    require_permitted(session, LoanService(session).get(loan_id).account_id, "LOAN_FORECLOSURE")
     return s.foreclosure(LoanService(session).quote_foreclosure(loan_id))
 
 

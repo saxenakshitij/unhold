@@ -48,11 +48,10 @@ SEQUENCE_START = 10_000_000_000_001
 
 
 def next_number(session: Session) -> int:
-    session.execute(
-        text(f"INSERT INTO number_sequence (kind, last_value) VALUES ('global', {SEQUENCE_START}) "
-             "ON CONFLICT(kind) DO UPDATE SET last_value = last_value + 1"))
     return int(session.execute(
-        text("SELECT last_value FROM number_sequence WHERE kind = 'global'")
+        text(f"INSERT INTO number_sequence (kind, last_value) VALUES ('global', {SEQUENCE_START}) "
+             "ON CONFLICT(kind) DO UPDATE SET last_value = number_sequence.last_value + 1 "
+             "RETURNING last_value")
     ).scalar_one())
 
 

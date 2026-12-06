@@ -22,10 +22,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from cms.api import (r_accounts, r_admin, r_billing, r_blockcodes, r_config,
-                     r_customers, r_catalogue, r_delinquency, r_disputes, r_fees,
-                     r_jobs, r_actions, r_ledger, r_loans, r_operations, r_prompts, r_search,
-                     r_simulator, r_unhold, r_workbench)
+from cms.api import (r_accounts, r_admin, r_billing, r_blockcodes, r_care, r_config,
+                     r_customers, r_catalogue, r_consumer, r_consumer_actions,
+                     r_delinquency, r_disputes, r_fees,
+                     r_jobs, r_actions, r_ledger, r_loans, r_offers, r_operations, r_prompts, r_search,
+                     r_collections_voice, r_offer_voice,
+                     r_simulator, r_telephony, r_unhold, r_workbench)
 from cms.core.config import BASE_DIR, settings
 from cms.core.db import init_db
 from cms.core.errors import ApiError
@@ -61,14 +63,20 @@ TAGS_METADATA = [
     {"name": "Queries", "description": "Answer and log every customer question."},
     {"name": "Service Requests", "description": "Catalogue-driven requests and complaints."},
     {"name": "Disputes", "description": "Chargebacks, provisional credits and hold resolution."},
+    {"name": "Offers", "description": "Pre-approved offers generated under OFFER policies, and their calls."},
     {"name": "Batch - End of Day", "description": "EOD and SOD job runs, sequences and day types."},
     {"name": "Operations", "description": "Idempotent operation read-back."},
     {"name": "CRM - Service Requests", "description": "Support workspace and request queue."},
     {"name": "Workbench", "description": "Home, collections, audit trail, statement e-mails, rewards, disputes register."},
 ]
 
+_BOOTSTRAP_STATE: dict = {"status": "idle", "result": None, "error": None}
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    import asyncio
+
     if settings.environment not in ("local", "test"):
         if not settings.actor_secret:
             raise RuntimeError(
@@ -79,7 +87,31 @@ async def lifespan(_: FastAPI):
                 "CMS_ENFORCE_RBAC=1 must be enabled in non-local environments"
             )
     init_db()
-    yield
+    seed_task = None
+    if settings.auto_seed:
+        from cms.bootstrap import ensure_seeded
+
+        async def _bg_seed() -> None:
+            _BOOTSTRAP_STATE["status"] = "in_progress"
+            try:
+                res = await asyncio.to_thread(ensure_seeded)
+                _BOOTSTRAP_STATE["status"] = "complete"
+                _BOOTSTRAP_STATE["result"] = res
+            except Exception as exc:  # pragma: no cover - runtime safety
+                logger.exception("Background bootstrap seeding failed")
+                _BOOTSTRAP_STATE["status"] = "error"
+                _BOOTSTRAP_STATE["error"] = f"{type(exc).__name__}: {exc}"
+
+        # Run seeding asynchronously so Cloud Run binds PORT=8080 immediately
+        # and passes startup health checks while Postgres populates.
+        seed_task = asyncio.create_task(_bg_seed())
+    else:
+        _BOOTSTRAP_STATE["status"] = "skipped"
+    try:
+        yield
+    finally:
+        if seed_task and not seed_task.done():
+            seed_task.cancel()
 
 
 PUBLIC_PATHS = ("/health", "/console", "/docs", "/openapi.json", "/redoc")
@@ -108,29 +140,57 @@ async def _auth_middleware(request, call_next):
 
 
 def _authorise(method: str, path: str, actor: str) -> None:
-    """Every write needs a role permission from cms.core.permissions."""
+    """Enforce server-side RBAC when CMS_ENFORCE_RBAC=1.
+
+    - Public health/webhooks and self-access lookup (`GET /admin/access/{actor}`) are allowed.
+    - A user with NO role or an empty role (zero enabled permissions) is refused on
+      EVERY other read and write endpoint.
+    - Every write needs a matching permission in `cms.core.permissions`; guarded reads
+      check `read_rule_for`.
+    """
     from cms.core import permissions as perms
     from cms.core.db import SessionLocal
     from cms.core.security import Forbidden, permissions_for
 
+    api_path = path[len("/api"):]
+    # The consumer app has its own authentication (a signed token bound to one
+    # customer) and its own ownership checks; the operator RBAC map does not apply.
+    if api_path.startswith("/app/"):
+        return
+    if perms.is_public_or_self_access(method, api_path, actor):
+        return
+
     try:
-        pairs = perms.rule_for(method, path[len("/api"):])
+        pairs = perms.rule_for(method, api_path)
     except perms.Unmapped:
         logger.warning("no permission rule for %s %s; refusing", method, path)
         raise Forbidden("This action is not available to any role yet",
                         details={"method": method, "path": path}) from None
-    if not pairs:
-        return
+
     session = SessionLocal()
     try:
         granted = permissions_for(session, actor)
         session.commit()
     finally:
         session.close()
-    if not perms.allowed(granted, pairs):
-        raise Forbidden("Your role does not allow this action",
-                        details={"actor": actor,
-                                 "needs_any_of": [f"{m}.{f}" for m, f in pairs]})
+
+    if not perms.has_any_permission(granted):
+        raise Forbidden(
+            "Your account has no role or permissions assigned",
+            details={"actor": actor, "method": method, "path": path},
+        )
+
+    if pairs:
+        if not perms.allowed(granted, pairs):
+            raise Forbidden("Your role does not allow this action",
+                            details={"actor": actor,
+                                     "needs_any_of": [f"{m}.{f}" for m, f in pairs]})
+    elif method.upper() == "GET":
+        read_pairs = perms.read_rule_for(api_path)
+        if read_pairs and not perms.allowed(granted, read_pairs):
+            raise Forbidden("Your role does not allow viewing this resource",
+                            details={"actor": actor,
+                                     "needs_any_of": [f"{m}.{f}" for m, f in read_pairs]})
 
 
 async def _alias_middleware(request, call_next):
@@ -161,7 +221,7 @@ app = FastAPI(
     title=settings.app_name,
     version="2.0.0",
     description=(
-        "Unstop — API-first credit management system for card, loan, and "
+        "Unhold — API-first credit management system for card, loan, and "
         "credit-line-on-UPI programmes.\n\n"
         "**Money on the wire is integer paise** with a `_paise` suffix. "
         "**Mutations accept an `Idempotency-Key`** and return an `operation_id`; "
@@ -206,21 +266,36 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 @app.get("/health", tags=["Operations"], summary="Liveness and build info")
 def health():
-    return {"status": "ok", "app": settings.app_name, "version": "1.0.0",
-            "environment": settings.environment, "currency": settings.default_currency}
+    return {
+        "status": "ok",
+        "app": settings.app_name,
+        "version": "1.0.0",
+        "environment": settings.environment,
+        "currency": settings.default_currency,
+        "bootstrap": _BOOTSTRAP_STATE,
+    }
 
 
-for module in (r_customers, r_accounts, r_admin, r_ledger, r_billing, r_fees, r_loans,
+for module in (r_customers, r_accounts, r_care, r_admin, r_ledger, r_billing, r_fees, r_loans,
                r_blockcodes, r_delinquency, r_config, r_jobs, r_disputes,
-               r_actions, r_catalogue, r_search, r_simulator, r_unhold, r_prompts,
-               r_workbench, r_operations):
+               r_actions, r_catalogue, r_search, r_simulator, r_telephony, r_unhold, r_prompts,
+               r_workbench, r_offers, r_operations, r_collections_voice, r_offer_voice):
     app.include_router(module.router, prefix=settings.api_prefix)
+
+# The consumer app has its own namespace and its own authentication model; it must
+# not inherit the operator API's prefix or session handling.
+app.include_router(r_consumer.router, prefix="/api")
+app.include_router(r_consumer_actions.router, prefix="/api")
 
 app.include_router(crm_router, prefix="/api")
 
 WEB_DIR = BASE_DIR / "crm" / "web"
 if WEB_DIR.exists():
     app.mount("/console", StaticFiles(directory=WEB_DIR, html=True), name="console")
+
+APP_DIR = BASE_DIR / "consumer"
+if APP_DIR.exists():
+    app.mount("/app", StaticFiles(directory=APP_DIR, html=True), name="app")
 
 
 @app.get("/", include_in_schema=False)

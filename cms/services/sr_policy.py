@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from cms.core import clock
 from cms.core.config import settings
-from cms.core.errors import NotFound
+from cms.core.errors import NotFound, PolicyDenied
 from cms.domain.enums import PolicyCategory
 from cms.models import (Account, BlockCode, BucketBalance, BucketBalanceAudit,
                         Delinquency, FeeCharge, LedgerEntry, Policy)
@@ -43,6 +43,13 @@ def _inr(paise: int, currency: str | None = None) -> str:
 #: Every eligibility check a SERVICE_REQUEST policy can carry. The console renders
 #: one section from this list and the agent brief describes each one in words, so
 #: a new check is added here once.
+#: Request types that may only run when the program has an active policy for them,
+#: on every channel (console, API and agents). Without one they are refused.
+POLICY_REQUIRED_CODES = frozenset({"LOAN_CONVERSION", "LOAN_FORECLOSURE"})
+#: Real-time card protection: never held up by a policy lookup.
+POLICY_FREE_CODES = frozenset({"CARD_BLOCK", "CARD_UNBLOCK", "TEMP_CARD_BLOCK_UNBLOCK",
+                               "PERM_CARD_BLOCK_UNBLOCK"})
+
 ELIGIBILITY_CHECKS: list[dict[str, Any]] = [
     {"key": "disallow_current_delinquency", "type": "bool",
      "label": "Not currently overdue",
@@ -50,6 +57,9 @@ ELIGIBILITY_CHECKS: list[dict[str, Any]] = [
     {"key": "max_historic_dpd", "type": "int", "unit": "days",
      "label": "Worst days past due ever, at most",
      "agent": "the account has never been more than {v} days past due"},
+    {"key": "require_all_previous_bills_total_paid", "type": "bool",
+     "label": "All previous bills paid in full (TOTAL_PAID)",
+     "agent": "every previous statement on the account has been paid in full (TOTAL_PAID)"},
     {"key": "min_cycle_txn_count", "type": "int", "unit": "transactions",
      "label": "Transactions this billing cycle, at least",
      "agent": "the customer has made at least {v} purchases this billing cycle"},
@@ -138,7 +148,12 @@ class ServiceRequestPolicyService:
             or delinq_status not in ("CURRENT", None, "")
         )
 
-        # Historic max DPD across current delinquency, bucket balances, and audit log
+        # Historic max delinquent DPD across current delinquency, bucket balances, and audit log.
+        # Days within the program's grace period (dpd <= grace_days) are NOT delinquency.
+        from cms.models import Program
+        prog = self.session.get(Program, account.program_id)
+        grace_days = int(prog.grace_days or 0) if prog else 0
+
         max_audit_dpd = self.session.scalar(
             select(func.coalesce(func.max(BucketBalanceAudit.dpd), 0)).where(
                 BucketBalanceAudit.account_id == account.account_id
@@ -149,7 +164,8 @@ class ServiceRequestPolicyService:
                 BucketBalance.account_id == account.account_id
             )
         ) or 0
-        max_historic_dpd = max(current_dpd, int(max_audit_dpd), int(max_bucket_dpd))
+        raw_max_dpd = max(current_dpd, int(max_audit_dpd), int(max_bucket_dpd))
+        max_historic_dpd = raw_max_dpd if raw_max_dpd > grace_days else 0
 
         # Billing-cycle spend transactions (count & value)
         cycle_start = self._cycle_window_start(account.program_id, today)
@@ -189,7 +205,22 @@ class ServiceRequestPolicyService:
                 if any(not bool(v) for v in matrix.values()):
                     restrictive_aliases.append(alias)
 
-        from cms.models import AccountLimits
+        from cms.models import AccountLimits, Bill, Product
+
+        prod = self.session.get(Product, prog.product_id) if prog else None
+        product_type = prod.product_type if prod else None
+
+        all_bills = list(self.session.scalars(
+            select(Bill).where(Bill.account_id == account.account_id)
+        ))
+        # Only count previous (past-due) bills; a newly generated current bill whose
+        # payment_due_date has not passed yet is not an unpaid previous bill.
+        unpaid_bills = [
+            b for b in all_bills
+            if b.payment_due_date < today
+            and b.bill_status not in ("TOTAL_PAID", "OVERDUE_TOTAL_PAID")
+            and int(b.amount_paid_paise or 0) < int(b.total_amount_due_paise or 0)
+        ]
 
         limits = self.session.scalar(
             select(AccountLimits).where(AccountLimits.account_id == account.account_id))
@@ -203,12 +234,16 @@ class ServiceRequestPolicyService:
             "utilisation_pct": utilisation_pct,
             "account_id": account.account_id,
             "program_id": account.program_id,
+            "product_type": product_type,
             "account_status": account.account_status,
             "account_lifecycle": account.account_lifecycle,
             "current_dpd": current_dpd,
             "delinquency_status": delinq_status,
             "is_currently_delinquent": is_currently_delinquent,
             "max_historic_dpd": max_historic_dpd,
+            "all_previous_bills_total_paid": len(unpaid_bills) == 0,
+            "unpaid_bill_count": len(unpaid_bills),
+            "total_bill_count": len(all_bills),
             "cycle_window_start": cycle_start.isoformat(),
             "cycle_txn_count": cycle_txn_count,
             "cycle_txn_value_paise": cycle_txn_value_paise,
@@ -324,6 +359,150 @@ class ServiceRequestPolicyService:
         )
         return policy, resolved_fee_code
 
+    def gating_checks(self, account: Account, sr_code: str, gating: dict, facts: dict,
+                      requested_amount_paise: int | None = None
+                      ) -> tuple[list[dict[str, Any]], list[str]]:
+        """Run every configured eligibility check. Shared by requests and offers."""
+        checks: list[dict[str, Any]] = []
+        failures: list[str] = []
+
+        # 1. Current delinquency gate
+        if gating.get("disallow_current_delinquency"):
+            passed = not facts["is_currently_delinquent"]
+            reason = (
+                "Account is current (0 DPD)"
+                if passed
+                else f"Account is currently delinquent (DPD {facts['current_dpd']}, lifecycle {facts['account_lifecycle']})"
+            )
+            checks.append({
+                "criterion": "disallow_current_delinquency",
+                "label": "No Current Delinquency",
+                "required": "Account must not be currently delinquent",
+                "actual": f"DPD {facts['current_dpd']} ({facts['delinquency_status']})",
+                "passed": passed,
+                "reason": reason,
+            })
+            if not passed:
+                failures.append(reason)
+
+        is_term_loan = facts.get("product_type") == "PERSONAL_LOAN"
+
+        # 2. Minimum transactions per billing cycle (card/line products only)
+        min_cnt = gating.get("min_cycle_txn_count")
+        if not is_term_loan and min_cnt is not None and int(min_cnt) > 0:
+            req_cnt = int(min_cnt)
+            act_cnt = int(facts["cycle_txn_count"])
+            passed = act_cnt >= req_cnt
+            reason = (
+                f"{act_cnt} cycle transactions meets minimum {req_cnt}"
+                if passed
+                else f"Only {act_cnt} transactions in current billing cycle; requires at least {req_cnt}"
+            )
+            checks.append({
+                "criterion": "min_cycle_txn_count",
+                "label": "Minimum Cycle Transaction Count",
+                "required": f">= {req_cnt} transactions / cycle",
+                "actual": f"{act_cnt} transactions",
+                "passed": passed,
+                "reason": reason,
+            })
+            if not passed:
+                failures.append(reason)
+
+        # 3. Minimum spend value per billing cycle (card/line products only)
+        min_val = gating.get("min_cycle_txn_value_paise")
+        if not is_term_loan and min_val is not None and int(min_val) > 0:
+            req_val = int(min_val)
+            act_val = int(facts["cycle_txn_value_paise"])
+            passed = act_val >= req_val
+            reason = (
+                f"Cycle spend {_inr(act_val)} meets minimum {_inr(req_val)}"
+                if passed
+                else f"Cycle spend {_inr(act_val)} is below required minimum {_inr(req_val)}"
+            )
+            checks.append({
+                "criterion": "min_cycle_txn_value_paise",
+                "label": "Minimum Cycle Spend Value",
+                "required": f">= {_inr(req_val)} / cycle",
+                "actual": _inr(act_val),
+                "passed": passed,
+                "reason": reason,
+            })
+            if not passed:
+                failures.append(reason)
+
+        # 4. Maximum historic DPD
+        max_dpd = gating.get("max_historic_dpd")
+        if max_dpd is not None:
+            req_dpd = int(max_dpd)
+            act_dpd = int(facts["max_historic_dpd"])
+            passed = act_dpd <= req_dpd
+            reason = (
+                f"Historic max DPD {act_dpd} is within allowed <= {req_dpd} days"
+                if passed
+                else f"Historic max DPD {act_dpd} exceeds allowed threshold of {req_dpd} days"
+            )
+            checks.append({
+                "criterion": "max_historic_dpd",
+                "label": "Maximum Historic DPD",
+                "required": f"<= {req_dpd} DPD",
+                "actual": f"{act_dpd} DPD",
+                "passed": passed,
+                "reason": reason,
+            })
+            if not passed:
+                failures.append(reason)
+
+        # 4b. All previous bills paid in full (TOTAL_PAID)
+        if gating.get("require_all_previous_bills_total_paid"):
+            unpaid_cnt = int(facts.get("unpaid_bill_count", 0))
+            passed = bool(facts.get("all_previous_bills_total_paid", True))
+            reason = (
+                "All previous bills are paid in full (TOTAL_PAID)"
+                if passed
+                else f"{unpaid_cnt} previous bill(s) are not paid in full (TOTAL_PAID required)"
+            )
+            checks.append({
+                "criterion": "require_all_previous_bills_total_paid",
+                "label": "All Previous Bills Total Paid",
+                "required": "All previous bills TOTAL_PAID",
+                "actual": "All TOTAL_PAID" if passed else f"{unpaid_cnt} unpaid/partial bill(s)",
+                "passed": passed,
+                "reason": reason,
+            })
+            if not passed:
+                failures.append(reason)
+
+        # 5. Restrictive block code gate
+        if gating.get("disallow_restrictive_block_code"):
+            allowed = {str(x).upper() for x in (gating.get("allowed_block_codes") or [])}
+            blocking = [
+                c for c in facts["active_restrictive_block_codes"]
+                if c.upper() not in allowed
+            ]
+            passed = len(blocking) == 0
+            reason = (
+                "No restrictive block codes active"
+                if passed
+                else f"Restrictive block code(s) active: {', '.join(blocking)}"
+            )
+            checks.append({
+                "criterion": "disallow_restrictive_block_code",
+                "label": "No Restrictive Block Code",
+                "required": "No active restrictive block code",
+                "actual": ", ".join(blocking) if blocking else "None",
+                "passed": passed,
+                "reason": reason,
+            })
+            if not passed:
+                failures.append(reason)
+
+        checks_extra, failures_extra = self._history_checks(account, sr_code, gating, facts,
+                                                            requested_amount_paise)
+        checks.extend(checks_extra)
+        failures.extend(failures_extra)
+        return checks, failures
+
     def evaluate(
         self,
         account_id: str,
@@ -370,122 +549,8 @@ class ServiceRequestPolicyService:
 
         rules = policy.rules or {}
         gating = rules.get("gating_criteria") or {}
-        checks: list[dict[str, Any]] = []
-        failures: list[str] = []
-
-        # 1. Current delinquency gate
-        if gating.get("disallow_current_delinquency"):
-            passed = not facts["is_currently_delinquent"]
-            reason = (
-                "Account is current (0 DPD)"
-                if passed
-                else f"Account is currently delinquent (DPD {facts['current_dpd']}, lifecycle {facts['account_lifecycle']})"
-            )
-            checks.append({
-                "criterion": "disallow_current_delinquency",
-                "label": "No Current Delinquency",
-                "required": "Account must not be currently delinquent",
-                "actual": f"DPD {facts['current_dpd']} ({facts['delinquency_status']})",
-                "passed": passed,
-                "reason": reason,
-            })
-            if not passed:
-                failures.append(reason)
-
-        # 2. Minimum transactions per billing cycle
-        min_cnt = gating.get("min_cycle_txn_count")
-        if min_cnt is not None and int(min_cnt) > 0:
-            req_cnt = int(min_cnt)
-            act_cnt = int(facts["cycle_txn_count"])
-            passed = act_cnt >= req_cnt
-            reason = (
-                f"{act_cnt} cycle transactions meets minimum {req_cnt}"
-                if passed
-                else f"Only {act_cnt} transactions in current billing cycle; requires at least {req_cnt}"
-            )
-            checks.append({
-                "criterion": "min_cycle_txn_count",
-                "label": "Minimum Cycle Transaction Count",
-                "required": f">= {req_cnt} transactions / cycle",
-                "actual": f"{act_cnt} transactions",
-                "passed": passed,
-                "reason": reason,
-            })
-            if not passed:
-                failures.append(reason)
-
-        # 3. Minimum spend value per billing cycle
-        min_val = gating.get("min_cycle_txn_value_paise")
-        if min_val is not None and int(min_val) > 0:
-            req_val = int(min_val)
-            act_val = int(facts["cycle_txn_value_paise"])
-            passed = act_val >= req_val
-            reason = (
-                f"Cycle spend {_inr(act_val)} meets minimum {_inr(req_val)}"
-                if passed
-                else f"Cycle spend {_inr(act_val)} is below required minimum {_inr(req_val)}"
-            )
-            checks.append({
-                "criterion": "min_cycle_txn_value_paise",
-                "label": "Minimum Cycle Spend Value",
-                "required": f">= {_inr(req_val)} / cycle",
-                "actual": _inr(act_val),
-                "passed": passed,
-                "reason": reason,
-            })
-            if not passed:
-                failures.append(reason)
-
-        # 4. Maximum historic DPD
-        max_dpd = gating.get("max_historic_dpd")
-        if max_dpd is not None:
-            req_dpd = int(max_dpd)
-            act_dpd = int(facts["max_historic_dpd"])
-            passed = act_dpd <= req_dpd
-            reason = (
-                f"Historic max DPD {act_dpd} is within allowed <= {req_dpd} days"
-                if passed
-                else f"Historic max DPD {act_dpd} exceeds allowed threshold of {req_dpd} days"
-            )
-            checks.append({
-                "criterion": "max_historic_dpd",
-                "label": "Maximum Historic DPD",
-                "required": f"<= {req_dpd} DPD",
-                "actual": f"{act_dpd} DPD",
-                "passed": passed,
-                "reason": reason,
-            })
-            if not passed:
-                failures.append(reason)
-
-        # 5. Restrictive block code gate
-        if gating.get("disallow_restrictive_block_code"):
-            allowed = {str(x).upper() for x in (gating.get("allowed_block_codes") or [])}
-            blocking = [
-                c for c in facts["active_restrictive_block_codes"]
-                if c.upper() not in allowed
-            ]
-            passed = len(blocking) == 0
-            reason = (
-                "No restrictive block codes active"
-                if passed
-                else f"Restrictive block code(s) active: {', '.join(blocking)}"
-            )
-            checks.append({
-                "criterion": "disallow_restrictive_block_code",
-                "label": "No Restrictive Block Code",
-                "required": "No active restrictive block code",
-                "actual": ", ".join(blocking) if blocking else "None",
-                "passed": passed,
-                "reason": reason,
-            })
-            if not passed:
-                failures.append(reason)
-
-        checks_extra, failures_extra = self._history_checks(account, sr_code, gating, facts,
-                                                            requested_amount_paise)
-        checks.extend(checks_extra)
-        failures.extend(failures_extra)
+        checks, failures = self.gating_checks(account, sr_code, gating, facts,
+                                              requested_amount_paise)
 
         policy_meta = {
             "policy_id": policy.policy_id,
@@ -664,3 +729,15 @@ class ServiceRequestPolicyService:
             "failures": [],
             "summary": f"Permissible with approval from team {team} under {policy.policy_name}.",
         }
+
+
+def require_permitted(session: Session, account_id: str, code: str,
+                      requested_amount_paise: int | None = None) -> dict:
+    """Raise PolicyDenied unless the program's policy for ``code`` allows it."""
+    ev = ServiceRequestPolicyService(session).evaluate(
+        account_id, code, requested_amount_paise=requested_amount_paise)
+    if not ev["permitted"]:
+        raise PolicyDenied(ev["summary"], code=ev.get("reason_code") or "POLICY_DENIED",
+                           details={"service_request_code": code,
+                                    "gating_checks": ev.get("gating_checks") or []})
+    return ev

@@ -94,6 +94,9 @@ class ServiceRequestService:
                            code="CUSTOMER_REQUIRED")
 
         client_id = account.client_id if account else None
+        if account:
+            override_workflow, override_team_code = self._enforce_policy(
+                account, entry.code, parameters or {}, override_workflow, override_team_code)
         effective_team_code = override_team_code or entry.team
         effective_workflow = (override_workflow or entry.workflow).upper()
         team = (self.teams.team_by_code(client_id, effective_team_code) if client_id else None)
@@ -135,6 +138,16 @@ class ServiceRequestService:
                     note=f"STP executed: {exec_payload}", author=actor))
                 self.session.flush()
         return request
+
+    def _enforce_policy(self, account, code, params, workflow, team):
+        """Loan requests follow the program's permissible policy on every channel."""
+        from cms.services.sr_policy import POLICY_REQUIRED_CODES, require_permitted
+        if code not in POLICY_REQUIRED_CODES:
+            return workflow, team
+        amount = params.get("amount_paise") or params.get("principal_paise")
+        ev = require_permitted(self.session, account.account_id, code,
+                               int(amount) if amount else None)
+        return ev["workflow_type"], ev["approval_team"]
 
     def _upgrade_card(self, request: ServiceRequest, params: dict, reason: str) -> dict:
         from cms.models import Card
@@ -294,6 +307,14 @@ class ServiceRequestService:
         from cms.models import (AccountLimits, Authorisation, Card, FeeCharge,
                                 LedgerEntry, Settlement)
 
+        params.pop("otp_code", None)  # never persisted
+        if code in ("EMAIL_ADDRESS_CHANGE", "CONTACT_UPDATE") and params.get("email"):
+            from cms.services.otp import OtpService, normalise_email
+
+            params["email"] = normalise_email(params["email"])
+            OtpService(self.session).consume_email_change(
+                account.account_id, params.get("otp_challenge_id"), params["email"])
+            params["email_verified_by"] = "OTP"
         if code == "DOMESTIC_INTL_USAGE":
             scope = str(params.get("scope") or "").upper()
             if scope not in ("DOMESTIC", "INTERNATIONAL"):
@@ -545,8 +566,48 @@ class ServiceRequestService:
         self.session.add(ServiceRequestNote(
             note_id=new("service_request"), service_request_id=request_id,
             note=f"{resolution}: {reason}", author=actor_user_id))
+        if request.workflow_type == "NSTP" and request.service_request_status in ("RESOLVED", "REJECTED"):
+            followup = maybe_queue_nstp_followup_campaign(self.session, request)
+            if followup:
+                payload = dict(request.response_payload or {})
+                payload["followup_campaign_task_id"] = followup.task_id
+                payload["followup_campaign_type"] = followup.campaign_type
+                request.response_payload = payload
         self.session.flush()
         return request
+
+    def _resolve_card_id(self, account_id: str | None, raw_card_id: str | None) -> str:
+        """Resolve a canonical `card_...` ID from a canonical ID, last-4 digits
+        (e.g. '5461' or 'XXXX 5461'), or fall back to the account's primary active card."""
+        from cms.models import Card
+
+        raw = str(raw_card_id or "").strip()
+        if raw:
+            direct = self.session.get(Card, raw)
+            if direct and (not account_id or direct.account_id == account_id):
+                return direct.card_id
+        if account_id:
+            cards = list(self.session.scalars(
+                select(Card).where(Card.account_id == account_id)
+                .order_by(Card.created_at.desc())
+            ))
+            digits = "".join(ch for ch in raw if ch.isdigit())
+            last4 = digits[-4:] if len(digits) >= 4 else ""
+            if last4:
+                # Prefer non-closed / non-perm-blocked match first
+                for c in cards:
+                    if c.card_last_four_digits == last4 and c.card_status not in ("PERM_BLOCKED", "CLOSED", "REPLACED"):
+                        return c.card_id
+                for c in cards:
+                    if c.card_last_four_digits == last4:
+                        return c.card_id
+            # Fallback to primary active card on the account
+            for c in cards:
+                if c.card_status in ("ACTIVATED", "TEMP_BLOCKED", "ISSUED"):
+                    return c.card_id
+            if cards:
+                return cards[0].card_id
+        raise NotFound("card not found", details={"card_id": raw_card_id, "account_id": account_id})
 
     def _execute_action(self, request: ServiceRequest, actor_user_id: str,
                         reason: str) -> dict | None:
@@ -586,25 +647,28 @@ class ServiceRequestService:
             acc = AccountService(self.session).close(
                 request.account_id, reason=reason, actor=actor_user_id)
             return {"executed": "ACCOUNT_CLOSURE", "account_status": acc.account_status}
-        if code == "CARD_REPLACEMENT" and params.get("card_id"):
+        if code == "CARD_REPLACEMENT":
             from cms.services.cards import CardService
+            resolved_card_id = self._resolve_card_id(request.account_id, params.get("card_id"))
             card = CardService(self.session).replace(
-                params["card_id"], reason=reason,
+                resolved_card_id, reason=reason or params.get("reason") or "Card replacement approved",
                 charge_fee=bool(params.get("charge_fee", False)))
-            return {"executed": "CARD_REPLACEMENT", "new_card_id": card.card_id,
-                    "last_four": card.card_last_four_digits}
-        if code == "CARD_BLOCK" and params.get("card_id"):
+            return {"executed": "CARD_REPLACEMENT", "replaced_card_id": resolved_card_id,
+                    "new_card_id": card.card_id, "last_four": card.card_last_four_digits}
+        if code == "CARD_BLOCK":
             from cms.services.blockcodes import BlockCodeService
+            resolved_card_id = self._resolve_card_id(request.account_id, params.get("card_id"))
             mode = str(params.get("mode") or "TEMPORARY").upper()
-            alias = "CARD_PERMANENT_BLOCK" if mode == "PERMANENT" else "CARD_TEMP_BLOCK"
+            alias = {"PERMANENT": "CARD_PERMANENT_BLOCK",
+                     "FRAUD": "CARD_FRAUD_BLOCK"}.get(mode, "CARD_TEMP_BLOCK")
             applied = BlockCodeService(self.session).apply(
                 account_id=request.account_id, alias=alias,
                 reason=params.get("reason") or reason or "Card block requested",
-                actor=actor_user_id, card_id=params["card_id"],
-                event="CRM_STP", allow_permanent=(mode == "PERMANENT"))
+                actor=actor_user_id, card_id=resolved_card_id,
+                event="CRM_STP", allow_permanent=(mode in ("PERMANENT", "FRAUD")))
             return {"executed": "CARD_BLOCK", "mode": mode, "alias": alias,
                     "applied_block_code_id": applied.applied_block_code_id,
-                    "card_id": params["card_id"]}
+                    "card_id": resolved_card_id}
         if code in ("SUPPLEMENTARY_CARD", "ADDON_CARD"):
             from cms.models import Customer
             from cms.services.cards import CardService
@@ -858,6 +922,17 @@ class ServiceRequestService:
             out = RewardService(self.session).redeem(
                 request.account_id, points=int(params["points"]), actor=actor_user_id)
             return {"executed": "REWARDS_REDEMPTION", **out}
+        if code == "REWARDS_ADJUSTMENT" and params.get("points"):
+            from cms.services.rewards import RewardService
+
+            out = RewardService(self.session).adjust(
+                request.account_id,
+                points=int(params["points"]),
+                reason=reason or str(params.get("reason") or "Rewards adjustment"),
+                actor=actor_user_id,
+                source_id=request.service_request_id,
+            )
+            return {"executed": "REWARDS_ADJUSTMENT", **out}
         if code == "DUPLICATE_STATEMENT" and params.get("bill_id"):
             from cms.services.billing import BillingService
             from cms.services.communications import CommunicationService
@@ -1050,7 +1125,7 @@ class ServiceRequestService:
             bal = LedgerService(self.session).balance(request.account_id)
             amt = int(params.get("amount_paise") or bal.total_outstanding_paise or 0)
             link_token = new("pay")[-10:].upper()
-            pay_url = f"https://pay.unstop.local/collect/{link_token}"
+            pay_url = f"https://pay.unhold.local/collect/{link_token}"
             now_utc = datetime.now(timezone.utc)
             comm = CommunicationLog(
                 communication_id=new("comm"),
@@ -1219,3 +1294,80 @@ class ServiceRequestService:
         if status:
             stmt = stmt.where(ServiceRequest.service_request_status == status)
         return list(self.session.scalars(stmt.order_by(ServiceRequest.created_at.desc())))
+
+
+def maybe_queue_nstp_followup_campaign(session: Session, request: ServiceRequest):
+    """If the program's active Agent/Support policy for this issue type enables
+    `nstp_resolution_outbound_followup`, queue an outbound follow-up campaign task
+    to inform the customer of the NSTP approval or rejection."""
+    if not request or request.workflow_type != "NSTP":
+        return None
+    if request.service_request_status not in ("RESOLVED", "REJECTED") or not request.account_id:
+        return None
+
+    from datetime import date
+    from cms.models import Account, OutboundCampaignTask, Policy
+
+    acc = session.get(Account, request.account_id)
+    if not acc:
+        return None
+
+    sr_code = (request.catalogue_code or request.service_request_type or "").upper()
+    support_policies = list(session.scalars(
+        select(Policy).where(
+            Policy.program_id == acc.program_id,
+            Policy.policy_category == "SUPPORT",
+            Policy.policy_status == "ACTIVE",
+        ).order_by(Policy.policy_version.desc())
+    ))
+
+    matched = None
+    for p in support_policies:
+        rules = p.rules or {}
+        if not rules.get("nstp_resolution_outbound_followup"):
+            continue
+        p_code = str(rules.get("catalogue_code") or "*").upper()
+        if p_code == sr_code:
+            matched = p
+            break
+        if p_code == "*" and matched is None:
+            matched = p
+
+    if not matched:
+        return None
+
+    existing = session.scalar(
+        select(OutboundCampaignTask).where(
+            OutboundCampaignTask.campaign_type == "NSTP_RESOLUTION_FOLLOWUP",
+            OutboundCampaignTask.reference_id == request.service_request_id,
+        )
+    )
+    if existing:
+        return existing
+
+    sr_alias = f"SR-{request.request_number}" if request.request_number else request.service_request_id
+    decision = "APPROVED" if request.service_request_status == "RESOLVED" else "REJECTED"
+    remarks = (request.resolution_reason or request.resolution or "").strip()
+    hint = str((matched.rules or {}).get("nstp_followup_message_hint") or "").strip()
+
+    task = OutboundCampaignTask(
+        task_id=new("campaign_task"),
+        program_id=acc.program_id,
+        account_id=acc.account_id,
+        customer_id=acc.customer_id,
+        campaign_type="NSTP_RESOLUTION_FOLLOWUP",
+        policy_code=matched.policy_code,
+        trigger_reason=(
+            f"NSTP {sr_code} ({sr_alias}) {decision}"
+            + (f": {remarks}" if remarks else "")
+        )[:240],
+        status="QUEUED",
+        service_request_id=request.service_request_id,
+        reference_type="SERVICE_REQUEST",
+        reference_id=request.service_request_id,
+        outcome_summary=hint[:400] if hint else None,
+        scheduled_for=date.today(),
+    )
+    session.add(task)
+    session.flush()
+    return task

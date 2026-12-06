@@ -206,13 +206,36 @@ def common_ledger(account_id: str, ledger_code: str | None = None,
                   component: str | None = None, q: str | None = None,
                   billed: bool | None = None, from_date: date | None = None,
                   to_date: date | None = None, merchant: str | None = None,
+                  direction: str | None = None,
+                  customer_only: bool = False,
                   limit: int = Query(default=100, le=500), offset: int = 0,
                   session: Session = Depends(db)):
-    entries = LedgerService(session).entries(
+    ls = LedgerService(session)
+    entries = ls.entries(
         account_id, ledger_code=ledger_code, component=component, q=q,
         billed=billed, from_date=from_date, to_date=to_date, merchant=merchant,
-        limit=limit, offset=offset)
-    return {"items": [s.entry(e) for e in entries], "count": len(entries)}
+        direction=direction, customer_only=customer_only, limit=limit, offset=offset)
+    total = ls.count_entries(
+        account_id, ledger_code=ledger_code, component=component, q=q,
+        billed=billed, from_date=from_date, to_date=to_date, merchant=merchant,
+        direction=direction, customer_only=customer_only)
+    return {"items": [s.entry(e) for e in entries], "count": len(entries), "total": total}
+
+
+@router.get("/accounts/{account_id}/ledger/{entry_id}",
+            summary="One posting with its voucher, settlement, authorisation, bill and source")
+def transaction_detail(account_id: str, entry_id: str, session: Session = Depends(db)):
+    from cms.services.txn_detail import transaction_detail as detail
+
+    d = detail(session, account_id, entry_id)
+    return {
+        "entry": s.entry(d.entry),
+        "voucher": {**s.voucher(d.voucher), "entries": [s.entry(e) for e in d.legs]},
+        "settlement": s.settlement(d.settlement) if d.settlement is not None else None,
+        "authorisation": s.authorisation(d.authorisation) if d.authorisation is not None else None,
+        "bill": s.bill(d.bill) if d.bill is not None else None,
+        "source": d.source,
+    }
 
 
 @router.get("/accounts/{account_id}/vouchers", summary="Vouchers with their lines")

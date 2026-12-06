@@ -1,0 +1,66 @@
+code: EMAIL_ADDRESS_CHANGE
+kind: request
+version: 1
+route_hint: change only the e-mail address on the account
+intent: Change the e-mail address registered on the account; it is used for future statements and messages.
+journeys:
+- servicing.contact_change
+preconditions:
+  verification: required
+required:
+- field: email
+  type: text
+  source: caller
+  ask: What is the new e-mail address? Please say it one character at a time, saying at and dot as words.
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: collect
+  do: 'The transcript hides e-mails and mobile numbers (p***@gmail.com): never use a value with a star. Ask the caller to
+    say the new e-mail one character at a time, with at and dot as words, build it from that, then raise the request.'
+- step: raise_request
+  tool: log_service_request
+  do: 'Call log_service_request with EMAIL_ADDRESS_CHANGE, parameters_json {"email": ...} (the key must be named email),
+    and the reason in the caller''s words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.'
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Runs the confirmed change once and reports the outcome from the operation record.
+decision_rules:
+- when: the address does not look like an e-mail (no at sign or no dot after it)
+  then: ask
+  note: Ask for it again, letter by letter.
+- when: the caller asks what e-mail is on record
+  then: explain
+  note: Never read it in full; say only the first letter and the provider (for example p***@gmail.com).
+- when: the caller also wants the mobile number changed
+  then: offer
+  note: Use CONTACT_UPDATE for the mobile number.
+confirmation:
+  template: EMAIL_ADDRESS_CHANGE
+  args:
+    email:
+      field: email
+      render: text
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: EMAIL_ADDRESS_CHANGE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The new e-mail is used for future statements and messages; earlier ones are not re-sent unless asked.
+examples:
+  valid:
+  - parameters:
+      email: new.address@example.com

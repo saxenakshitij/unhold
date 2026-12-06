@@ -1,0 +1,77 @@
+code: ACCOUNT_BLOCK_UNBLOCK
+kind: request
+version: 1
+route_hint: account-level block or unblock via a team; prefer the freeze and unfreeze codes when they fit
+intent: Block or unblock the account through the team-approved route, when the caller asks for it in those words.
+journeys:
+- servicing.freeze_account
+preconditions:
+  verification: required
+required:
+- field: action
+  type: enum
+  values:
+  - BLOCK
+  - UNBLOCK
+  source: caller
+  ask: Do you want the account blocked, or unblocked?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: check_status
+  tool: get_account_overview
+  do: 'Look at block_codes. To block: if already blocked, finish with status DENIED. To unblock: if nothing is blocked,
+    finish with status DENIED. Raise nothing in those cases.'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with ACCOUNT_BLOCK_UNBLOCK, parameters_json with action BLOCK or UNBLOCK, and the reason
+    in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller wants the account frozen right now
+  then: offer
+  note: 'Prefer ACCOUNT_TEMP_BLOCK: it takes effect at once.'
+- when: the caller wants a freeze they put on lifted
+  then: offer
+  note: Prefer ACCOUNT_UNBLOCK.
+- when: the account is already in the state asked for
+  then: explain
+  note: Finish with status DENIED and say so.
+confirmation:
+  template: ACCOUNT_BLOCK_UNBLOCK
+  variants:
+  - suffix: UNBLOCK
+    when:
+      action: UNBLOCK
+  - suffix: BLOCK
+  args:
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: ACCOUNT_BLOCK_UNBLOCK
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A team approves the change. Overlaps ACCOUNT_TEMP_BLOCK and ACCOUNT_UNBLOCK; built as today, and an approved
+  unblock lifts every active block (reported as an open issue).
+examples:
+  valid:
+  - parameters:
+      action: BLOCK
+  - parameters:
+      action: UNBLOCK
+    setup:
+    - account_frozen

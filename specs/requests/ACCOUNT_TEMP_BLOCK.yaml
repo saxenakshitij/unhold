@@ -1,0 +1,62 @@
+code: ACCOUNT_TEMP_BLOCK
+kind: request
+version: 1
+route_hint: freeze the whole account and every card on it now, not one card
+intent: Freeze the whole account at once so that none of its cards can be used, until the customer asks for it to be lifted.
+journeys:
+- servicing.freeze_account
+preconditions:
+  verification: required
+  account:
+  - the account is not already frozen
+required:
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: check_status
+  tool: get_account_overview
+  do: Look at block_codes. If the account is already frozen, finish with status DENIED and say so; raise nothing. Do not
+    ask why the caller wants the freeze.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with ACCOUNT_TEMP_BLOCK and the reason in the caller's words (or 'customer asked to freeze
+    the account'). It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Runs the confirmed change once and reports the outcome from the operation record.
+decision_rules:
+- when: the caller means one card, or the card is lost or stolen
+  then: offer
+  note: 'Use CARD_BLOCK (lost or stolen) or TEMP_CARD_BLOCK_UNBLOCK (pause): the freeze stops every card on the account.'
+- when: the account is already frozen
+  then: explain
+  note: Finish with status DENIED and say it is already frozen; offer to ask for it to be lifted if they want.
+- when: the caller asks how to lift it
+  then: explain
+  note: 'Lifting needs approval from our team: say so, and use ACCOUNT_UNBLOCK only if they ask for it now.'
+confirmation:
+  template: ACCOUNT_TEMP_BLOCK
+  args:
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: ACCOUNT_TEMP_BLOCK
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The freeze takes effect at once and stops all cards; lifting it needs approval from a team. Verification is required
+  today; whether a freeze may precede verification is an open question in the agent sheet.
+examples:
+  valid:
+  - parameters: {}

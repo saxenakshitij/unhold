@@ -1,0 +1,63 @@
+code: ACCOUNT_UNBLOCK
+kind: request
+version: 1
+route_hint: lift a freeze the customer put on the account; a team approves it
+intent: Ask for a freeze the customer put on the account to be lifted; a team approves it.
+journeys:
+- servicing.freeze_account
+preconditions:
+  verification: required
+  account:
+  - the account has a temporary freeze to lift
+required:
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: check_status
+  tool: get_account_overview
+  do: Look at block_codes. If the account has no temporary freeze (ACCOUNT_TEMP_BLOCK), finish with status DENIED and say
+    there is nothing to lift; raise nothing. A block the bank applied cannot be lifted here.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with ACCOUNT_UNBLOCK and the reason in the caller's words. It returns NEEDS_CONFIRMATION;
+    finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the account has no temporary freeze
+  then: explain
+  note: Finish with status DENIED and say there is nothing to lift.
+- when: the account has a block the bank applied (not the caller's freeze)
+  then: hand_off
+  note: Never promise it can be lifted; a colleague can look at it.
+- when: the caller asks how long it takes
+  then: explain
+  note: Say it needs approval from our team and give the time from the read-back; never promise approval.
+confirmation:
+  template: ACCOUNT_UNBLOCK
+  args:
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: ACCOUNT_UNBLOCK
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A team approves lifting the freeze; the cards work again only once it is lifted.
+examples:
+  valid:
+  - parameters: {}
+    setup:
+    - account_frozen

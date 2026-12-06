@@ -1,0 +1,82 @@
+code: CONTACT_UPDATE
+kind: request
+version: 1
+route_hint: change the registered mobile number (and the e-mail with it if given)
+intent: Change the registered mobile number, and the e-mail with it if the caller gives one.
+journeys:
+- servicing.contact_change
+preconditions:
+  verification: required
+required:
+- field: mobile
+  type: text
+  source: caller
+  ask: What is the new mobile number? Please say it one digit at a time.
+- field: email
+  type: text
+  source: caller
+  optional: true
+  ask: What is the new e-mail address, if you want that changed too?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: collect
+  do: 'The transcript hides mobile numbers and e-mails (******3210): never use a masked value. Ask for the new number one
+    digit at a time, exactly ten digits (ask again if not). Take an e-mail the same way, only if offered. E-mail alone is
+    EMAIL_ADDRESS_CHANGE.'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with CONTACT_UPDATE, parameters_json with the keys mobile (and email if given), and the reason
+    in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Runs the confirmed change once and reports the outcome from the operation record.
+decision_rules:
+- when: the caller wants only the e-mail changed
+  then: offer
+  note: Use EMAIL_ADDRESS_CHANGE.
+- when: the number is not ten digits
+  then: ask
+  note: Ask for it again, digit by digit; never guess a digit.
+- when: the caller asks what number is on record
+  then: explain
+  note: Never read it in full; say only the last four digits.
+confirmation:
+  template: CONTACT_UPDATE
+  variants:
+  - suffix: BOTH
+    present: email
+  - suffix: MOBILE
+  args:
+    mobile:
+      field: mobile
+      render: digits
+    email:
+      field: email
+      render: text
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CONTACT_UPDATE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The new number is used for future calls and messages; the caller may be asked to verify with it next time.
+examples:
+  valid:
+  - parameters:
+      mobile: '9876543210'
+  - parameters:
+      mobile: '9876543210'
+      email: new.address@example.com

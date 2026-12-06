@@ -1,0 +1,106 @@
+code: PERMANENT_ADDRESS_CHANGE
+kind: request
+version: 1
+route_hint: moved house for good; the permanent address changes and needs address proof
+intent: Change the permanent address on the account after a house move; it is checked against address proof the caller has
+  uploaded outside the call.
+journeys:
+- servicing.address_permanent
+preconditions:
+  verification: required
+  account:
+  - address proof has been uploaded outside the call and its reference is known
+required:
+- field: line1
+  type: text
+  source: caller
+  ask: What is the first line of the address, the house or flat number and the street?
+- field: city
+  type: text
+  source: caller
+  ask: Which city is it?
+- field: state
+  type: text
+  source: caller
+  ask: Which state is it?
+- field: pincode
+  type: text
+  source: caller
+  ask: What is the six-digit pincode?
+- field: proof_ref
+  type: text
+  source: caller
+  ask: Please tell me the reference number you got when you uploaded your address proof in the app.
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: collect
+  do: 'Take every field the caller already said, in any turn of this call (the first request too), and ask only for what
+    is still missing, one at a time: line 1, city, state, six-digit pincode, then the address proof reference number.'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with PERMANENT_ADDRESS_CHANGE, parameters_json with line1, city, state, pincode and proof_ref,
+    and the reason in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller has no proof reference
+  then: explain
+  note: Raise nothing. Finish with status DENIED and say the address proof is uploaded in the app or given at a branch first;
+    a reference number is then needed.
+- when: the caller wants the new address used right now for deliveries
+  then: offer
+  note: Use TEMPORARY_ADDRESS_CHANGE as well, if they ask.
+- when: the pincode is not six digits
+  then: ask
+  note: Ask for it again; never guess a digit.
+- when: the caller asks when the change will be done
+  then: explain
+  note: Say it needs a team to check the proof and give the time from the outcome; never promise it will be approved.
+confirmation:
+  template: PERMANENT_ADDRESS_CHANGE
+  args:
+    line1:
+      field: line1
+      render: text
+    city:
+      field: city
+      render: text
+    state:
+      field: state
+      render: text
+    pincode:
+      field: pincode
+      render: digits
+    proof:
+      field: proof_ref
+      render: text
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: PERMANENT_ADDRESS_CHANGE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A team checks the address proof before the permanent address changes; no promise is made. Overlaps ADDRESS_CHANGE
+  (PD-07, undecided).
+examples:
+  valid:
+  - parameters:
+      line1: 14 MG Road
+      city: Pune
+      state: Maharashtra
+      pincode: '411001'
+      proof_ref: PRF123456

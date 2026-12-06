@@ -37,3 +37,18 @@ PAYMENT_NOT_REFLECTED: Main darj karunga ki aapka {amount} ka payment, reference
 BLOCK_CODE_DISPUTE: Main darj karunga ki aapke account par lagi rok nahi lagni chahiye thi, taaki hamari card operations team uski review kar sake. {effect} Kya main aage badhoon?
 BUREAU_DISPUTE: Main {period} ke liye jo report hua hai, uska dispute darj karunga, taaki hamari disputes team uski review kar sake. Main yeh nahi keh sakta ki kuch badlega ya nahi. {effect} Kya main aage badhoon?
 SERVICE_QUALITY: Main aapko mili service ke baare mein shikayat darj karunga, taaki hamari service quality team use dekh sake. {effect} Kya main aage badhoon?
+ADDRESS_CHANGE: Main aapka address badal kar {line1}, {city}, {state}, pincode {pincode} kar dunga. {effect} Kya main aage badhoon?
+TEMPORARY_ADDRESS_CHANGE: Main {line1}, {city}, {state}, pincode {pincode} ko delivery aur letters ke liye aapka temporary address bana dunga. Aapka permanent address waisa hi rahega. {effect} Kya main aage badhoon?
+PERMANENT_ADDRESS_CHANGE: Main aapka permanent address badal kar {line1}, {city}, {state}, pincode {pincode} karne ka request karunga, address proof ka reference number {proof} hai. {effect} Kya main aage badhoon?
+EMAIL_ADDRESS_CHANGE: Main aapka registered email badal kar {email} kar dunga. Yeh aage ke statements aur messages ke liye use hoga. {effect} Kya main aage badhoon?
+CONTACT_UPDATE_MOBILE: Main aapka registered mobile number badal kar {mobile} kar dunga. Yeh aage ki calls aur messages ke liye use hoga. {effect} Kya main aage badhoon?
+CONTACT_UPDATE_BOTH: Main aapka registered mobile number badal kar {mobile} aur email badal kar {email} kar dunga. Ye aage ki calls aur messages ke liye use honge. {effect} Kya main aage badhoon?
+STATEMENT_RETRIGGER: Main aapka latest statement aapke registered email par dobara bhej dunga. {effect} Kya main aage badhoon?
+DUPLICATE_STATEMENT: Main aapke {month} ke statement ki copy aapke registered email par bhej dunga. {effect} Kya main aage badhoon?
+NOC_CLOSURE_CERTIFICATE: Main aapke band account ke liye no-objection certificate ka request karunga. {effect} Kya main aage badhoon?
+ACCOUNT_CLOSURE: Account close karna permanent hota hai aur ise wapas nahi kiya ja sakta, aur is par laga har card hamesha ke liye band ho jayega. Main ise close karne ka request karunga. {effect} Kya main aage badhoon?
+ACCOUNT_TEMP_BLOCK: Main aapka poora account freeze kar dunga, isliye is par laga har card freeze hatne tak nahi chalega. Freeze hatane ke liye hamari team ki approval chahiye hoti hai. {effect} Kya main aage badhoon?
+ACCOUNT_UNBLOCK: Main aapke account ka freeze hatane ka request karunga, taaki freeze hatte hi aapke cards phir chal sakein. {effect} Kya main aage badhoon?
+ACCOUNT_BLOCK_UNBLOCK_BLOCK: Main aapka poora account block karne ka request karunga, isse is par laga har card band ho jayega. {effect} Kya main aage badhoon?
+ACCOUNT_BLOCK_UNBLOCK_UNBLOCK: Main aapka account unblock karne ka request karunga. {effect} Kya main aage badhoon?
+SURPLUS_WITHDRAWAL: Main aapke extra payment mein se {amount} aapke {bank} account mein, jiske last four digits {last4} hain, wapas bhejne ka request karunga. {effect} Kya main aage badhoon?

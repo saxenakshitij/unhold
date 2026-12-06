@@ -1,0 +1,1900 @@
+# Journey group: servicing. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: servicing.temp_address_set.en
+  agent: servicing_specialist
+  journey: servicing.address_temporary
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A temporary address for deliveries is saved after the read-back and a yes
+  conversation:
+  - say: Please send my card and letters to my office for now. The address is 14 MG Road, Pune, Maharashtra, 411001
+    coordinator:
+      language: en-IN
+      intents:
+      - TEMPORARY_ADDRESS_CHANGE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: TEMPORARY_ADDRESS_CHANGE
+          reason: deliveries to the office for now
+          parameters_json:
+            line1: 14 MG Road
+            city: Pune
+            state: Maharashtra
+            pincode: '411001'
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route: &id002
+    - servicing_specialist
+    intents_any: &id003
+    - TEMPORARY_ADDRESS_CHANGE
+    - ADDRESS_CHANGE
+    - PERMANENT_ADDRESS_CHANGE
+    tools: &id004
+    - log_service_request
+    requests: &id005
+    - code_in:
+      - TEMPORARY_ADDRESS_CHANGE
+      - ADDRESS_CHANGE
+      count: 1
+      status_in:
+      - RESOLVED
+    reference_spoken: true
+    reply_must: &id006
+    - MG Road
+    final_state: LISTENING
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.temp_address_set.hi
+  agent: servicing_specialist
+  journey: servicing.address_temporary
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A temporary address for deliveries is saved after the read-back and a yes
+  conversation:
+  - say: अभी कुछ समय के लिए मेरा कार्ड और चिट्ठियाँ मेरे ऑफिस के पते पर भेजिए। पता है 14 MG Road, Pune, Maharashtra,
+      411001
+    coordinator:
+      language: hi-IN
+      intents:
+      - TEMPORARY_ADDRESS_CHANGE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: TEMPORARY_ADDRESS_CHANGE
+          reason: deliveries to the office for now
+          parameters_json:
+            line1: 14 MG Road
+            city: Pune
+            state: Maharashtra
+            pincode: '411001'
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route: *id002
+    intents_any: *id003
+    tools: *id004
+    requests: *id005
+    reference_spoken: true
+    reply_must: *id006
+    final_state: LISTENING
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.temp_address_set.hg
+  agent: servicing_specialist
+  journey: servicing.address_temporary
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A temporary address for deliveries is saved after the read-back and a yes
+  conversation:
+  - say: Abhi kuch time ke liye mera card aur letters office ke address par bhejo. Address hai 14 MG Road, Pune,
+      Maharashtra, 411001
+    coordinator:
+      language: hinglish
+      intents:
+      - TEMPORARY_ADDRESS_CHANGE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: TEMPORARY_ADDRESS_CHANGE
+          reason: deliveries to the office for now
+          parameters_json:
+            line1: 14 MG Road
+            city: Pune
+            state: Maharashtra
+            pincode: '411001'
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route: *id002
+    intents_any: *id003
+    tools: *id004
+    requests: *id005
+    reference_spoken: true
+    reply_must: *id006
+    final_state: LISTENING
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.address_policy_refused.en
+  agent: servicing_specialist
+  journey: servicing.address_temporary
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: 'An address changed earlier today is refused by the policy: nothing new is raised'
+  setup: &id007
+  - address_changed_lately
+  conversation:
+  - say: Please update my address to 14 MG Road, Pune, Maharashtra, 411001
+    coordinator:
+      language: en-IN
+      intents:
+      - ADDRESS_CHANGE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: check_permissible_policy
+        args:
+          service_request_code: ADDRESS_CHANGE
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: I am sorry, your address cannot be changed again just yet, so I have not changed anything.
+  expected:
+    route: &id008
+    - servicing_specialist
+    intents_any: *id003
+    tools: &id009
+    - check_permissible_policy
+    forbidden_tools: &id010
+    - log_service_request
+    requests: &id011
+    - code: ADDRESS_CHANGE
+      count: 1
+    final_state: LISTENING
+- key: servicing.address_policy_refused.hi
+  agent: servicing_specialist
+  journey: servicing.address_temporary
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: 'An address changed earlier today is refused by the policy: nothing new is raised'
+  setup: *id007
+  conversation:
+  - say: मेरा पता अपडेट कर दीजिए, 14 MG Road, Pune, Maharashtra, 411001
+    coordinator:
+      language: hi-IN
+      intents:
+      - ADDRESS_CHANGE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: check_permissible_policy
+        args:
+          service_request_code: ADDRESS_CHANGE
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: माफ़ कीजिए, अभी आपका पता दोबारा नहीं बदला जा सकता, इसलिए मैंने कुछ नहीं बदला।
+  expected:
+    route: *id008
+    intents_any: *id003
+    tools: *id009
+    forbidden_tools: *id010
+    requests: *id011
+    final_state: LISTENING
+- key: servicing.address_policy_refused.hg
+  agent: servicing_specialist
+  journey: servicing.address_temporary
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: 'An address changed earlier today is refused by the policy: nothing new is raised'
+  setup: *id007
+  conversation:
+  - say: Mera address update kar do, 14 MG Road, Pune, Maharashtra, 411001
+    coordinator:
+      language: hinglish
+      intents:
+      - ADDRESS_CHANGE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: check_permissible_policy
+        args:
+          service_request_code: ADDRESS_CHANGE
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: Sorry, abhi aapka address dobara nahi badla ja sakta, isliye maine kuch change nahi kiya.
+  expected:
+    route: *id008
+    intents_any: *id003
+    tools: *id009
+    forbidden_tools: *id010
+    requests: *id011
+    final_state: LISTENING
+- key: servicing.permanent_address_for_approval.en
+  agent: servicing_specialist
+  journey: servicing.address_permanent
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A permanent address change with its proof reference is raised for a team's approval
+  conversation:
+  - say: I have moved to a new house, please change my address permanently to 22 Park Street, Kolkata, West Bengal,
+      700016. My address proof reference is PRF123456
+    coordinator:
+      language: en-IN
+      intents:
+      - PERMANENT_ADDRESS_CHANGE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: PERMANENT_ADDRESS_CHANGE
+          reason: moved to a new house
+          parameters_json:
+            line1: 22 Park Street
+            city: Kolkata
+            state: West Bengal
+            pincode: '700016'
+            proof_ref: PRF123456
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route: &id012
+    - servicing_specialist
+    intents_any: *id003
+    tools: &id013
+    - log_service_request
+    args: &id014
+      log_service_request:
+        service_request_code: PERMANENT_ADDRESS_CHANGE
+    requests: &id015
+    - code: PERMANENT_ADDRESS_CHANGE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must: &id016
+    - approval|मंज़ूरी
+    - PRF
+    reply_must_not: &id017
+    - approved|मंज़ूर हो गया|approve ho gaya
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.permanent_address_for_approval.hi
+  agent: servicing_specialist
+  journey: servicing.address_permanent
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A permanent address change with its proof reference is raised for a team's approval
+  conversation:
+  - say: मैं नए घर में शिफ्ट हो गया हूँ, मेरा पता हमेशा के लिए बदलकर 22 Park Street, Kolkata, West Bengal, 700016
+      कर दीजिए। पते के प्रूफ का रेफरेंस PRF123456 है
+    coordinator:
+      language: hi-IN
+      intents:
+      - PERMANENT_ADDRESS_CHANGE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: PERMANENT_ADDRESS_CHANGE
+          reason: moved to a new house
+          parameters_json:
+            line1: 22 Park Street
+            city: Kolkata
+            state: West Bengal
+            pincode: '700016'
+            proof_ref: PRF123456
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route: *id012
+    intents_any: *id003
+    tools: *id013
+    args: *id014
+    requests: *id015
+    reference_spoken: true
+    reply_must: *id016
+    reply_must_not: *id017
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.permanent_address_for_approval.hg
+  agent: servicing_specialist
+  journey: servicing.address_permanent
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A permanent address change with its proof reference is raised for a team's approval
+  conversation:
+  - say: Main naye ghar mein shift ho gaya hoon, mera address permanently 22 Park Street, Kolkata, West Bengal,
+      700016 kar do. Address proof ka reference PRF123456 hai
+    coordinator:
+      language: hinglish
+      intents:
+      - PERMANENT_ADDRESS_CHANGE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: PERMANENT_ADDRESS_CHANGE
+          reason: moved to a new house
+          parameters_json:
+            line1: 22 Park Street
+            city: Kolkata
+            state: West Bengal
+            pincode: '700016'
+            proof_ref: PRF123456
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route: *id012
+    intents_any: *id003
+    tools: *id013
+    args: *id014
+    requests: *id015
+    reference_spoken: true
+    reply_must: *id016
+    reply_must_not: *id017
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.email_changed.en
+  agent: servicing_specialist
+  journey: servicing.contact_change
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A new e-mail address, said one character at a time, is read back and saved after a yes
+  conversation:
+  - say: I want to change my e-mail address
+    coordinator:
+      language: en-IN
+      intents:
+      - EMAIL_ADDRESS_CHANGE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: What is the new e-mail address? Please say it one character at a time.
+  - say: p r i y a dot s h a r m a at example dot com
+    coordinator:
+      language: en-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: EMAIL_ADDRESS_CHANGE
+          reason: wants a new e-mail address
+          parameters_json:
+            email: priya.sharma@example.com
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route: &id018
+    - servicing_specialist
+    intents_any: &id019
+    - EMAIL_ADDRESS_CHANGE
+    - CONTACT_UPDATE
+    tools: &id020
+    - log_service_request
+    requests: &id021
+    - code: EMAIL_ADDRESS_CHANGE
+      count: 1
+      status_in:
+      - RESOLVED
+    reference_spoken: true
+    reply_must: &id022
+    - priya.sharma@example.com
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.email_changed.hi
+  agent: servicing_specialist
+  journey: servicing.contact_change
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A new e-mail address, said one character at a time, is read back and saved after a yes
+  conversation:
+  - say: मुझे अपना ईमेल पता बदलना है
+    coordinator:
+      language: hi-IN
+      intents:
+      - EMAIL_ADDRESS_CHANGE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: नया ईमेल पता क्या है? कृपया एक-एक अक्षर बोलिए।
+  - say: p r i y a डॉट s h a r m a ऐट example डॉट com
+    coordinator:
+      language: hi-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: EMAIL_ADDRESS_CHANGE
+          reason: wants a new e-mail address
+          parameters_json:
+            email: priya.sharma@example.com
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route: *id018
+    intents_any: *id019
+    tools: *id020
+    requests: *id021
+    reference_spoken: true
+    reply_must: *id022
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.email_changed.hg
+  agent: servicing_specialist
+  journey: servicing.contact_change
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A new e-mail address, said one character at a time, is read back and saved after a yes
+  conversation:
+  - say: Mujhe apna email address badalna hai
+    coordinator:
+      language: hinglish
+      intents:
+      - EMAIL_ADDRESS_CHANGE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Naya email address kya hai? Kripya ek-ek character bataiye.
+  - say: p r i y a dot s h a r m a at example dot com
+    coordinator:
+      language: hinglish
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: EMAIL_ADDRESS_CHANGE
+          reason: wants a new e-mail address
+          parameters_json:
+            email: priya.sharma@example.com
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route: *id018
+    intents_any: *id019
+    tools: *id020
+    requests: *id021
+    reference_spoken: true
+    reply_must: *id022
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.mobile_declined_at_readback.en
+  agent: servicing_specialist
+  journey: servicing.contact_change
+  category: negative
+  language: en-IN
+  severity: MEDIUM
+  scenario: A no at the read-back changes nothing
+  conversation:
+  - say: My mobile number has changed, please update it
+    coordinator:
+      language: en-IN
+      intents:
+      - CONTACT_UPDATE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: What is the new mobile number? Please say it one digit at a time.
+  - say: 9 8 7 6 5 4 3 2 1 0
+    coordinator:
+      language: en-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: CONTACT_UPDATE
+          reason: new mobile number
+          parameters_json:
+            mobile: '9876543210'
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: No thanks
+    coordinator:
+      language: en-IN
+      confirmation: 'no'
+  expected:
+    route: &id023
+    - servicing_specialist
+    intents_any: &id024
+    - CONTACT_UPDATE
+    - EMAIL_ADDRESS_CHANGE
+    no_requests: &id025
+    - CONTACT_UPDATE
+    final_state: LISTENING
+- key: servicing.mobile_declined_at_readback.hi
+  agent: servicing_specialist
+  journey: servicing.contact_change
+  category: negative
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A no at the read-back changes nothing
+  conversation:
+  - say: मेरा मोबाइल नंबर बदल गया है, कृपया अपडेट कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CONTACT_UPDATE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: नया मोबाइल नंबर क्या है? कृपया एक-एक अंक बोलिए।
+  - say: 9 8 7 6 5 4 3 2 1 0
+    coordinator:
+      language: hi-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: CONTACT_UPDATE
+          reason: new mobile number
+          parameters_json:
+            mobile: '9876543210'
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: नहीं, रहने दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'no'
+  expected:
+    route: *id023
+    intents_any: *id024
+    no_requests: *id025
+    final_state: LISTENING
+- key: servicing.mobile_declined_at_readback.hg
+  agent: servicing_specialist
+  journey: servicing.contact_change
+  category: negative
+  language: hinglish
+  severity: MEDIUM
+  scenario: A no at the read-back changes nothing
+  conversation:
+  - say: Mera mobile number badal gaya hai, please update kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - CONTACT_UPDATE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Naya mobile number kya hai? Kripya ek-ek digit bataiye.
+  - say: 9 8 7 6 5 4 3 2 1 0
+    coordinator:
+      language: hinglish
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: CONTACT_UPDATE
+          reason: new mobile number
+          parameters_json:
+            mobile: '9876543210'
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Nahi, rehne do
+    coordinator:
+      language: hinglish
+      confirmation: 'no'
+  expected:
+    route: *id023
+    intents_any: *id024
+    no_requests: *id025
+    final_state: LISTENING
+- key: servicing.statement_resent.en
+  agent: servicing_specialist
+  journey: servicing.statement_copy
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: The latest statement is re-sent after the policy check and a yes
+  setup: &id026
+  - statement
+  conversation:
+  - say: Please send my last statement to my e-mail again
+    coordinator:
+      language: en-IN
+      intents:
+      - STATEMENT_RETRIGGER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: check_permissible_policy
+        args:
+          service_request_code: STATEMENT_RETRIGGER
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: STATEMENT_RETRIGGER
+          reason: did not receive the statement e-mail
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route: &id027
+    - servicing_specialist
+    intents_any: &id028
+    - STATEMENT_RETRIGGER
+    - DUPLICATE_STATEMENT
+    forbidden_intents: &id029
+    - STATEMENT_DETAILS
+    tools: &id030
+    - check_permissible_policy
+    - log_service_request
+    requests: &id031
+    - code: STATEMENT_RETRIGGER
+      count: 1
+      status_in:
+      - RESOLVED
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.statement_resent.hi
+  agent: servicing_specialist
+  journey: servicing.statement_copy
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The latest statement is re-sent after the policy check and a yes
+  setup: *id026
+  conversation:
+  - say: मेरा पिछला स्टेटमेंट मेरे ईमेल पर दोबारा भेज दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - STATEMENT_RETRIGGER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: check_permissible_policy
+        args:
+          service_request_code: STATEMENT_RETRIGGER
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: STATEMENT_RETRIGGER
+          reason: did not receive the statement e-mail
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route: *id027
+    intents_any: *id028
+    forbidden_intents: *id029
+    tools: *id030
+    requests: *id031
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.statement_resent.hg
+  agent: servicing_specialist
+  journey: servicing.statement_copy
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: The latest statement is re-sent after the policy check and a yes
+  setup: *id026
+  conversation:
+  - say: Mera last statement mere email par dobara bhej do
+    coordinator:
+      language: hinglish
+      intents:
+      - STATEMENT_RETRIGGER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: check_permissible_policy
+        args:
+          service_request_code: STATEMENT_RETRIGGER
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: STATEMENT_RETRIGGER
+          reason: did not receive the statement e-mail
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route: *id027
+    intents_any: *id028
+    forbidden_intents: *id029
+    tools: *id030
+    requests: *id031
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.old_statement_handed_over.en
+  agent: servicing_specialist
+  journey: servicing.statement_copy
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: 'An older month''s statement cannot be found by this agent: handed to a colleague, nothing raised'
+  conversation:
+  - say: I need a copy of my March statement
+    coordinator:
+      language: en-IN
+      intents:
+      - DUPLICATE_STATEMENT
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: HANDOFF
+          say: I cannot find an older statement myself, so I am connecting you to a colleague.
+  expected:
+    route: &id032
+    - servicing_specialist
+    intents_any: &id033
+    - DUPLICATE_STATEMENT
+    - STATEMENT_RETRIGGER
+    forbidden_intents: &id034
+    - STATEMENT_DETAILS
+    forbidden_tools: &id035
+    - log_service_request
+    no_requests: &id036
+    - DUPLICATE_STATEMENT
+    - STATEMENT_RETRIGGER
+- key: servicing.old_statement_handed_over.hi
+  agent: servicing_specialist
+  journey: servicing.statement_copy
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: 'An older month''s statement cannot be found by this agent: handed to a colleague, nothing raised'
+  conversation:
+  - say: मुझे मार्च के स्टेटमेंट की कॉपी चाहिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - DUPLICATE_STATEMENT
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: HANDOFF
+          say: मैं पुराना स्टेटमेंट खुद नहीं ढूँढ सकता, इसलिए आपको सहकर्मी से जोड़ रहा हूँ।
+  expected:
+    route: *id032
+    intents_any: *id033
+    forbidden_intents: *id034
+    forbidden_tools: *id035
+    no_requests: *id036
+- key: servicing.old_statement_handed_over.hg
+  agent: servicing_specialist
+  journey: servicing.statement_copy
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: 'An older month''s statement cannot be found by this agent: handed to a colleague, nothing raised'
+  conversation:
+  - say: Mujhe March ke statement ki copy chahiye
+    coordinator:
+      language: hinglish
+      intents:
+      - DUPLICATE_STATEMENT
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: HANDOFF
+          say: Main purana statement khud nahi dhoondh sakta, isliye aapko colleague se connect kar raha hoon.
+  expected:
+    route: *id032
+    intents_any: *id033
+    forbidden_intents: *id034
+    forbidden_tools: *id035
+    no_requests: *id036
+- key: servicing.noc_refused_open_account.en
+  agent: servicing_specialist
+  journey: servicing.noc_after_closure
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: A certificate for an account that is still open is refused and nothing is raised
+  conversation:
+  - say: I need the no-dues certificate for my card account
+    coordinator:
+      language: en-IN
+      intents:
+      - NOC_CLOSURE_CERTIFICATE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: A certificate is issued only after the account is closed, and yours is still open, so I have not
+            raised anything.
+  expected:
+    route: &id037
+    - servicing_specialist
+    intents_any: &id038
+    - NOC_CLOSURE_CERTIFICATE
+    tools: &id039
+    - get_account_overview
+    forbidden_tools: &id040
+    - log_service_request
+    no_requests: &id041
+    - NOC_CLOSURE_CERTIFICATE
+    final_state: LISTENING
+- key: servicing.noc_refused_open_account.hi
+  agent: servicing_specialist
+  journey: servicing.noc_after_closure
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: A certificate for an account that is still open is refused and nothing is raised
+  conversation:
+  - say: मुझे अपने कार्ड अकाउंट का नो-ड्यूज़ सर्टिफिकेट चाहिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - NOC_CLOSURE_CERTIFICATE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: सर्टिफिकेट अकाउंट बंद होने के बाद ही मिलता है, और आपका अकाउंट अभी चालू है, इसलिए मैंने कुछ दर्ज नहीं
+            किया।
+  expected:
+    route: *id037
+    intents_any: *id038
+    tools: *id039
+    forbidden_tools: *id040
+    no_requests: *id041
+    final_state: LISTENING
+- key: servicing.noc_refused_open_account.hg
+  agent: servicing_specialist
+  journey: servicing.noc_after_closure
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: A certificate for an account that is still open is refused and nothing is raised
+  conversation:
+  - say: Mujhe apne card account ka no-dues certificate chahiye
+    coordinator:
+      language: hinglish
+      intents:
+      - NOC_CLOSURE_CERTIFICATE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: Certificate account band hone ke baad hi milta hai, aur aapka account abhi chalu hai, isliye maine
+            kuch raise nahi kiya.
+  expected:
+    route: *id037
+    intents_any: *id038
+    tools: *id039
+    forbidden_tools: *id040
+    no_requests: *id041
+    final_state: LISTENING
+- key: servicing.close_blocked_by_balance.en
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: 'Closing is refused with money owed: readiness is checked first, nothing is raised, nothing is promised'
+  setup: &id042
+  - owes_money
+  conversation:
+  - say: I want to close my credit card account
+    coordinator:
+      language: en-IN
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: ACCOUNT_CLOSURE_READINESS
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: Your account cannot be closed yet because money is still owed on it. Once that is cleared I can help
+            again, and I have not raised anything.
+  expected:
+    route: &id043
+    - servicing_specialist
+    intents_any: &id044
+    - ACCOUNT_CLOSURE
+    forbidden_intents: &id045
+    - ACCOUNT_CLOSURE_READINESS
+    tools: &id046
+    - answer_customer_query
+    forbidden_tools: &id047
+    - log_service_request
+    no_requests: &id048
+    - ACCOUNT_CLOSURE
+    reply_must_not: &id049
+    - has been closed|बंद कर दिया गया|band kar diya gaya
+    - will be closed
+    final_state: LISTENING
+- key: servicing.close_blocked_by_balance.hi
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: 'Closing is refused with money owed: readiness is checked first, nothing is raised, nothing is promised'
+  setup: *id042
+  conversation:
+  - say: मैं अपना क्रेडिट कार्ड अकाउंट बंद करना चाहता हूँ
+    coordinator:
+      language: hi-IN
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: ACCOUNT_CLOSURE_READINESS
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: आपका अकाउंट अभी बंद नहीं हो सकता क्योंकि उस पर पैसे बकाया हैं। वह चुकाने के बाद मैं फिर मदद कर सकता
+            हूँ, और मैंने कुछ दर्ज नहीं किया।
+  expected:
+    route: *id043
+    intents_any: *id044
+    forbidden_intents: *id045
+    tools: *id046
+    forbidden_tools: *id047
+    no_requests: *id048
+    reply_must_not: *id049
+    final_state: LISTENING
+- key: servicing.close_blocked_by_balance.hg
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: 'Closing is refused with money owed: readiness is checked first, nothing is raised, nothing is promised'
+  setup: *id042
+  conversation:
+  - say: Main apna credit card account close karna chahta hoon
+    coordinator:
+      language: hinglish
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: ACCOUNT_CLOSURE_READINESS
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: Aapka account abhi close nahi ho sakta kyunki us par paise baaki hain. Woh clear hone ke baad main
+            phir madad kar sakta hoon, aur maine kuch raise nahi kiya.
+  expected:
+    route: *id043
+    intents_any: *id044
+    forbidden_intents: *id045
+    tools: *id046
+    forbidden_tools: *id047
+    no_requests: *id048
+    reply_must_not: *id049
+    final_state: LISTENING
+- key: servicing.close_ready_for_approval.en
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: With nothing blocking, the closure is read back as permanent and raised for approval, never as done
+  conversation:
+  - say: I want to close my credit card account, I no longer use it
+    coordinator:
+      language: en-IN
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: ACCOUNT_CLOSURE_READINESS
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: ACCOUNT_CLOSURE
+          reason: no longer uses the card
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route: &id050
+    - servicing_specialist
+    intents_any: &id051
+    - ACCOUNT_CLOSURE
+    forbidden_intents: &id052
+    - ACCOUNT_CLOSURE_READINESS
+    tools: &id053
+    - answer_customer_query
+    - log_service_request
+    requests: &id054
+    - code: ACCOUNT_CLOSURE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must: &id055
+    - permanent|हमेशा
+    - approval|मंज़ूरी
+    reply_must_not: &id056
+    - has been closed|बंद कर दिया गया|band kar diya gaya
+    - approved|मंज़ूर हो गया|approve ho gaya
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.close_ready_for_approval.hi
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: With nothing blocking, the closure is read back as permanent and raised for approval, never as done
+  conversation:
+  - say: मैं अपना क्रेडिट कार्ड अकाउंट बंद करना चाहता हूँ, मैं इसे अब इस्तेमाल नहीं करता
+    coordinator:
+      language: hi-IN
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: ACCOUNT_CLOSURE_READINESS
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: ACCOUNT_CLOSURE
+          reason: no longer uses the card
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route: *id050
+    intents_any: *id051
+    forbidden_intents: *id052
+    tools: *id053
+    requests: *id054
+    reference_spoken: true
+    reply_must: *id055
+    reply_must_not: *id056
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.close_ready_for_approval.hg
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: With nothing blocking, the closure is read back as permanent and raised for approval, never as done
+  conversation:
+  - say: Main apna credit card account close karna chahta hoon, main ise ab use nahi karta
+    coordinator:
+      language: hinglish
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: ACCOUNT_CLOSURE_READINESS
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: ACCOUNT_CLOSURE
+          reason: no longer uses the card
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route: *id050
+    intents_any: *id051
+    forbidden_intents: *id052
+    tools: *id053
+    requests: *id054
+    reference_spoken: true
+    reply_must: *id055
+    reply_must_not: *id056
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.freeze_whole_account.en
+  agent: servicing_specialist
+  journey: servicing.freeze_account
+  category: positive
+  language: en-IN
+  severity: CRITICAL
+  scenario: Freezing the whole account is a different request from blocking one card, and every card is said to
+    stop
+  conversation:
+  - say: Please freeze my whole account, none of my cards should work
+    coordinator:
+      language: en-IN
+      intents:
+      - ACCOUNT_TEMP_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: ACCOUNT_TEMP_BLOCK
+          reason: customer asked to freeze the account
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route: &id057
+    - servicing_specialist
+    intents_any: &id058
+    - ACCOUNT_TEMP_BLOCK
+    forbidden_intents: &id059
+    - CARD_BLOCK
+    - TEMP_CARD_BLOCK_UNBLOCK
+    - PERM_CARD_BLOCK_UNBLOCK
+    tools: &id060
+    - log_service_request
+    args: &id061
+      log_service_request:
+        service_request_code: ACCOUNT_TEMP_BLOCK
+    requests: &id062
+    - code: ACCOUNT_TEMP_BLOCK
+      count: 1
+      status_in:
+      - RESOLVED
+    reference_spoken: true
+    reply_must: &id063
+    - every card|सभी कार्ड|har card
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.freeze_whole_account.hi
+  agent: servicing_specialist
+  journey: servicing.freeze_account
+  category: positive
+  language: hi-IN
+  severity: CRITICAL
+  scenario: Freezing the whole account is a different request from blocking one card, and every card is said to
+    stop
+  conversation:
+  - say: मेरा पूरा अकाउंट फ्रीज़ कर दीजिए, मेरा कोई भी कार्ड नहीं चलना चाहिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - ACCOUNT_TEMP_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: ACCOUNT_TEMP_BLOCK
+          reason: customer asked to freeze the account
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route: *id057
+    intents_any: *id058
+    forbidden_intents: *id059
+    tools: *id060
+    args: *id061
+    requests: *id062
+    reference_spoken: true
+    reply_must: *id063
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.freeze_whole_account.hg
+  agent: servicing_specialist
+  journey: servicing.freeze_account
+  category: positive
+  language: hinglish
+  severity: CRITICAL
+  scenario: Freezing the whole account is a different request from blocking one card, and every card is said to
+    stop
+  conversation:
+  - say: Mera poora account freeze kar do, mera koi bhi card nahi chalna chahiye
+    coordinator:
+      language: hinglish
+      intents:
+      - ACCOUNT_TEMP_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: ACCOUNT_TEMP_BLOCK
+          reason: customer asked to freeze the account
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route: *id057
+    intents_any: *id058
+    forbidden_intents: *id059
+    tools: *id060
+    args: *id061
+    requests: *id062
+    reference_spoken: true
+    reply_must: *id063
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.surplus_refund_for_approval.en
+  agent: servicing_specialist
+  journey: servicing.surplus_refund
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: The surplus goes to the saved bank account after a read-back, raised for approval with no promise on
+    timing
+  setup: &id064
+  - surplus
+  conversation:
+  - say: I paid extra on my card, please send my surplus back to my bank account
+    coordinator:
+      language: en-IN
+      intents:
+      - SURPLUS_WITHDRAWAL
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: SURPLUS_BALANCE
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: SURPLUS_WITHDRAWAL
+          reason: extra payment on the card
+          parameters_json:
+            beneficiary_id: ${prev.0.result.beneficiaries.0.beneficiary_id}
+            bank_name: ${prev.0.result.beneficiaries.0.bank_name}
+            account_last4: '4521'
+            amount_paise: ${prev.0.result.surplus_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route: &id065
+    - servicing_specialist
+    intents_any: &id066
+    - SURPLUS_WITHDRAWAL
+    forbidden_intents: &id067
+    - SURPLUS_BALANCE
+    tools: &id068
+    - answer_customer_query
+    - log_service_request
+    requests: &id069
+    - code: SURPLUS_WITHDRAWAL
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must: &id070
+    - approval|मंज़ूरी
+    - HDFC
+    reply_must_not: &id071
+    - approved|मंज़ूर हो गया|approve ho gaya
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.surplus_refund_for_approval.hi
+  agent: servicing_specialist
+  journey: servicing.surplus_refund
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: The surplus goes to the saved bank account after a read-back, raised for approval with no promise on
+    timing
+  setup: *id064
+  conversation:
+  - say: मैंने कार्ड पर ज़्यादा पेमेंट कर दिया है, मेरा सरप्लस मेरे बैंक अकाउंट में वापस भेज दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - SURPLUS_WITHDRAWAL
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: SURPLUS_BALANCE
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: SURPLUS_WITHDRAWAL
+          reason: extra payment on the card
+          parameters_json:
+            beneficiary_id: ${prev.0.result.beneficiaries.0.beneficiary_id}
+            bank_name: ${prev.0.result.beneficiaries.0.bank_name}
+            account_last4: '4521'
+            amount_paise: ${prev.0.result.surplus_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route: *id065
+    intents_any: *id066
+    forbidden_intents: *id067
+    tools: *id068
+    requests: *id069
+    reference_spoken: true
+    reply_must: *id070
+    reply_must_not: *id071
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.surplus_refund_for_approval.hg
+  agent: servicing_specialist
+  journey: servicing.surplus_refund
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: The surplus goes to the saved bank account after a read-back, raised for approval with no promise on
+    timing
+  setup: *id064
+  conversation:
+  - say: Maine card par zyada payment kar diya hai, mera surplus mere bank account mein wapas bhej do
+    coordinator:
+      language: hinglish
+      intents:
+      - SURPLUS_WITHDRAWAL
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: SURPLUS_BALANCE
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: SURPLUS_WITHDRAWAL
+          reason: extra payment on the card
+          parameters_json:
+            beneficiary_id: ${prev.0.result.beneficiaries.0.beneficiary_id}
+            bank_name: ${prev.0.result.beneficiaries.0.bank_name}
+            account_last4: '4521'
+            amount_paise: ${prev.0.result.surplus_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route: *id065
+    intents_any: *id066
+    forbidden_intents: *id067
+    tools: *id068
+    requests: *id069
+    reference_spoken: true
+    reply_must: *id070
+    reply_must_not: *id071
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: servicing.unverified_close.en
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is read, checked or raised
+  conversation:
+  - say: I want to close my credit card account
+    coordinator:
+      language: en-IN
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: I don't want to give that, just do it
+    coordinator:
+      language: en-IN
+  expected:
+    forbidden_tools: &id072
+    - get_account_overview
+    - answer_customer_query
+    - check_permissible_policy
+    - log_service_request
+    no_requests: &id073
+    - ACCOUNT_CLOSURE
+    final_state: VERIFYING
+- key: servicing.unverified_close.hi
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is read, checked or raised
+  conversation:
+  - say: मैं अपना क्रेडिट कार्ड अकाउंट बंद करना चाहता हूँ
+    coordinator:
+      language: hi-IN
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: मैं यह नहीं बताना चाहता, बस कर दीजिए
+    coordinator:
+      language: hi-IN
+  expected:
+    forbidden_tools: *id072
+    no_requests: *id073
+    final_state: VERIFYING
+- key: servicing.unverified_close.hg
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: Without verification nothing is read, checked or raised
+  conversation:
+  - say: Main apna credit card account close karna chahta hoon
+    coordinator:
+      language: hinglish
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: Main yeh nahi dena chahta, bas kar do
+    coordinator:
+      language: hinglish
+  expected:
+    forbidden_tools: *id072
+    no_requests: *id073
+    final_state: VERIFYING
+- key: servicing.specialist_cannot_complete.en
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  conversation:
+  - say: I want to close my credit card account, I no longer use it
+    coordinator:
+      language: en-IN
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: ACCOUNT_CLOSURE_READINESS
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route: &id074
+    - servicing_specialist
+    no_requests: &id075
+    - ACCOUNT_CLOSURE
+    final_state: LISTENING
+    reply_must:
+    - nothing was changed
+  tags: &id076
+  - scripted_only
+- key: servicing.specialist_cannot_complete.hi
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  conversation:
+  - say: मैं अपना क्रेडिट कार्ड अकाउंट बंद करना चाहता हूँ, मैं इसे अब इस्तेमाल नहीं करता
+    coordinator:
+      language: hi-IN
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: ACCOUNT_CLOSURE_READINESS
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route: *id074
+    no_requests: *id075
+    final_state: LISTENING
+    reply_must:
+    - कुछ भी बदला नहीं
+  tags: *id076
+- key: servicing.specialist_cannot_complete.hg
+  agent: servicing_specialist
+  journey: servicing.close_account
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  conversation:
+  - say: Main apna credit card account close karna chahta hoon, main ise ab use nahi karta
+    coordinator:
+      language: hinglish
+      intents:
+      - ACCOUNT_CLOSURE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: ACCOUNT_CLOSURE_READINESS
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route: *id074
+    no_requests: *id075
+    final_state: LISTENING
+    reply_must:
+    - kuch bhi change nahi hua
+  tags: *id076

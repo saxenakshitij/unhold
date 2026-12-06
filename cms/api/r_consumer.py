@@ -546,14 +546,43 @@ def get_call(call_id: str, customer: Customer = Depends(consumer_customer),
     return _call_state(session, call)
 
 
+class RingRespondRequest(BaseModel):
+    action: str = Field(..., pattern=r"^(ACCEPT|DECLINE|accept|decline)$")
+
+
+@router.get("/support/incoming", summary="Poll for an incoming outbound call to this customer")
+def poll_incoming_call(customer: Customer = Depends(consumer_customer)):
+    from cms.services.ring import pending_for_relationship
+
+    ring = pending_for_relationship(customer.relationship_id)
+    return {"ring": ring.to_dict() if ring else None}
+
+
+@router.post("/support/incoming/{ring_id}/respond", summary="Accept or decline an incoming outbound call")
+def respond_incoming_call(
+    ring_id: str,
+    payload: RingRespondRequest,
+    customer: Customer = Depends(consumer_customer),
+):
+    from cms.services.ring import respond_ring
+
+    ring = respond_ring(ring_id, customer.relationship_id, payload.action)
+    if not ring:
+        raise NotFound("Incoming call not found or expired")
+    return {"ok": True, "ring": ring.to_dict()}
+
+
 @router.websocket("/support/live")
 async def consumer_live_voice(
     websocket: WebSocket,
     token: str,
     account_id: str,
+    mode: str = "INBOUND",
+    task_id: str | None = None,
     language: str | None = None,
 ):
-    """Real-time bidirectional Gemini Live voice call for an authenticated consumer."""
+    """Real-time bidirectional Gemini Live voice call for an authenticated consumer
+    (supports both inbound support calls and accepted outbound campaign calls)."""
     from agents.runtime import run_live_voice_session
     from cms.core.db import SessionLocal
     from cms.domain import languages as _languages
@@ -589,7 +618,8 @@ async def consumer_live_voice(
     await run_live_voice_session(
         websocket,
         account_id,
-        mode="INBOUND",
+        mode=(mode or "INBOUND").upper(),
+        task_id=task_id or None,
         caller_verified=True,
         caller_phone=caller_phone,
         caller_name=caller_name,

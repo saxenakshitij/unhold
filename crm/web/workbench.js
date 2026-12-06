@@ -465,12 +465,84 @@ new MutationObserver(() => {
   }
 }).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["hidden"], childList: true });
 
+let _gChordUntil = 0;
+const G_CHORDS = {
+  h: "home", a: "support", r: "requests", o: "operations",
+  c: "collections", d: "disputes", f: "offers", p: "policies", v: "agents",
+};
+
+function openShortcutsModal() {
+  openModal("Keyboard shortcuts", `
+    <div class="kbd-grid">
+      <div class="kbd-group">
+        <h3>Navigation</h3>
+        <div class="kbd-row"><span>Command palette</span><span class="kbd-keys"><kbd>⌘</kbd><kbd>K</kbd> or <kbd>/</kbd></span></div>
+        <div class="kbd-row"><span>Go to Home</span><span class="kbd-keys"><kbd>G</kbd><kbd>H</kbd></span></div>
+        <div class="kbd-row"><span>Go to Account 360</span><span class="kbd-keys"><kbd>G</kbd><kbd>A</kbd></span></div>
+        <div class="kbd-row"><span>Go to Service Requests</span><span class="kbd-keys"><kbd>G</kbd><kbd>R</kbd></span></div>
+        <div class="kbd-row"><span>Go to Approvals &amp; Back Office</span><span class="kbd-keys"><kbd>G</kbd><kbd>O</kbd></span></div>
+        <div class="kbd-row"><span>Go to Collections</span><span class="kbd-keys"><kbd>G</kbd><kbd>C</kbd></span></div>
+        <div class="kbd-row"><span>Go to Disputes</span><span class="kbd-keys"><kbd>G</kbd><kbd>D</kbd></span></div>
+        <div class="kbd-row"><span>Go to Offers</span><span class="kbd-keys"><kbd>G</kbd><kbd>F</kbd></span></div>
+        <div class="kbd-row"><span>Go to Policies</span><span class="kbd-keys"><kbd>G</kbd><kbd>P</kbd></span></div>
+        <div class="kbd-row"><span>Go to Voice Agents</span><span class="kbd-keys"><kbd>G</kbd><kbd>V</kbd></span></div>
+      </div>
+      <div class="kbd-group">
+        <h3>Workspace &amp; Dialogs</h3>
+        <div class="kbd-row"><span>Collapse / expand sidebar</span><span class="kbd-keys"><kbd>[</kbd></span></div>
+        <div class="kbd-row"><span>Keyboard shortcuts</span><span class="kbd-keys"><kbd>?</kbd></span></div>
+        <div class="kbd-row"><span>Close modal, drawer, or menu</span><span class="kbd-keys"><kbd>Esc</kbd></span></div>
+        <div class="kbd-row"><span>Move between tabs</span><span class="kbd-keys"><kbd>←</kbd><kbd>→</kbd></span></div>
+        <div class="kbd-row"><span>Navigate palette / menus</span><span class="kbd-keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>↵</kbd></span></div>
+      </div>
+    </div>
+  `);
+}
+
+$("#shortcuts-open")?.addEventListener("click", openShortcutsModal);
+$("#account-chip")?.addEventListener("click", async () => {
+  const el = $("#account-chip");
+  if (!el || el.classList.contains("is-empty")) return;
+  const text = (state.context?.account?.number != null ? String(state.context.account.number) : el.textContent.trim());
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Copied ${text}`, "ok");
+  } catch { /* clipboard unavailable */ }
+});
+
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
   if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing && !topLayer())) {
     e.preventDefault();
     openPalette();
     return;
+  }
+  if (!typing && !topLayer() && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === "?") {
+      e.preventDefault();
+      openShortcutsModal();
+      return;
+    }
+    if (e.key === "[") {
+      e.preventDefault();
+      $("#rail-toggle")?.click();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (_gChordUntil && Date.now() < _gChordUntil && G_CHORDS[k]) {
+      e.preventDefault();
+      _gChordUntil = 0;
+      const target = G_CHORDS[k];
+      history.pushState(null, "", `#/${target}`);
+      setView(target);
+      return;
+    }
+    if (k === "g") {
+      _gChordUntil = Date.now() + 900;
+      return;
+    }
+    _gChordUntil = 0;
   }
   if (e.key === "Escape") {
     const openMenu = document.querySelector(".dropdown-menu:not([hidden])");
@@ -573,6 +645,8 @@ function paletteCommands() {
   }));
   const cmds = [
     { title: "Toggle dark mode", sub: "Switch between light and dark", run: toggleTheme },
+    { title: "Toggle sidebar rail", sub: "Collapse or expand navigation ([)", run: () => $("#rail-toggle")?.click() },
+    { title: "Keyboard shortcuts", sub: "View all navigation chords and hotkeys (?)", run: openShortcutsModal },
     { title: "Show recent activity", sub: "Operations recorded in the audit trail", run: openDrawer },
     { title: "Raise a service request", sub: "Open the request form", run: () => { setView("requests"); setTimeout(() => showNewRequestForm?.(), 200); } },
     { title: "My requests", sub: "Requests assigned to me", run: () => { state.srQuick = "mine"; setView("requests"); } },

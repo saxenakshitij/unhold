@@ -1479,9 +1479,14 @@ const liveCall = {
     this._flushPlayback();
   },
 
-  async start() {
+  async start(opts = {}) {
     if (this.active) { this.expand(); return; }
     if (!state.token || !state.account) { toast("Sign in first to call support.", "error"); return; }
+
+    const callMode = (opts.mode || "INBOUND").toUpperCase();
+    const callTaskId = opts.taskId || null;
+    const callAccountId = opts.accountId || state.account.account_id;
+    const peerName = opts.peerName || "Unhold Support";
 
     this.active = true;
     this.minimized = false;
@@ -1491,6 +1496,10 @@ const liveCall = {
     this.inDraft = "";
     this.outDraft = "";
     this.startedAt = Date.now();
+
+    const peerEl = $("#call-peer"); if (peerEl) peerEl.textContent = peerName;
+    const pillTitle = $("#call-pill-title"); if (pillTitle) pillTitle.textContent = peerName;
+    const avEl = $("#call-avatar"); if (avEl) avEl.textContent = peerName.trim().charAt(0).toUpperCase();
 
     // Pre-warm playback AudioContext inside click gesture
     try {
@@ -1523,7 +1532,8 @@ const liveCall = {
     }, 1000);
 
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${proto}//${location.host}/api/app/v1/support/live?token=${encodeURIComponent(state.token)}&account_id=${encodeURIComponent(state.account.account_id)}`;
+    let wsUrl = `${proto}//${location.host}/api/app/v1/support/live?token=${encodeURIComponent(state.token)}&account_id=${encodeURIComponent(callAccountId)}&mode=${encodeURIComponent(callMode)}`;
+    if (callTaskId) wsUrl += `&task_id=${encodeURIComponent(callTaskId)}`;
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
 
@@ -1663,6 +1673,108 @@ $("#call-btn-end")?.addEventListener("click", () => liveCall.end(false));
 $("#call-pill-end")?.addEventListener("click", () => liveCall.end(false));
 $("#call-text-send")?.addEventListener("click", () => liveCall.sendText());
 $("#call-text-input")?.addEventListener("keydown", (e) => { if (e.key === "Enter") liveCall.sendText(); });
+
+/* ---------------- WhatsApp-style Incoming Outbound Call Poller ---------------- */
+const incomingCall = {
+  ring: null,
+  pollId: null,
+  chimeId: null,
+  audioCtx: null,
+
+  _playChime() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!this.audioCtx) this.audioCtx = new AC();
+      if (this.audioCtx.state === "suspended") this.audioCtx.resume().catch(() => {});
+      const now = this.audioCtx.currentTime;
+      [[523.25, 0, 0.22], [659.25, 0.24, 0.26]].forEach(([freq, offset, dur]) => {
+        const osc = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + offset + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+        osc.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + dur + 0.02);
+      });
+    } catch (_) {}
+  },
+
+  show(ring) {
+    if (this.ring?.ring_id === ring.ring_id) return;
+    this.ring = ring;
+    $("#inc-tag").textContent = ring.caller_label || "Sunrise Bank";
+    $("#inc-title").textContent = ring.campaign_title || "Incoming Call";
+    $("#inc-subtitle").textContent = ring.subtitle || "Tap Accept to speak with our specialist";
+    $("#inc-avatar").textContent = (ring.caller_label || "S").trim().charAt(0).toUpperCase();
+    $("#incoming-overlay").hidden = false;
+    document.body.classList.add("in-call");
+    this._playChime();
+    clearInterval(this.chimeId);
+    this.chimeId = setInterval(() => { if (this.ring) this._playChime(); }, 2600);
+  },
+
+  hide() {
+    this.ring = null;
+    clearInterval(this.chimeId);
+    this.chimeId = null;
+    $("#incoming-overlay").hidden = true;
+    if (!liveCall.active || liveCall.minimized) document.body.classList.remove("in-call");
+  },
+
+  async accept() {
+    const r = this.ring;
+    if (!r) return;
+    this.hide();
+    api(`/support/incoming/${encodeURIComponent(r.ring_id)}/respond`, {
+      method: "POST", body: { action: "ACCEPT" },
+    }).catch(() => {});
+    liveCall.start({
+      mode: r.mode || "OUTBOUND_COLLECTIONS_OTS",
+      taskId: r.task_id || null,
+      accountId: r.account_id || state.account?.account_id,
+      peerName: r.caller_label || "Sunrise Bank",
+    });
+  },
+
+  async decline() {
+    const r = this.ring;
+    if (!r) return;
+    this.hide();
+    api(`/support/incoming/${encodeURIComponent(r.ring_id)}/respond`, {
+      method: "POST", body: { action: "DECLINE" },
+    }).catch(() => {});
+    toast("Call declined.");
+  },
+
+  startPolling() {
+    if (this.pollId) return;
+    this.pollId = setInterval(async () => {
+      if (!state.token || liveCall.active) return;
+      try {
+        const res = await api("/support/incoming");
+        if (res && res.ring && res.ring.status === "RINGING") {
+          this.show(res.ring);
+        } else if (this.ring && (!res || !res.ring || res.ring.ring_id !== this.ring.ring_id)) {
+          this.hide();
+        }
+      } catch (_) {}
+    }, 2200);
+  },
+
+  stopPolling() {
+    clearInterval(this.pollId);
+    this.pollId = null;
+    this.hide();
+  },
+};
+
+$("#inc-accept")?.addEventListener("click", () => incomingCall.accept());
+$("#inc-decline")?.addEventListener("click", () => incomingCall.decline());
+incomingCall.startPolling();
 
 async function startCall() {
   try {

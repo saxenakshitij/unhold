@@ -933,6 +933,122 @@ async def adk_live_voice(
     )
 
 
+class OutboundRingRequest(BaseModel):
+    account_id: str = Field(..., min_length=1, max_length=64)
+    mode: str = Field(default="OUTBOUND_COLLECTIONS_OTS", max_length=64)
+    task_id: str | None = Field(default=None, max_length=64)
+    offer_id: str | None = Field(default=None, max_length=64)
+    caller_label: str | None = Field(default=None, max_length=120)
+    campaign_title: str | None = Field(default=None, max_length=120)
+    subtitle: str | None = Field(default=None, max_length=240)
+
+
+@router.post("/outbound/ring", summary="Ring a customer's logged-in Consumer App for an outbound campaign test")
+def ring_consumer_app(
+    payload: OutboundRingRequest,
+    session: Session = Depends(db),
+    actor_name: str = Depends(actor),
+):
+    from cms.models import Account, Delinquency, Offer
+    from cms.services.ring import create_ring
+
+    acc = session.get(Account, payload.account_id)
+    if not acc:
+        raise NotFound("account not found", details={"account_id": payload.account_id})
+    cust = session.get(Customer, acc.customer_id)
+    if not cust:
+        raise NotFound("customer not found", details={"customer_id": acc.customer_id})
+
+    mode_u = (payload.mode or "OUTBOUND_COLLECTIONS_OTS").upper()
+    task_id = payload.task_id
+    caller_label = payload.caller_label
+    campaign_title = payload.campaign_title
+    subtitle = payload.subtitle or ""
+
+    # Auto-create or locate an OutboundCampaignTask so the outbound Gemini agent
+    # has full live offer / delinquency context when the consumer picks up.
+    if not task_id and payload.offer_id:
+        offer = session.get(Offer, payload.offer_id)
+        existing_task = session.scalar(
+            select(OutboundCampaignTask).where(
+                OutboundCampaignTask.account_id == acc.account_id,
+                OutboundCampaignTask.campaign_type == "OFFER_INTIMATION",
+                OutboundCampaignTask.reference_id == payload.offer_id,
+            )
+        )
+        if existing_task:
+            task_id = existing_task.task_id
+        elif offer:
+            t = OutboundCampaignTask(
+                task_id=new("outbound_task"),
+                account_id=acc.account_id,
+                customer_id=cust.customer_id,
+                program_id=acc.program_id,
+                campaign_type="OFFER_INTIMATION",
+                policy_code=offer.policy_code or "OFFER_INTIMATION",
+                trigger_reason=f"Pre-approved {offer.offer_type.replace('_', ' ').lower()} offer",
+                reference_id=offer.offer_id,
+                amount_due_paise=int(offer.amount_paise or 0),
+                status="PENDING",
+            )
+            session.add(t)
+            session.flush()
+            task_id = t.task_id
+        mode_u = "OFFER_INTIMATION"
+        caller_label = caller_label or "Sunrise Bank · Pre-Approved Offers"
+        campaign_title = campaign_title or "Pre-Approved Offer Call"
+        if not subtitle and offer:
+            subtitle = f"{offer.offer_type.replace('_', ' ').title()} · INR {offer.amount_paise / 100:,.0f}"
+    elif not task_id and "COLLECTION" in mode_u:
+        delinq = session.scalar(select(Delinquency).where(Delinquency.account_id == acc.account_id))
+        existing_task = session.scalar(
+            select(OutboundCampaignTask).where(
+                OutboundCampaignTask.account_id == acc.account_id,
+                OutboundCampaignTask.campaign_type == "COLLECTIONS_OTS",
+                OutboundCampaignTask.status.in_(("PENDING", "IN_PROGRESS", "QUEUED")),
+            )
+        )
+        if existing_task:
+            task_id = existing_task.task_id
+        else:
+            t = OutboundCampaignTask(
+                task_id=new("outbound_task"),
+                account_id=acc.account_id,
+                customer_id=cust.customer_id,
+                program_id=acc.program_id,
+                campaign_type="COLLECTIONS_OTS",
+                policy_code="COLLECTIONS_CAMPAIGN",
+                trigger_reason=f"Past due {delinq.dpd if delinq else 0} DPD",
+                delinquency_bucket=(delinq.delinquency_status if delinq else "CURRENT"),
+                dpd=int(delinq.dpd or 0) if delinq else 0,
+                amount_due_paise=int(delinq.overdue_amount_paise or 0) if delinq else 0,
+                ots_eligible=bool(delinq and (delinq.dpd or 0) >= 60),
+                status="PENDING",
+            )
+            session.add(t)
+            session.flush()
+            task_id = t.task_id
+        caller_label = caller_label or "Sunrise Bank · Collections"
+        campaign_title = campaign_title or "Collections & Repayment Support"
+        if not subtitle and delinq:
+            subtitle = f"{delinq.dpd} DPD · INR {delinq.overdue_amount_paise / 100:,.2f} overdue"
+
+    ring = create_ring(
+        relationship_id=cust.relationship_id,
+        customer_id=cust.customer_id,
+        account_id=acc.account_id,
+        customer_name=cust.customer_full_name,
+        mobile=cust.customer_mobile_number or "",
+        mode=mode_u,
+        task_id=task_id,
+        offer_id=payload.offer_id,
+        caller_label=caller_label or "Sunrise Bank",
+        campaign_title=campaign_title or "Outbound Support Call",
+        subtitle=subtitle,
+    )
+    return {"ok": True, "ring": ring.to_dict()}
+
+
 @router.post("/campaigns/run", summary="Trigger Pre-Due & Collections/OTS outbound campaigns")
 def run_outbound_campaigns(
     payload: CampaignRunRequest,

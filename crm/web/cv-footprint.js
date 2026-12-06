@@ -48,8 +48,10 @@ function fpQueueTable(fp, o, live) {
     if (c.blocked) return `<span class="fp-blocked">${esc(c.blocked)}</span>`;
     if (!can) return `<span class="muted">View only</span>`;
     const off = live || fp.busy ? "disabled" : "";
-    return `<div class="btn-row fp-callbtns">${o.voice_available ? `<button class="btn btn-sm" data-fp-start="voice" data-contact="${esc(c.contact_id)}" ${off}>Voice call</button>` : ""}
-      <button class="btn btn-secondary btn-sm" data-fp-start="typed" data-contact="${esc(c.contact_id)}" ${off}>Typed call</button></div>`;
+    return `<div class="btn-row fp-callbtns">
+      <button class="btn btn-sm" data-fp-start="voice" data-contact="${esc(c.contact_id)}" ${off}>&#128222; Voice call</button>
+      ${c.account_id ? `<button class="btn btn-secondary btn-sm" data-fp-ring-account="${esc(c.account_id)}" data-fp-ring-offer="${esc(c.offer_id || "")}" data-fp-ring-name="${esc(c.customer || "")}" ${off}>Ring Consumer App</button>` : ""}
+    </div>`;
   };
   return `<div class="table-wrap"><table class="data fp-queue">
     <thead><tr><th class="num">#</th><th>Customer</th><th>${fpOffers() ? "Offer" : "Why they are called"}</th><th>Queue status</th><th class="num">Attempts</th><th>Last outcome</th><th><span class="sr-only">Call</span></th></tr></thead>
@@ -77,8 +79,9 @@ function fpStartCard(o, fp) {
       ${open.map((x) => `<div class="fp-open"><span>${esc(x.customer || "Customer")} · ${esc(x.campaign || "")} · started ${shortDateTime(x.started_at)}${x.started_by ? ` by ${esc(x.started_by)}` : ""}</span>
         <button class="btn btn-secondary btn-sm" data-fp-resume="${esc(x.call_id)}">Resume</button></div>`).join("")}</div>` : "";
   const eligible = (fp.contacts || []).filter((c) => !c.blocked).length;
-  const nextBtns = fpCan() && eligible && !live ? `<div class="btn-row">${o.voice_available ? `<button class="btn btn-sm" data-fp-start="voice" ${fp.busy ? "disabled" : ""}>${fp.busy && !fp.call ? "Dialling…" : "Voice call the next customer"}</button>` : ""}
-      <button class="btn btn-secondary btn-sm" data-fp-start="typed" ${fp.busy ? "disabled" : ""}>${!o.voice_available && fp.busy && !fp.call ? "Dialling…" : "Typed call the next customer"}</button></div>` : "";
+  const nextBtns = fpCan() && eligible && !live ? `<div class="btn-row">
+      <button class="btn btn-sm" data-fp-start="voice" ${fp.busy ? "disabled" : ""}>${fp.busy && !fp.call ? "Dialling…" : "📞 Voice call next customer"}</button>
+    </div>` : "";
   return `<div class="card fp-start">${openHtml}
     <div class="card-head fp-queuehead"><div>
       <h2>Calling queue</h2>
@@ -421,6 +424,24 @@ document.addEventListener("click", async (e) => {
   if (!String(state.view).endsWith("-footprint")) return;
   const t = e.target;
   const fp = fpState();
+  const ringBtn = t.closest("[data-fp-ring-account]");
+  if (ringBtn) {
+    try {
+      const isOff = fpOffers();
+      const res = await api(`${CMS}/unhold/outbound/ring`, {
+        method: "POST",
+        body: {
+          account_id: ringBtn.dataset.fpRingAccount,
+          offer_id: ringBtn.dataset.fpRingOffer || null,
+          mode: isOff ? "OFFER_INTIMATION" : "OUTBOUND_COLLECTIONS_OTS",
+          caller_label: isOff ? "Sunrise Bank · Pre-Approved Offers" : "Sunrise Bank · Collections",
+          campaign_title: isOff ? "Pre-Approved Offer Call" : "Collections & Repayment Support",
+        },
+      });
+      toast(`Ringing ${res.ring?.customer_name || ringBtn.dataset.fpRingName || "customer"} on Consumer App (${res.ring?.mobile || ""})!`, "ok");
+    } catch (err) { toast(err.message, "error"); }
+    return;
+  }
   const st = t.closest("[data-fp-start]");
   if (st) { fp.contactId = st.dataset.contact || ""; return fpStart(st.dataset.fpStart === "voice"); }
   if (t.closest("[data-fp-mute]")) { fp.muted = !fp.muted; fpVoiceStatus(fp.muted ? "Live · microphone muted" : "Live · listening to your microphone"); return fpRerenderCall(); }

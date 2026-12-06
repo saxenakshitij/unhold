@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/console/styles.css?v=24" />
-<link rel="stylesheet" href="/console/workbench.css?v=49" />
+<link rel="stylesheet" href="/console/styles.css?v=25" />
+<link rel="stylesheet" href="/console/workbench.css?v=50" />
 <link rel="stylesheet" href="/console/txn_detail.css?v=3" />
 <script>try{if(localStorage.getItem("unhold.theme")==="dark")document.documentElement.dataset.theme="dark";if(localStorage.getItem("unhold.rail")==="collapsed")document.documentElement.dataset.rail="collapsed";}catch(e){}</script>
 </head>
@@ -121,7 +121,7 @@
       </a>
     </div>
     <div class="nav-group" data-group="monitor">
-      <div class="nav-group-label">Agents</div>
+      <div class="nav-group-label">Inbound Agents</div>
       <a class="nav-item" href="#/agents" data-view="agents" title="Voice Agents">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-mic"/></svg>
         <span class="nav-text"><span class="nav-label">Voice Agents</span><span class="nav-hint">Coordinator &amp; specialist roster</span></span>
@@ -211,8 +211,14 @@
   <main class="main" id="main-content">
     <header class="topbar">
       <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+      <button class="cmdk-btn" id="cmdk-open" type="button" aria-label="Search accounts, pages and actions" title="Quick search &amp; commands (⌘K or /)">
+        <svg aria-hidden="true"><use href="#i-search"/></svg>
+        <span>Search accounts, #IDs, pages…</span>
+        <kbd>⌘K</kbd>
+      </button>
       <div class="topbar-right">
         <div id="last-op-chip" class="op-chip" hidden title="Inspect last operation read-back"></div>
+        <button class="icon-btn" id="shortcuts-open" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" style="font-family:var(--mono);font-size:13px;font-weight:700">?</button>
         <button class="icon-btn" id="activity-open" type="button" aria-label="Recent activity" title="Recent activity">
           <svg aria-hidden="true"><use href="#i-activity"/></svg>
         </button>
@@ -430,16 +436,16 @@
 <div id="drawer" class="drawer" hidden></div>
 <div id="cmdk" class="cmdk-backdrop" hidden></div>
 <script src="/console/voice_studio.js?v=30"></script>
-<script src="/console/app.js?v=41"></script>
-<script src="/console/workbench.js?v=40"></script>
+<script src="/console/app.js?v=42"></script>
+<script src="/console/workbench.js?v=41"></script>
 <script src="/console/enhance.js?v=40"></script>
-<script src="/console/offers.js?v=24"></script>
+<script src="/console/offers.js?v=25"></script>
 <script src="/console/languages.js?v=2"></script>
 <script src="/console/txn_detail.js?v=7"></script>
 <script src="/console/cv-studio.js?v=44"></script>
 <script src="/console/cv-campaigns.js?v=44"></script>
 <script src="/console/of-pages.js?v=42"></script>
-<script src="/console/cv-footprint.js?v=6"></script>
+<script src="/console/cv-footprint.js?v=7"></script>
 <script src="/console/cv-sessions.js?v=1"></script>
 </body>
 </html>

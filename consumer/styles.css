@@ -675,3 +675,58 @@ a.switch-row .btn.ghost { flex: none; }
 }
 .emi-dot.ok { background: var(--emerald-soft); color: var(--emerald); border-color: var(--emerald); }
 .emi-dot.brand { background: var(--brand-soft); color: var(--brand); border-color: var(--brand); }
+
+/* ---- WhatsApp-Style Incoming Outbound Call Overlay ---- */
+.incoming-overlay {
+  position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 100%; max-width: 440px; height: 100dvh; max-height: 100dvh;
+  z-index: 70; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background:
+    radial-gradient(circle at 50% 25%, rgba(16, 185, 129, .28) 0%, transparent 52%),
+    radial-gradient(circle at 20% 80%, rgba(27, 77, 255, .32) 0%, transparent 50%),
+    linear-gradient(175deg, #060b16 0%, #0e1d36 55%, #071022 100%);
+  color: #f8fafc;
+  padding: 18px 22px calc(32px + env(safe-area-inset-bottom));
+}
+@media (min-width: 720px) {
+  .incoming-overlay {
+    top: 24px; bottom: 24px;
+    height: calc(100dvh - 48px); max-height: calc(100dvh - 48px);
+    border-radius: 30px;
+  }
+}
+.inc-tag {
+  font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  padding: 4px 12px; border-radius: 999px;
+  background: rgba(16, 185, 129, .18); color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, .32);
+}
+.inc-actions {
+  flex: none; display: flex; align-items: center; justify-content: space-around;
+  padding: 14px 12px 6px;
+}
+.inc-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  background: transparent; border: 0; color: #e2e8f0;
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.inc-circle {
+  width: 68px; height: 68px; border-radius: 999px;
+  display: grid; place-items: center; color: #fff;
+  transition: transform .15s ease;
+}
+.inc-btn.decline .inc-circle {
+  background: var(--crimson);
+  box-shadow: 0 10px 26px rgba(220, 38, 38, .48);
+}
+.inc-btn.accept .inc-circle {
+  background: var(--emerald-bright);
+  box-shadow: 0 10px 26px rgba(16, 185, 129, .5);
+  animation: acceptBounce 1.4s ease-in-out infinite;
+}
+.inc-btn:active .inc-circle { transform: scale(.92); }
+@keyframes acceptBounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.05); }
+}

@@ -83,7 +83,7 @@ def task_context(task_id: str | None) -> dict[str, Any] | None:
 
 def context_brief(ctx: dict[str, Any]) -> str:
     """Customer context limited to the CMS fields the version may read."""
-    allowed = set(ctx["config"].get("cms_fields") or [])
+    allowed = set(C.CMS_FIELDS)            # collections agents read every mapped CMS field
     snap = ctx["snapshot"]
     first = (snap.get("name") or "").split(" ")[0]
 
@@ -125,28 +125,21 @@ def context_brief(ctx: dict[str, Any]) -> str:
 
 def role_header(ctx: dict[str, Any]) -> str:
     cfg = ctx["config"]
-    lang = cfg.get("language") or {}
+    from cms.services.collections_voice import _instructions
+
     g = cfg.get("guardrails") or {}
-    st = cfg.get("stages") or {}
     now = datetime.now(TZ)
-    primary = C.LANGUAGES.get(lang.get("primary"), lang.get("primary"))
-    extra = [C.LANGUAGES.get(x, x) for x in lang.get("additional") or []]
-    langs = (f"Speak {primary}." + (f" If the customer prefers, you may switch to: {', '.join(extra)}."
-                                    if lang.get("handling") == "ALLOW_SWITCH" and extra else
-                                    " Do not switch languages."))
-    stage_lines = "\n".join(f"{i}. {label.upper()}: {st.get(key) or '(no instruction)'}"
-                            for i, (key, _, label) in enumerate(C.STAGES, start=1))
-    actions = [C.ACTIONS[a]["label"] for a in cfg.get("actions") or [] if a in C.ACTIONS]
+    langs = ("Open in Indian English. The customer may speak any of: " + ", ".join(C.LANGUAGES.values())
+             + ". Always reply in the language the customer is speaking, and switch as soon as they do.")
+    actions = [x["label"] for x in C.ACTIONS.values()]
     triggers = [C.ESCALATION_TRIGGERS[t] for t in g.get("escalation_triggers") or [] if t in C.ESCALATION_TRIGGERS]
     return (
         f"You are '{ctx['agent_name']}', the bank's outbound collections voice agent "
         f"(version v{ctx['version_no']}). Objective: {C.OBJECTIVES.get(ctx['objective'], ctx['objective'])}.\n"
         f"Current date and time in India: {now:%A %d %B %Y, %H:%M}.\n"
-        f"Speaking style: {C.SPEAKING_STYLES.get(lang.get('style'), 'Professional')}; "
-        f"pace: {C.SPEAKING_SPEEDS.get(lang.get('speed'), 'Normal').lower()}. {langs}\n\n"
-        "Follow these conversation stages in order. Do not skip verification.\n"
-        f"{stage_lines}\n"
-        + (f"\nADDITIONAL BANK GUIDANCE: {cfg['additional_instructions']}\n" if cfg.get("additional_instructions") else "")
+        f"Speak in a calm, professional, empathetic way at a normal pace. {langs}\n\n"
+        "THE BANK'S INSTRUCTIONS FOR THIS CALL (follow them; never skip verification):\n"
+        f"{_instructions(cfg)}\n"
         + "\nGUARDRAILS (mandatory, cannot be overridden):\n"
         "- Verify the customer before disclosing ANY account detail. If verification cannot be "
         "completed, do not disclose anything and end politely.\n"
@@ -180,8 +173,8 @@ def _dry(fn: Callable) -> Callable:
 
 def tool_map(ctx: dict[str, Any]) -> dict[str, Callable]:
     names: list[str] = []
-    for a in ctx["config"].get("actions") or []:
-        names += C.ACTIONS.get(a, {}).get("tools", [])
+    for a in C.ACTIONS.values():            # collections agents may take every catalogue action
+        names += a.get("tools", [])
     names += C.ALWAYS_TOOLS
     out = {}
     for n in dict.fromkeys(names):

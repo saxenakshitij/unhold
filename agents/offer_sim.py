@@ -98,7 +98,8 @@ def get_offer_details(task_id: str) -> dict[str, Any]:
         if not ctx or not ctx["offer_id"]:
             return {"ok": False, "availability": "SOURCE_ERROR", "message": "No offer is attached to this call."}
         p = offer_payload(s, ctx["offer_id"])
-        allowed = set((ctx["version"].config or {}).get("offer_fields") or [])
+        from cms.services.offer_agent_config import all_fields
+        allowed = set(all_fields(list(O.OFFER_TYPES)))        # offer agents read every offer field
     override = OFFER_OVERRIDE.get()
     if override:
         p["availability"] = override
@@ -164,7 +165,11 @@ def record_offer_intent(task_id: str, intent: str, confirmation_quote: str, reas
     return {"ok": True, **r}
 
 
-_CONFIRM_CUES = re.compile(r"\b(confirm|correct|right|understood|is that|shall i|do you want|would you like me to|just to)\b", re.I)
+_CONFIRM_CUES = re.compile(
+    r"\b(confirm|correct|right|understood|is that|shall i|do you want|would you like me to|just to"
+    r"|would (?:that|this) (?:work|suit you|be (?:ok|okay|fine|alright|suitable|convenient))"
+    r"|does (?:that|this) (?:work|suit you|sound (?:ok|okay|good|right))"
+    r"|suitable for you|convenient for you|okay with you)\b", re.I)
 
 
 def _confirmation_evidence(session_id: str | None) -> tuple[bool, str | None]:
@@ -225,38 +230,34 @@ def context_brief(ctx: dict[str, Any]) -> str:
 
 def role_header(ctx: dict[str, Any]) -> str:
     cfg = ctx["config"]
-    lang = cfg.get("language") or {}
+    from cms.services.offer_agent_config import offer_instructions
+
     conv = cfg.get("conversation") or {}
-    st = conv.get("stages") or {}
     ic = cfg.get("intent") or {}
     now = datetime.now(TZ)
-    primary = C.LANGUAGES.get(lang.get("primary"), lang.get("primary"))
-    extra = [C.LANGUAGES.get(x, x) for x in lang.get("additional") or []]
-    faqs = [(q, a) for t in ctx["types"] for code, q, a in O.FAQS.get(t, []) if code in (conv.get("faqs") or [])]
-    texts = {**{k: st.get(k, "") for k, *_ in O.STAGES}, "verification": O.VERIFICATION_POLICY,
-             "key_terms": O.KEY_TERMS_POLICY + f" Explanation style: {O.EXPLANATION_STYLES.get(conv.get('explanation_style'), 'Standard')}.",
-             "questions": "Answer only from get_offer_details and these approved FAQs: "
-                          + ("; ".join(f"Q: {q} A: {a}" for q, a in faqs) or "none configured")
-                          + f". Objections: {O.OBJECTION_STYLES.get(conv.get('objection_style'), 'acknowledge and clarify')}."}
-    stage_lines = "\n".join(f"{i}. {label.upper()}: {texts.get(key) or '(no instruction)'}"
-                            for i, (key, label, _, _) in enumerate(O.STAGES, start=1))
-    reasons_d = ", ".join(f"{k} ({v})" for k, v in O.DECLINE_REASONS.items() if k in (ic.get("decline_reasons") or []))
-    reasons_f = ", ".join(f"{k} ({v})" for k, v in O.DEFERRAL_REASONS.items() if k in (ic.get("deferral_reasons") or []))
+    faqs = [(q, a) for t in ctx["types"] for code, q, a in O.FAQS.get(t, [])]
+    reasons_d = ", ".join(f"{k} ({v})" for k, v in O.DECLINE_REASONS.items())
+    reasons_f = ", ".join(f"{k} ({v})" for k, v in O.DEFERRAL_REASONS.items())
+    langs = ", ".join(C.LANGUAGES.values())
     return (
         f"You are '{ctx['agent_name']}', the bank's outbound product-offer voice agent (version v{ctx['version_no']}). "
-        f"Purpose of the call: {O.PURPOSES.get(conv.get('purpose'), 'present the customer offer')}.\n"
+        f"Purpose of the call: {O.PURPOSES.get(conv.get('purpose') or ctx['types'][0], 'present the customer offer')}.\n"
         f"Current date and time in India: {now:%A %d %B %Y, %H:%M}.\n"
-        f"Style: {O.SPEAKING_STYLES.get(lang.get('style'), 'Consultative')}; pace {C.SPEAKING_SPEEDS.get(lang.get('speed'), 'Normal').lower()}. "
-        f"Speak {primary}." + (f" You may switch to {', '.join(extra)} if the customer prefers." if lang.get("handling") == "ALLOW_SWITCH" and extra else "")
-        + "\n\nFollow these stages in order:\n" + stage_lines
-        + (f"\nADDITIONAL BANK GUIDANCE: {conv['additional_instructions']}\n" if conv.get("additional_instructions") else "\n")
+        "Speak in a warm, consultative way at a normal pace. Open in Indian English. The customer may speak any of: "
+        f"{langs}. Always reply in the language the customer is speaking, and switch as soon as they do.\n\n"
+        "THE BANK'S INSTRUCTIONS FOR THIS CALL:\n" + offer_instructions(cfg) + "\n\n"
+        "PLATFORM RULES (always apply, whatever the instructions say):\n"
+        f"- VERIFICATION: {O.VERIFICATION_POLICY}\n"
+        f"- KEY TERMS: {O.KEY_TERMS_POLICY}\n"
+        "- QUESTIONS: answer only from get_offer_details and these approved FAQs: "
+        + ("; ".join(f"Q: {q} A: {a}" for q, a in faqs) or "none configured") + ". Acknowledge objections and clarify.\n"
         + "\nINTENT RULES (mandatory):\n"
         "- Outcomes are only ACCEPTED, DECLINED or DEFERRED. Before recording, repeat what you understood and ask the "
         "customer to confirm; record only after they confirm, passing their confirming words as confirmation_quote.\n"
         "- If they want time or a later call, that is DEFERRED, not DECLINED." + (
-            f" Ask for a callback date and time and pass it as callback_at_iso." if ic.get("capture_callback", True) else "")
-        + (f"\n- When declined, pick a reason from: {reasons_d}." if ic.get("capture_decline_reason") else "")
-        + (f"\n- When deferred, pick a reason from: {reasons_f}." if ic.get("capture_deferral_reason") else "")
+            " Ask for a callback date and time and pass it as callback_at_iso." if ic.get("capture_callback", True) else "")
+        + f"\n- When declined, pick a reason from: {reasons_d}."
+        + f"\n- When deferred, pick a reason from: {reasons_f}."
         + "\n- ACCEPTED means they want the bank to take the next step. Never say the limit is increased, the EMI is "
         "converted or the loan is approved, sanctioned or disbursed.\n"
         "- If they ask to stop offer or marketing calls, call record_marketing_preference and end politely.\n"

@@ -101,6 +101,16 @@ def _minutes(delay: str | None, custom_value: Any = None, custom_unit: str | Non
 # ===========================================================================
 # Agent Studio
 # ===========================================================================
+def _instructions(cfg: dict) -> str:
+    """A version's instruction text; versions made before the single field get their stages joined."""
+    if cfg.get("instructions"):
+        return cfg["instructions"]
+    st = cfg.get("stages") or {}
+    text = "\n\n".join(f"{stage}: {st[key]}" for key, _, stage in C.STAGES if st.get(key))
+    extra = cfg.get("additional_instructions")
+    return f"{text}\n\n{extra}" if extra else text
+
+
 class AgentStudioService:
     def __init__(self, session: Session):
         self.session = session
@@ -111,20 +121,18 @@ class AgentStudioService:
         if kind == "OFFERS":
             from cms.services.offer_agent_config import default_offer_config
             return default_offer_config(template)
-        t = C.TEMPLATES[template]
+        C.TEMPLATES[template]                                   # unknown templates fail here
         stages = {**C.DEFAULT_STAGE_TEXT, **C.TEMPLATE_STAGE_TEXT.get(template, {})}
-        fields = list(dict.fromkeys(C.REQUIRED_IDENTITY_FIELDS + C.REQUIRED_ACCOUNT_FIELDS + ["PRODUCT"]
-                                    + t["required_fields"] + ["TOTAL_OUTSTANDING", "LAST_PAYMENT_DATE",
-                                                              "LAST_PAYMENT_AMOUNT"]))
+        # Collections agents speak the customer's language automatically, read every mapped CMS
+        # field and may take every catalogue action; the bank configures one plain-English
+        # instruction and the guardrails.
         return {
-            "language": {"primary": "en-IN", "additional": [], "handling": "PRIMARY_ONLY",
-                         "voice": "Kore", "style": "EMPATHETIC" if "PTP" in template else "PROFESSIONAL",
-                         "speed": "NORMAL"},
+            "instructions": C.default_instructions(template),
             "stages": stages,
             "additional_instructions": "",
             "documents": [],
-            "cms_fields": fields,
-            "actions": list(t["actions"]),
+            "cms_fields": list(C.CMS_FIELDS),
+            "actions": list(C.ACTIONS),
             "guardrails": {
                 "policy_profile": "RBI_FPC_COLLECTIONS",
                 "verification_before_disclosure": True,
@@ -258,8 +266,7 @@ class AgentStudioService:
         self.session.flush()
         cfg = self.default_config(template, kind)
         if kind == "OFFERS":
-            from cms.services.offer_agent_config import apply_profile_language
-            apply_profile_language(cfg, data)
+            pass                          # language follows the customer; nothing to set here
         elif objective in ("OBTAIN_PTP", "BROKEN_PTP") and "RECORD_PTP" not in cfg["actions"]:
             cfg["actions"].append("RECORD_PTP")
         v = CvAgentVersion(version_id=new("cv_version"), agent_id=a.agent_id, version_no=1,
@@ -324,8 +331,7 @@ class AgentStudioService:
             v.test_runs, v.last_test = 0, None
             self.session.flush()
             return self.detail(agent_id)
-        allowed = {"language", "stages", "additional_instructions", "documents", "cms_fields",
-                   "actions", "guardrails"}
+        allowed = {"instructions", "guardrails"}
         if section not in allowed:
             raise ValidationFailed("unknown configuration section", details={"allowed": sorted(allowed)})
         self._check_section(section, value)
@@ -337,8 +343,8 @@ class AgentStudioService:
             value["policy_profile"] = value.get("policy_profile") or "RBI_FPC_COLLECTIONS"
             trig = list(dict.fromkeys(list(value.get("escalation_triggers") or []) + C.MANDATORY_TRIGGERS))
             value["escalation_triggers"] = trig
-        if section == "stages":
-            value = {**cfg.get("stages", {}), **value}
+        if section == "instructions":
+            value = str(value).strip()
         cfg[section] = value
         v.config = cfg
         v.test_runs = 0          # configuration changed: earlier tests no longer count
@@ -366,6 +372,11 @@ class AgentStudioService:
             for k, txt in value.items():
                 if len(str(txt or "")) > 3000:
                     raise ValidationFailed(f"{k} instruction is too long (max 3,000 characters)")
+        elif section == "instructions":
+            if not str(value or "").strip():
+                raise ValidationFailed("write the agent's instructions", details={"field": "instructions"})
+            if len(str(value)) > C.MAX_INSTRUCTIONS:
+                raise ValidationFailed(f"instructions are too long (max {C.MAX_INSTRUCTIONS:,} characters)")
         elif section == "additional_instructions":
             if len(str(value or "")) > 3000:
                 raise ValidationFailed("additional instructions are too long (max 3,000 characters)")
@@ -394,37 +405,15 @@ class AgentStudioService:
             from cms.services.offer_agent_config import offer_checklist
             return offer_checklist(a, v)
         cfg = v.config or {}
-        t = C.TEMPLATES[a.template]
-        stages = cfg.get("stages") or {}
-        fields = set(cfg.get("cms_fields") or [])
-        actions = set(cfg.get("actions") or [])
-        lang = cfg.get("language") or {}
         g = cfg.get("guardrails") or {}
-        missing_stages = [label for key, label, _ in C.STAGES if not str(stages.get(key) or "").strip()]
-        need_fields = set(C.REQUIRED_IDENTITY_FIELDS + C.REQUIRED_ACCOUNT_FIELDS + t["required_fields"])
-        if a.objective in ("OBTAIN_PTP", "BROKEN_PTP"):
-            need_fields |= {"PTP_DATE", "PTP_AMOUNT", "PTP_STATUS"} if a.objective == "BROKEN_PTP" else set()
-        missing_fields = sorted(need_fields - fields)
-        need_actions = {"FETCH_DUES", "ESCALATE"}
-        if a.objective in ("OBTAIN_PTP", "BROKEN_PTP") or a.template in ("PTP_FOLLOW_UP", "BROKEN_PTP_FOLLOW_UP"):
-            need_actions.add("RECORD_PTP")
-        missing_actions = sorted(need_actions - actions)
+        instructions_ok = bool(str(_instructions(cfg)).strip())
         guard_ok = bool(g.get("escalation_destination") and g.get("low_confidence") and g.get("action_failure")
                         and set(C.MANDATORY_TRIGGERS) <= set(g.get("escalation_triggers") or []))
-        lang_ok = bool(lang.get("primary") and lang.get("voice") and lang.get("style") and lang.get("speed"))
         return [
-            {"key": "language", "label": "Language and voice configured", "ok": lang_ok,
-             "detail": None if lang_ok else "Choose a primary language, voice, style and speed"},
-            {"key": "instructions", "label": "Conversation instructions for every stage", "ok": not missing_stages,
-             "detail": ("Missing: " + ", ".join(missing_stages)) if missing_stages else None},
-            {"key": "fields", "label": "Required CMS fields configured", "ok": not missing_fields,
-             "detail": ("Missing: " + ", ".join(C.CMS_FIELDS[f] for f in missing_fields)) if missing_fields else None},
-            {"key": "actions", "label": "Required actions permitted", "ok": not missing_actions,
-             "detail": ("Missing: " + ", ".join(C.ACTIONS[x]["label"] for x in missing_actions)) if missing_actions else None},
+            {"key": "instructions", "label": "Conversation instructions written", "ok": instructions_ok,
+             "detail": None if instructions_ok else "Write what the agent should do on the call"},
             {"key": "guardrails", "label": "Guardrails and escalation present", "ok": guard_ok,
              "detail": None if guard_ok else "Set escalation destination and both fallbacks"},
-            {"key": "tested", "label": "Test run completed on this version", "ok": (v.test_runs or 0) > 0,
-             "detail": None if v.test_runs else "Run at least one simulation after the last change"},
         ]
 
     def submit(self, version_id: str, notes: str, actor: str) -> dict:
@@ -461,8 +450,17 @@ class AgentStudioService:
         return self.detail(v.agent_id)
 
     def publish(self, version_id: str, actor: str) -> dict:
+        """Publish the working version directly once its checklist passes (no separate test or
+        approval step). An already approved version from the earlier flow also publishes."""
         v = self.version(version_id)
-        if v.status != "APPROVED":
+        a = self.agent(v.agent_id)
+        direct = v.status in ("DRAFT", "PENDING_APPROVAL")
+        if direct:
+            failing = [c for c in self.checklist(v) if not c["ok"]]
+            if failing:
+                raise ValidationFailed("the validation checklist is not complete", code="CHECKLIST_INCOMPLETE",
+                                       details={"failing": failing})
+        elif v.status != "APPROVED":
             raise IllegalState("only an approved version can be published", details={"status": v.status})
         for old in self.session.scalars(select(CvAgentVersion).where(
                 CvAgentVersion.agent_id == v.agent_id, CvAgentVersion.status == "PUBLISHED")):
@@ -961,18 +959,6 @@ class CampaignService:
             validate_offer_campaign(self.session, c, blocked, warnings)
         elif a and c.program_id not in (a.products or []):
             blocked.append("The selected agent is not configured for this loan product")
-        if a and v and c.kind != "OFFERS":
-            cfg = v.config or {}
-            acts, fields = set(cfg.get("actions") or []), set(cfg.get("cms_fields") or [])
-            if c.objective in ("OBTAIN_PTP", "BROKEN_PTP") and "RECORD_PTP" not in acts:
-                blocked.append("The agent cannot record a promise to pay, which this objective needs")
-            if c.objective == "BROKEN_PTP" and not {"PTP_DATE", "PTP_AMOUNT"} <= fields:
-                blocked.append("The agent cannot read PTP date and amount, which broken-PTP follow-up needs")
-            if s["callbacks"]["enabled"] and "SCHEDULE_CALLBACK" not in acts:
-                blocked.append("Callbacks are enabled but the agent cannot schedule a callback")
-            if s["retry"].get("DISPUTE_RAISED", {}).get("action") == "CASE_AND_STOP" and "CREATE_CASE" not in acts:
-                warnings.append("Disputes create a case, but the agent cannot create cases itself; "
-                                "the case will be raised by the platform after the call")
         today = clock.today()
         if c.end_date < c.start_date:
             blocked.append("Campaign end date is before the start date")
@@ -1046,9 +1032,6 @@ class CampaignService:
         mu = int(cap.get("max_unique_day") or 0)
         if mu < 1:
             blocked.append("Maximum unique customers per day must be at least 1")
-        elif preview and preview.get("eligible") and mu > preview["eligible"]:
-            blocked.append(f"Maximum unique customers per day ({mu}) is more than the eligible audience "
-                           f"({preview['eligible']})")
         if mu > int(cap.get("max_calls_day") or 0):
             warnings.append("Unique customers per day is higher than calls per day; calls per day will limit it")
         nums = s["numbers"]
@@ -1147,8 +1130,13 @@ class CampaignService:
 
     def launch(self, campaign_id: str, mode: str, at: str | None, confirmed: bool, actor: str) -> dict:
         c = self.campaign(campaign_id)
-        if c.status != "APPROVED":
+        # Campaigns launch straight from the editor: the audience is refreshed and validation must
+        # pass, with no separate review or approval step.
+        direct = c.status in ("DRAFT", "REJECTED", "PENDING_APPROVAL", "APPROVED")
+        if not direct and c.status != "APPROVED":
             raise IllegalState("only an approved campaign can be launched", details={"status": c.status})
+        if direct:
+            self.preview(campaign_id)
         if not confirmed:
             raise ValidationFailed("confirm that the audience, agent version and calling strategy were reviewed",
                                    code="CONFIRMATION_REQUIRED")
@@ -1377,6 +1365,21 @@ def _draw(seed: str, odds: list[tuple[str, int]]) -> str:
     return odds[-1][0]
 
 
+def _close_session(session: Session, session_id: str | None) -> None:
+    """End a finished call's conversation: duration, summary and the automatic session score."""
+    if not session_id:
+        return
+    from cms.models import VoiceSession
+
+    vs = session.get(VoiceSession, session_id)
+    if vs is None or vs.session_status != "ACTIVE":
+        return
+    from agents.runtime import _close_voice_session_sync
+
+    _close_voice_session_sync(session_id)
+    session.expire_all()
+
+
 class Dialler:
     """Runs one calling slot of a campaign on a simulated clock."""
 
@@ -1570,7 +1573,19 @@ class Dialler:
         else:
             disposition = outcome
             duration = {"NO_ANSWER": 30, "BUSY": 5, "UNREACHABLE": 3, "REJECTED": 8, "WRONG_NUMBER": 20}.get(outcome, 0)
-        ct = self.session.get(CvCampaignContact, ct.contact_id)
+        return self._finish(c, ct.contact_id, disposition=disposition, connected=outcome == "CONNECTED",
+                            started=started, duration=duration, traces=traces, session_id=session_id,
+                            engine=engine, transcript=transcript, attempt_no=attempt_no, actor=actor,
+                            persona=persona)
+
+    def _finish(self, c: CvCampaign, contact_id: str, *, disposition: str, connected: bool, started: datetime,
+                duration: int, traces: list[dict], session_id: str | None, engine: str | None,
+                transcript: list[dict], attempt_no: int, actor: str, persona: str | None = None,
+                presented: bool = False, payload: dict | None = None) -> dict:
+        """Record one call: attempt counters, the campaign's outcome rule and the attempt row."""
+        s = c.strategy
+        ct = self.session.get(CvCampaignContact, contact_id)
+        snap = ct.snapshot or {}
         counts = disposition != "TECHNICAL_FAILURE" and (
             s["attempts"].get("count_unanswered", True)
             or disposition not in ("NO_ANSWER", "BUSY", "UNREACHABLE", "REJECTED"))
@@ -1589,13 +1604,14 @@ class Dialler:
             attempt_id=new("cv_attempt"), campaign_id=c.campaign_id, contact_id=ct.contact_id,
             account_id=ct.account_id, attempt_no=ct.attempts if counts else attempt_no,
             number_masked=mobile, number_kind="PRIMARY", started_at=started, duration_seconds=duration,
-            connected=outcome == "CONNECTED", disposition=disposition, next_action=next_action,
+            connected=connected, disposition=disposition, next_action=next_action,
             action_status=status_text[:120] if status_text else None, voice_session_id=session_id,
             engine=engine or "simulated_telephony", simulated=True,
             summary=(json.dumps(transcript) if transcript else None))
         self.session.add(att)
         self.session.commit()
-        return {"contact_id": ct.contact_id, "customer": snap.get("name_masked"),
+        _close_session(self.session, session_id)
+        return {"attempt_id": att.attempt_id, "contact_id": ct.contact_id, "customer": snap.get("name_masked"),
                 "disposition": disposition,
                 "disposition_label": C.DISPOSITIONS.get(disposition, {}).get("label", disposition),
                 "next_action": C.NEXT_ACTIONS.get(next_action, next_action), "action_status": status_text,
@@ -1642,7 +1658,7 @@ class Dialler:
         if was_callback and disposition in ("NO_ANSWER", "BUSY", "UNREACHABLE", "REJECTED"):
             missed = cb.get("missed")
             snap = dict(ct.snapshot or {})
-            if missed == "RETRY_ONCE" and not snap.get("callback_retried"):
+            if missed == "RETRY_ONCE" and not snap.get("callback_retried") and ct.attempts < int(at["max_campaign"]):
                 snap["callback_retried"] = True
                 ct.snapshot = snap
                 ct.next_attempt_at = self.next_permitted(c, started + timedelta(minutes=30))

@@ -42,6 +42,10 @@ def kind_guard(kind: str):
 
 router = APIRouter(prefix="/cv", tags=["Collections Voice"], dependencies=[Depends(kind_guard("COLLECTIONS"))])
 
+from cms.api.campaign_call_routes import add_call_routes  # noqa: E402
+
+add_call_routes(router, "COLLECTIONS")
+
 
 # ---------------------------------------------------------------------------
 # Catalogue (dropdown values, policy limits, integration status)
@@ -211,9 +215,8 @@ def test_version(version_id: str, body: TestRun, session: Session = Depends(db),
     v = studio.version(version_id)
     if body.scenario not in C.TEST_SCENARIOS:
         raise ValidationFailed("unknown test scenario", details={"allowed": list(C.TEST_SCENARIOS)})
-    cfg_lang = v.config.get("language") or {}
-    if body.language not in [cfg_lang.get("primary")] + list(cfg_lang.get("additional") or []):
-        raise ValidationFailed("test language must be the primary or a configured additional language")
+    if body.language not in C.LANGUAGES:
+        raise ValidationFailed("unsupported test language", details={"allowed": list(C.LANGUAGES)})
     acc = session.get(Account, body.account_id)
     if not acc:
         raise ValidationFailed("unknown test customer")

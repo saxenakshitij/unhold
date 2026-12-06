@@ -67,13 +67,29 @@ function cvSteps(steps, current, attr, done = new Set()) {
 
 /* ---------------- Agent Studio ---------------- */
 
-VIEW_LOADERS["cv-studio"] = VIEW_LOADERS["of-studio"] = () => { if (!state.actorSwitching) { cv.agentId = null; cv.creating = false; } renderCvStudio(); };
+VIEW_LOADERS["cv-studio"] = VIEW_LOADERS["of-studio"] = () => { if (!state.actorSwitching) { cv.agentId = null; cv.creating = false; cv.studioTab = "agents"; } renderCvStudio(); };
+
+/* Agent Studio has two tabs: the agents, and the bank-side settings they run against. */
+function cvStudioTabs() {
+  const tab = cv.studioTab || "agents";
+  const tabs = [["agents", "Agents"], ["settings", cvKind() === "OFFERS" ? "Offer setup" : "Bank settings"]];
+  return `<div class="tabs cv-studio-tabs" role="tablist" aria-label="Agent Studio">${tabs.map(([k, l]) =>
+    `<button type="button" class="tab ${tab === k ? "is-active" : ""}" role="tab" aria-selected="${tab === k}" data-cv-studio-tab="${k}">${l}</button>`).join("")}</div>`;
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-cv-studio-tab]");
+  if (!t) return;
+  cv.studioTab = t.dataset.cvStudioTab;
+  renderCvStudio();
+});
 
 async function renderCvStudio() {
   const body = $(`#${cvPfx()}-studio-body`);
   if (!body) return;
   if (cv.creating) return renderCvCreate(body);
   if (cv.agentId) return renderCvAgent(body);
+  if (cv.studioTab === "settings") return cvKind() === "OFFERS" ? renderOfSetup() : renderCvSettings();
   body.innerHTML = skeleton("table", 6);
   try {
     await cvCat();
@@ -84,7 +100,7 @@ async function renderCvStudio() {
     const list = await api(`${cvApi()}/agents?${q}`);
     const canEdit = canFeature(`${cvPfx()}-studio`, "edit_agents");
     const items = list.items || [];
-    body.innerHTML = `
+    body.innerHTML = `${cvStudioTabs()}
       <div class="card" style="padding:0">
         <div class="toolbar" style="padding:12px 14px;flex-wrap:wrap;gap:8px">
           <input id="cv-agent-q" class="search-input" type="search" placeholder="Search agents by name" value="${esc(f.q || "")}" style="max-width:280px" aria-label="Search agents" />
@@ -94,12 +110,12 @@ async function renderCvStudio() {
           <div class="btn-row" style="margin-left:auto">${canEdit ? `<button class="btn btn-sm" data-cv-create-agent="1">Create agent</button>` : ""}</div>
         </div>
         <div class="table-wrap"><table class="data">
-          <thead><tr><th>Agent name</th><th>Use case / template</th><th>Primary language</th><th>Current version</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Agent name</th><th>Use case / template</th><th>Language</th><th>Current version</th><th>Status</th><th></th></tr></thead>
           <tbody>${items.map((a) => `<tr>
             <td><a href="#/${cvPfx()}-studio" class="strong" data-cv-agent="${esc(a.agent_id)}">${esc(a.name)}</a>
               <div class="muted" style="font-size:11px">${esc(a.product_names.join(", "))}</div></td>
             <td>${esc(a.template_label)}<div class="muted" style="font-size:11px">${esc(a.objective_label)}</div></td>
-            <td>${esc(cvLabel(cv.cat.languages, a.primary_language))}</td>
+            <td>Automatic</td>
             <td class="mono">${a.current_version ? `v${a.current_version}` : "—"}${a.has_pending_changes ? `<div class="muted" style="font-size:11px;font-family:inherit">v${a.latest_version_no} ${esc(humanize(a.latest_version_status))}</div>` : ""}</td>
             <td>${cvBadge(a.status)}</td>
             <td><div class="btn-row" style="justify-content:flex-end">
@@ -142,8 +158,10 @@ async function renderCvCreate(body) {
   });
 }
 
-const CV_AGENT_STEPS = [["profile", "Basic profile"], ["language", "Language & voice"], ["conversation", "Conversation"],
-  ["context", "Customer context"], ["actions", "Actions"], ["guardrails", "Guardrails"], ["test", "Test & publish"]];
+/* Collections agents: the bank writes one instruction and sets guardrails. Language, CMS fields and
+   actions are not configured: the agent follows the customer's language and may read every field
+   and take every action. Publishing is one button in the agent header. */
+const CV_AGENT_STEPS = [["profile", "Basic profile"], ["conversation", "Conversation"], ["guardrails", "Guardrails"]];
 
 async function renderCvAgent(body) {
   if (!body.querySelector(".cv-steps")) body.innerHTML = skeleton("table", 8);
@@ -158,20 +176,21 @@ async function renderCvAgent(body) {
     const canEdit = canFeature(`${cvPfx()}-studio`, "edit_agents") && a.status !== "ARCHIVED";
     const locked = ["PENDING_APPROVAL", "APPROVED"].includes(v.status);
     const editable = canEdit && !locked;
+    const offers = cvKind() === "OFFERS";
+    if (!(offers ? OF_AGENT_STEPS : CV_AGENT_STEPS).some(([k]) => k === cv.agentStep)) cv.agentStep = "profile";
     const step = cv.agentStep;
     let banner = "";
     if (a.status === "ARCHIVED") banner = `<div class="cv-banner bad">This agent is archived. It cannot be edited or used by new campaigns.</div>`;
-    else if (v.status === "PENDING_APPROVAL") banner = `<div class="cv-banner warn">v${v.version_no} is waiting for approval and is read-only. Approve or reject it under <strong>Test &amp; publish</strong>.</div>`;
-    else if (v.status === "APPROVED") banner = `<div class="cv-banner">v${v.version_no} is approved. Publish it under <strong>Test &amp; publish</strong> to make it available to campaigns.</div>`;
+    else if (v.status === "PENDING_APPROVAL") banner = `<div class="cv-banner warn">v${v.version_no} was submitted under the earlier approval flow. Publish it with the button above.</div>`;
+    else if (v.status === "APPROVED") banner = `<div class="cv-banner">v${v.version_no} is approved. Publish it with the button above to make it available to campaigns.</div>`;
     else if (v.status !== "DRAFT" && published) banner = `<div class="cv-banner">v${published.version_no} is published${d.campaigns.length ? ` and used by ${d.campaigns.length} campaign${d.campaigns.length > 1 ? "s" : ""}` : ""}. Saving any change creates draft v${v.version_no + 1}; campaigns stay on v${published.version_no}.</div>`;
     else if (v.status === "REJECTED") banner = `<div class="cv-banner bad">v${v.version_no} was rejected by ${esc(v.decided_by)}: “${esc(v.decision_note || "")}”. Saving a change creates a new draft.</div>`;
-    const offers = cvKind() === "OFFERS";
     const stepMap = offers
-      ? { language: "profile", talk_track: "conversation", data_mapping: "fields", disclosure: "fields", intent_confirmation: "intent", outcome_write: "outcomes", tested: "test" }
-      : { language: "language", instructions: "conversation", fields: "context", actions: "actions", guardrails: "guardrails", tested: "test" };
+      ? { instructions: "conversation", disclosure: "profile" }
+      : { instructions: "conversation", guardrails: "guardrails" };
     const failing = new Set(v.checklist.filter((c) => !c.ok).map((c) => stepMap[c.key]));
     const done = new Set(v.checklist.filter((c) => c.ok).map((c) => stepMap[c.key]).filter((k) => k && !failing.has(k)));
-    if (!offers) done.add("profile");
+    if (!failing.has("profile")) done.add("profile");
     body.innerHTML = `
       <div class="card" style="margin-bottom:14px">
         <div class="card-head" style="margin:0"><div>
@@ -179,6 +198,7 @@ async function renderCvAgent(body) {
           <p class="hint">${esc(a.template_label)} · ${esc(a.objective_label)} · ${esc(a.product_names.join(", "))}</p></div>
           <div class="btn-row">
             <span class="muted" style="font-size:12px">Working on <strong class="mono">v${v.version_no}</strong> · ${esc(humanize(v.status))}${published && published.version_id !== v.version_id ? ` · published v${published.version_no}` : ""}</span>
+            ${cvPublishButton(a, v)}
             <button class="btn btn-quiet btn-sm" data-cv-back-agents="1">All agents</button>
             ${canFeature(`${cvPfx()}-studio`, "edit_agents") ? `<button class="btn btn-quiet btn-sm" data-cv-clone="${esc(a.agent_id)}">Clone</button>` : ""}
           </div></div>
@@ -186,13 +206,22 @@ async function renderCvAgent(body) {
       ${banner}
       ${cvSteps(offers ? OF_AGENT_STEPS : CV_AGENT_STEPS, step, "data-cv-agent-step", done)}
       <div id="cv-agent-step-body">${offers ? ofAgentStep(step, cat, d, v, editable) : cvAgentStep(step, cat, d, v, editable)}</div>`;
-    if (step === "test") (offers ? ofLoadTestProfiles(a, v) : cvLoadTestCustomers(a));
+
   } catch (e) { body.innerHTML = errorCard(e, `${cvPfx()}-studio`); }
+}
+
+/* One button publishes the working version of a collections agent once its checklist passes. */
+function cvPublishButton(a, v) {
+  if (a.status === "ARCHIVED" || !["DRAFT", "PENDING_APPROVAL", "APPROVED"].includes(v.status)) return "";
+  if (!canFeature(`${cvPfx()}-studio`, "publish_agents") && !canFeature(`${cvPfx()}-studio`, "edit_agents")) return "";
+  const failing = v.checklist.filter((c) => !c.ok);
+  const why = failing.map((c) => c.detail || c.label).join("; ");
+  return `<button class="btn btn-sm" data-cv-publish="${esc(v.version_id)}" ${failing.length ? `disabled title="${esc(why)}"` : ""}>Publish v${v.version_no}</button>`;
 }
 
 function cvSaveRow(editable, label = "Save") {
   return editable ? `<div class="full btn-row"><button class="btn" type="submit">${esc(label)}</button>
-    <span class="hint">Saving updates the draft version; nothing reaches campaigns until it is approved and published.</span></div>` : "";
+    <span class="hint">Saving updates the draft version; nothing reaches campaigns until ${cvKind() === "OFFERS" ? "it is approved and published" : "you publish it"}.</span></div>` : "";
 }
 
 function cvAgentStep(step, cat, d, v, editable) {
@@ -204,56 +233,19 @@ function cvAgentStep(step, cat, d, v, editable) {
       <form data-form="x-cv-profile" class="form-grid">${cvProfileFields(cat, { ...a }, { disabled: !canFeature(`${cvPfx()}-studio`, "edit_agents") || a.status === "ARCHIVED" })}
       ${canFeature(`${cvPfx()}-studio`, "edit_agents") && a.status !== "ARCHIVED" ? `<div class="full btn-row"><button class="btn" type="submit">Save profile</button></div>` : ""}</form></div>`;
   }
-  if (step === "language") {
-    const L = cfg.language || {};
-    const others = cat.languages.filter((x) => x.code !== L.primary);
-    return `<div class="card"><div class="card-head"><div><h2>Language and voice</h2><p class="hint">Only bank-enabled languages and pre-integrated voices. Model, pitch and speech-provider settings stay with the platform team.</p></div></div>
-      <form data-form="x-cv-language" class="form-grid">
-        <div class="field"><label for="cv-l-p">Primary language</label><select id="cv-l-p" name="primary" ${dis}>${cvOpts(cat.languages, L.primary)}</select></div>
-        <div class="field"><label for="cv-l-h">Language handling</label><select id="cv-l-h" name="handling" ${dis}>${cvOpts(cat.language_handling, L.handling)}</select></div>
-        <div class="field full"><label>Additional languages <span class="muted">(optional)</span></label>${cvChecks("additional", others, L.additional, { disabled: !editable })}</div>
-        <div class="field"><label for="cv-l-v">Voice</label><select id="cv-l-v" name="voice" ${dis}>${cvOpts(cat.voices, L.voice)}</select><span class="hint">Sample preview is not available in this demo.</span></div>
-        <div class="field"><label for="cv-l-s">Speaking style</label><select id="cv-l-s" name="style" ${dis}>${cvOpts(cat.styles, L.style)}</select></div>
-        <div class="field"><label for="cv-l-sp">Speaking speed</label><select id="cv-l-sp" name="speed" ${dis}>${cvOpts(cat.speeds, L.speed || "NORMAL")}</select></div>
-        ${cvSaveRow(editable)}</form></div>`;
-  }
   if (step === "conversation") {
-    const st = cfg.stages || {};
-    return `<div class="card"><div class="card-head"><div><h2>Conversation instructions</h2><p class="hint">The six stages are fixed and run in order. Edit what the agent says and does at each one.</p></div></div>
+    const text = cfg.instructions || [cfg.stages && cat.stages.map((x) => cfg.stages[x.key] ? `${x.stage}: ${cfg.stages[x.key]}` : "").filter(Boolean).join("\n\n"), cfg.additional_instructions].filter(Boolean).join("\n\n");
+    return `<div class="card"><div class="card-head"><div><h2>Conversation</h2><p class="hint">Tell the agent, in plain English, how to run this call: how to open, verify, explain the dues, discuss payment and close. Bank guardrails always apply on top.</p></div></div>
       <form data-form="x-cv-conversation" class="form-grid">
-        ${cat.stages.map((s, i) => `<div class="field full"><label for="cv-st-${s.key}">${i + 1}. ${esc(s.label)}</label>
-          <span class="hint" style="margin:-2px 0 4px">${esc(s.stage)}</span>
-          <textarea id="cv-st-${s.key}" name="${s.key}" rows="3" maxlength="3000" required ${dis}>${esc(st[s.key] || "")}</textarea></div>`).join("")}
-        <div class="field full"><label for="cv-st-extra">Additional instructions <span class="muted">(optional; must not conflict with bank policy)</span></label>
-          <textarea id="cv-st-extra" name="additional_instructions" rows="2" maxlength="3000" ${dis}>${esc(cfg.additional_instructions || "")}</textarea></div>
-        <div class="field full"><label for="cv-st-doc">Approved FAQ / policy document <span class="muted">(optional)</span></label>
-          <input id="cv-st-doc" type="file" disabled /><span class="hint">Knowledge retrieval is not enabled in this V1 demo, so documents cannot be attached.</span></div>
+        <div class="field full"><label for="cv-instructions">Instructions for v${v.version_no}</label>
+          <textarea id="cv-instructions" name="instructions" rows="14" maxlength="6000" required ${dis}>${esc(text)}</textarea>
+          <span class="hint">Up to 6,000 characters. Saving creates or updates the draft version.</span></div>
+        <div class="field full cv-defaults">
+          <div><span class="k">Language</span>Follows the customer automatically: opens in Indian English and switches to whichever of ${cat.languages.length} supported languages the customer speaks.</div>
+          <div><span class="k">Customer data</span>Reads every mapped CMS field. Sensitive fields (full mobile, date of birth, PAN, card number) stay excluded by bank policy.</div>
+          <div><span class="k">Actions</span>${cat.actions.map((x) => esc(x.label)).join(" · ")} · flag customer vulnerability (always on)</div>
+        </div>
         ${cvSaveRow(editable, "Save instructions")}</form></div>`;
-  }
-  if (step === "context") {
-    const t = cat.templates.find((x) => x.code === a.template);
-    const locked = [...cat.required_identity, ...cat.required_account, ...(t?.required_fields || [])];
-    const sel = cfg.cms_fields || [];
-    const allFields = cat.field_groups.flatMap((g) => g.fields);
-    return `<div class="card"><div class="card-head"><div><h2>Customer context (CMS fields)</h2><p class="hint">Choose which mapped fields the agent may read on a call. Data is read-only; it changes only through approved actions.</p></div></div>
-      <form data-form="x-cv-context" class="form-grid">
-        <div class="field full"><label>CMS connection</label><div class="mono" style="font-size:12.5px">Unstop Core CMS · local demo · ${badge("CONNECTED", "ok")}</div></div>
-        ${cat.field_groups.map((g) => `<div class="field full"><label>${esc(g.label)} fields</label>${cvChecks("cms_fields", g.fields, sel, { locked: locked.filter((x) => g.fields.some((f) => f.code === x)), disabled: !editable })}</div>`).join("")}
-        <div class="field full"><label>Selected field access</label><div class="chips">${[...new Set([...sel, ...locked])].map((c) => `<span class="chip" style="padding-right:10px">${esc(cvLabel(allFields, c))}</span>`).join("")}</div>
-          <span class="hint">Sensitive fields (full mobile, date of birth, PAN, card number) are excluded by bank policy and cannot be exposed.</span></div>
-        ${cvSaveRow(editable)}</form></div>`;
-  }
-  if (step === "actions") {
-    const need = ["FETCH_DUES", "ESCALATE", ...(["OBTAIN_PTP", "BROKEN_PTP"].includes(a.objective) || a.template.includes("PTP") ? ["RECORD_PTP"] : [])];
-    const sel = cfg.actions || [];
-    const sub = Object.fromEntries(cat.actions.map((x) => [x.code, `<span class="cv-tag ${x.write ? "write" : ""}">${x.write ? "write" : "read"}</span>${x.approval ? ` ${esc(x.approval)}` : ""}${x.channel ? ` · ${esc(x.channel)}` : ""}`]));
-    return `<div class="card"><div class="card-head"><div><h2>Actions and permissions</h2><p class="hint">Pick from the platform action catalogue. Each action has fixed validation, audit logging and error handling; write actions are idempotent.</p></div></div>
-      <form data-form="x-cv-actions" class="form-grid">
-        <div class="field full">${cvChecks("actions", cat.actions, sel, { locked: need, disabled: !editable, sub })}</div>
-        <div class="field full"><label>Action permission summary</label>
-          <div class="effect-box">${cat.actions.filter((x) => sel.includes(x.code) || need.includes(x.code)).map((x) => `<div class="list-row"><span>${esc(x.label)}</span><span class="muted">${x.approval ? esc(x.approval) : "No approval needed"}</span></div>`).join("")}
-          <div class="list-row"><span>Flag customer vulnerability</span><span class="muted">Always on (mandatory care guardrail)</span></div></div></div>
-        ${cvSaveRow(editable)}</form></div>`;
   }
   if (step === "guardrails") {
     const g = cfg.guardrails || {};
@@ -470,7 +462,7 @@ window.handleEnhanceForm = async function handleCvForms(kind, data, form) {
     const products = cvChecked(form, "products");
     if (!products.length) return toast("Choose at least one loan product.", "error");
     const out = await cvCall(`${cvApi()}/agents`, "POST", { name: fd.name, description: fd.description || null, template: fd.template, products, objective: fd.objective, owner_team: fd.owner_team || null }, "Draft agent created from the template.");
-    if (out) { cv.creating = false; cv.agentId = out.agent.agent_id; cv.agentStep = "language"; renderCvStudio(); }
+    if (out) { cv.creating = false; cv.agentId = out.agent.agent_id; cv.agentStep = "conversation"; renderCvStudio(); }
     return;
   }
   if (kind === "x-cv-profile") {
@@ -481,11 +473,9 @@ window.handleEnhanceForm = async function handleCvForms(kind, data, form) {
   }
   if (kind === "x-cv-language") return saveSection("language", { primary: fd.primary, additional: cvChecked(form, "additional").filter((x) => x !== fd.primary), handling: fd.handling, voice: fd.voice, style: fd.style, speed: fd.speed });
   if (kind === "x-cv-conversation") {
-    const stages = Object.fromEntries(cv.cat.stages.map((s) => [s.key, (fd[s.key] || "").trim()]));
-    if (Object.values(stages).some((x) => !x)) return toast("Every stage needs an instruction.", "error");
-    const ok = await cvCall(`${agentPath}/config/stages`, "PUT", { value: stages });
-    if (ok) await saveSection("additional_instructions", (fd.additional_instructions || "").trim(), "Instructions saved to the draft version.");
-    return;
+    const text = (fd.instructions || "").trim();
+    if (!text) return toast("Write the agent's instructions.", "error");
+    return saveSection("instructions", text, "Instructions saved to the draft version.");
   }
   if (kind === "x-cv-context") {
     const fixed = [...form.querySelectorAll('input[name="cms_fields"]:disabled:checked')].map((i) => i.value);
@@ -522,9 +512,9 @@ renderCrumbs = function renderCrumbsCvs() {
   const host = $("#crumbs");
   if (!host) return;
   let tail = "";
-  if (state.view === "cv-studio" && (cv.agentId || cv.creating)) tail = cv.creating ? "New agent" : (cv.agentName || "Agent");
-  if (state.view === "cv-campaigns" && cv.campaignId) tail = cv.campaignId === "new" ? "New campaign" : (cv.campaignName || "Campaign");
-  if (state.view === `${cvPfx()}-monitor` && cv.monitorId) tail = cv.monitorName || "Campaign";
+  if (state.view === `${cvPfx()}-studio` && (cv.agentId || cv.creating)) tail = cv.creating ? "New agent" : (cv.agentName || "Agent");
+  if (state.view === `${cvPfx()}-campaigns` && cv.campaignId) tail = cv.campaignId === "new" ? "New campaign" : (cv.campaignName || "Campaign");
+  if (state.view === `${cvPfx()}-campaigns` && cv.monitorId) tail = `${cv.monitorName || "Campaign"} · monitoring`;
   if (!tail) return;
   const { label } = viewMeta(state.view);
   const here = host.querySelector(".here");
@@ -537,8 +527,7 @@ renderCrumbs = function renderCrumbsCvs() {
 document.addEventListener("click", (e) => {
   if (!e.target.closest("[data-cv-crumb-root]")) return;
   e.preventDefault();
-  if (state.view === "cv-studio") { cv.agentId = null; cv.creating = false; renderCvStudio(); }
-  if (state.view === "cv-campaigns") { cv.campaignId = null; renderCvCampaigns(); }
-  if (state.view === `${cvPfx()}-monitor`) { cv.monitorId = null; renderCvMonitor(); }
+  if (state.view === `${cvPfx()}-studio`) { cv.agentId = null; cv.creating = false; renderCvStudio(); }
+  if (state.view === `${cvPfx()}-campaigns`) { cv.campaignId = null; cv.monitorId = null; renderCvCampaigns(); }
   renderCrumbs();
 });

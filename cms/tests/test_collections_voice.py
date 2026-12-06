@@ -58,18 +58,32 @@ def _publish(client, agent, account_id):
     return vid
 
 
-def test_agent_template_prefills_and_checklist_blocks_untested_submit(client, session):
+def test_agent_defaults_to_every_field_action_and_language_and_publishes_directly(client, session):
     _delinquent(session, n=1)
     a = _agent(client)
     v = a["versions"][0]
+    cfg = v["config"]
     assert v["status"] == "DRAFT" and v["version_no"] == 1
-    assert set(v["config"]["stages"]) == {"opening", "verification", "account_summary",
-                                          "payment_discussion", "resolution", "closing"}
-    assert "RECORD_PTP" in v["config"]["actions"]
-    tested = next(c for c in v["checklist"] if c["key"] == "tested")
-    assert tested["ok"] is False
-    r = client.post(f"{API}/versions/{v['version_id']}/submit", json={"notes": "x"})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "CHECKLIST_INCOMPLETE"
+    assert "Customer verification:" in cfg["instructions"]                 # one plain-English instruction
+    from cms.domain import collections_voice as C
+    assert set(cfg["actions"]) == set(C.ACTIONS) and set(cfg["cms_fields"]) == set(C.CMS_FIELDS)
+    assert "language" not in cfg
+    assert {c["key"] for c in v["checklist"]} == {"instructions", "guardrails"}
+    aid = a["agent"]["agent_id"]
+    assert client.put(f"{API}/agents/{aid}/config/language", json={"value": {}}).status_code == 422
+    assert client.put(f"{API}/agents/{aid}/config/instructions", json={"value": "  "}).status_code == 422
+    r = client.put(f"{API}/agents/{aid}/config/instructions", json={"value": "Greet, verify, then ask when they can pay."})
+    assert r.json()["versions"][0]["config"]["instructions"] == "Greet, verify, then ask when they can pay."
+    pub = client.post(f"{API}/versions/{v['version_id']}/publish", headers={"X-Actor": "ops.one"})
+    assert pub.status_code == 200, pub.text
+    assert pub.json()["versions"][0]["status"] == "PUBLISHED" and pub.json()["agent"]["status"] == "PUBLISHED"
+
+    from agents.collections_sim import role_header, tool_map
+    ctx = {"config": pub.json()["versions"][0]["config"], "agent_name": "A", "objective": "OBTAIN_PTP",
+           "version_no": 1, "dry_run": False}
+    head = role_header(ctx)
+    assert "Greet, verify, then ask when they can pay." in head and "Tamil" in head
+    assert {"record_promise_to_pay", "schedule_callback", "send_payment_link", "log_complaint_or_dispute"} <= set(tool_map(ctx))
 
 
 def test_test_run_is_a_dry_run_and_maker_checker_applies(client, session):
@@ -91,7 +105,8 @@ def test_test_run_is_a_dry_run_and_maker_checker_applies(client, session):
     same = client.post(f"{API}/versions/{vid}/decision", headers={"X-Actor": "ops.one"},
                        json={"decision": "APPROVE"})
     assert same.status_code == 409 and same.json()["error"]["code"] == "MAKER_CHECKER_VIOLATION"
-    assert client.post(f"{API}/versions/{vid}/publish").status_code == 409   # not approved yet
+    # Collections agents no longer wait for an approver: the Publish button publishes directly.
+    assert client.post(f"{API}/versions/{vid}/publish").status_code == 200
 
 
 def test_editing_a_published_agent_creates_a_new_draft_and_campaign_keeps_its_version(client, session):
@@ -102,7 +117,7 @@ def test_editing_a_published_agent_creates_a_new_draft_and_campaign_keeps_its_ve
         "name": "Dec early", "program_id": PROGRAM_CC, "objective": "OBTAIN_PTP", "agent_id": a["agent"]["agent_id"],
         "start_date": date.today().isoformat(), "end_date": (date.today() + timedelta(days=14)).isoformat()}).json()
     assert camp["agent_version_id"] == v1
-    r = client.put(f"{API}/agents/{a['agent']['agent_id']}/config/additional_instructions",
+    r = client.put(f"{API}/agents/{a['agent']['agent_id']}/config/instructions",
                    json={"value": "Mention the festive offer."})
     vs = r.json()["versions"]
     assert vs[0]["version_no"] == 2 and vs[0]["status"] == "DRAFT"
@@ -250,3 +265,45 @@ def test_every_cv_write_route_has_a_permission_rule():
             rel = path.replace("/api", "", 1)
             import re
             rule_for(m, re.sub(r"\{[^}]+\}", "x", rel))      # raises Unmapped if missing
+
+
+def test_collections_campaign_launches_from_draft_without_approval(client, session):
+    accs = _delinquent(session, n=2)
+    a = _agent(client)
+    _publish(client, a, accs[0])
+    camp = client.post(f"{API}/campaigns", headers={"X-Actor": "ops.one"}, json={
+        "name": "Direct launch", "program_id": PROGRAM_CC, "objective": "OBTAIN_PTP", "agent_id": a["agent"]["agent_id"],
+        "start_date": date.today().isoformat(), "end_date": (date.today() + timedelta(days=21)).isoformat(),
+        "audience": {"filters": [{"field": "DPD", "op": "GT", "value": 0}]},
+        "strategy": {"capacity": {"max_calls_day": 50, "max_unique_day": 2, "max_concurrent": 2, "mode": "START_AT_CAPACITY"}}}).json()
+    cid = camp["campaign_id"]
+    assert camp["status"] == "DRAFT"
+    nc = client.post(f"{API}/campaigns/{cid}/launch", json={"mode": "NOW", "confirmed": False})
+    assert nc.status_code == 422                                     # the launch still needs confirming
+    r = client.post(f"{API}/campaigns/{cid}/launch", headers={"X-Actor": "ops.one"}, json={"mode": "NOW", "confirmed": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "RUNNING" and r.json()["launched_by"] == "ops.one"
+    from cms.models_collections import CvCampaignContact
+    assert session.query(CvCampaignContact).filter_by(campaign_id=cid).count() == 2
+
+
+def test_daily_cap_above_audience_no_longer_blocks_but_bad_dates_do(client, session):
+    accs = _delinquent(session, n=1)
+    a = _agent(client)
+    _publish(client, a, accs[0])
+    camp = client.post(f"{API}/campaigns", json={
+        "name": "Too wide", "program_id": PROGRAM_CC, "objective": "OBTAIN_PTP", "agent_id": a["agent"]["agent_id"],
+        "start_date": date.today().isoformat(), "end_date": (date.today() + timedelta(days=21)).isoformat(),
+        "audience": {"filters": [{"field": "DPD", "op": "GT", "value": 0}]}}).json()
+    # The default cap (50 unique customers a day) is larger than this 1-customer audience: that is fine.
+    ok = client.post(f"{API}/campaigns/{camp['campaign_id']}/launch", json={"mode": "NOW", "confirmed": True})
+    assert ok.status_code == 200, ok.text
+    bad = client.post(f"{API}/campaigns", json={
+        "name": "Backwards", "program_id": PROGRAM_CC, "objective": "OBTAIN_PTP", "agent_id": a["agent"]["agent_id"],
+        "start_date": (date.today() + timedelta(days=5)).isoformat(), "end_date": date.today().isoformat(),
+        "audience": {"filters": [{"field": "DPD", "op": "GT", "value": 0}]}})
+    if bad.status_code == 201:
+        r = client.post(f"{API}/campaigns/{bad.json()['campaign_id']}/launch", json={"mode": "NOW", "confirmed": True})
+        assert r.status_code == 422 and r.json()["error"]["code"] == "CAMPAIGN_BLOCKED"
+    else:
+        assert bad.status_code == 422

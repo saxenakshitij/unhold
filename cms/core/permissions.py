@@ -133,7 +133,9 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/unhold/policy-check", READ),
     ("POST", "/cms/v1/unhold/chat", (("agents", "view_agents"), ("support", "view_details"))),
     ("POST", "/cms/v1/unhold/service-requests", (("agents", "view_agents"), ("support", "view_details"))),
-    ("POST", "/cms/v1/unhold/sessions/{}/evaluate", (("agents", "view_agents"), ("support", "view_details"))),
+    ("POST", "/cms/v1/unhold/sessions/{}/evaluate", (("agents", "view_agents"), ("support", "view_details"),
+                                                     ("cv-sessions", "evaluate_sessions"),
+                                                     ("of-sessions", "evaluate_sessions"))),
     ("POST", "/cms/v1/unhold/campaigns/run", (("agents", "view_agents"),)),
     ("POST", "/cms/v1/unhold/campaigns/tasks/{}/call", (("agents", "view_agents"),)),
     ("POST", "/cms/v1/unhold/campaigns/tasks/{}/outcome", (("agents", "view_agents"),)),
@@ -161,6 +163,9 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/of/campaigns/{}/launch", (("of-campaigns", "launch_campaigns"),)),
     ("POST", "/cms/v1/of/campaigns/{}/state", (("of-campaigns", "launch_campaigns"),)),
     ("POST", "/cms/v1/of/campaigns/{}/run-slot", (("of-campaigns", "launch_campaigns"),)),
+    ("POST", "/cms/v1/of/calls", (("of-footprint", "place_calls"),)),
+    ("POST", "/cms/v1/of/calls/{}/turn", (("of-footprint", "place_calls"),)),
+    ("POST", "/cms/v1/of/calls/{}/end", (("of-footprint", "place_calls"),)),
     # collections voice agents and campaigns
     ("POST", "/cms/v1/cv/agents", (("cv-studio", "edit_agents"),)),
     ("PATCH", "/cms/v1/cv/agents/{}", (("cv-studio", "edit_agents"),)),
@@ -179,6 +184,9 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/cv/campaigns/{}/launch", (("cv-campaigns", "launch_campaigns"),)),
     ("POST", "/cms/v1/cv/campaigns/{}/state", (("cv-campaigns", "launch_campaigns"),)),
     ("POST", "/cms/v1/cv/campaigns/{}/run-slot", (("cv-campaigns", "launch_campaigns"),)),
+    ("POST", "/cms/v1/cv/calls", (("cv-footprint", "place_calls"),)),
+    ("POST", "/cms/v1/cv/calls/{}/turn", (("cv-footprint", "place_calls"),)),
+    ("POST", "/cms/v1/cv/calls/{}/end", (("cv-footprint", "place_calls"),)),
 ]
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})

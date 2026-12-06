@@ -25,6 +25,10 @@ from cms.services.collections_voice import AgentStudioService, CampaignService, 
 from cms.services.offer_agent_config import all_fields, required_fields
 
 router = APIRouter(prefix="/of", tags=["Offer Calls"], dependencies=[Depends(kind_guard("OFFERS"))])
+
+from cms.api.campaign_call_routes import add_call_routes  # noqa: E402
+
+add_call_routes(router, "OFFERS")
 KIND = "OFFERS"
 
 

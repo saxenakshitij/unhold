@@ -820,6 +820,26 @@ async def run_agent_turn(
         CURRENT_ACCOUNT_ID.reset(tok_acc)
 
 
+def _live_kickoff(mode: str, vs_id: str, kba: bool) -> str:
+    """The first instruction of a live call: inbound answers, outbound places the call."""
+    if mode == "INBOUND":
+        return ("The call has just connected. Immediately greet the caller warmly in one short sentence "
+                "and ask the pre-selected first security question from your instructions right away."
+                if kba else
+                "The call has just connected. Immediately greet the caller warmly in one short sentence "
+                "and ask how you can help.")
+    with session_scope() as db:
+        spoken = db.scalar(select(func.count()).select_from(VoiceTurn).where(
+            VoiceTurn.session_id == vs_id, VoiceTurn.speaker.in_(("CUSTOMER", "AGENT"))))
+    if spoken:
+        return ("This outbound call continues by voice from here. Do not greet or introduce yourself again "
+                "and do not repeat completed stages: continue the conversation from the last thing said, "
+                "following your instructions.")
+    return ("You are placing this outbound call and the customer has just answered. Open the call exactly "
+            "as your opening stage says: introduce yourself and the bank, say the call is recorded, and "
+            "confirm you are speaking with the customer before sharing any details.")
+
+
 async def run_live_voice_session(
     websocket: WebSocket,
     account_id: str,
@@ -919,28 +939,27 @@ async def run_live_voice_session(
             asyncio.to_thread(build_outbound_task_brief, task_id) if task_id else asyncio.sleep(0, result=""),
             asyncio.to_thread(_preselect_kba),
         )
-        await _SESSION_SERVICE.create_session(
-            app_name=ADK_APP_NAME,
-            user_id=account_id,
-            session_id=vs_id,
-            state={
-                "account_id": account_id,
-                "program_policy_brief": policy_brief,
-                "outbound_task_brief": task_brief,
-                "is_live_voice": True,
-                "language": lang,
-                "initial_kba_question": init_kba,
-            },
-        )
+        live_state = {
+            "account_id": account_id,
+            "program_policy_brief": policy_brief,
+            "outbound_task_brief": task_brief,
+            "is_live_voice": True,
+            "language": lang,
+            "initial_kba_question": init_kba,
+        }
+        # A call that began as typed turns already has an agent session under this id:
+        # continue it by voice instead of failing to create it again.
+        existing = await _SESSION_SERVICE.get_session(
+            app_name=ADK_APP_NAME, user_id=account_id, session_id=vs_id)
+        if existing:
+            await _set_session_state(existing, live_state)
+        else:
+            await _SESSION_SERVICE.create_session(
+                app_name=ADK_APP_NAME, user_id=account_id, session_id=vs_id, state=live_state)
         queue = LiveRequestQueue()
-        # Proactively trigger an instant opening greeting so the caller hears the agent immediately
-        # without waiting for VAD silence or an extra tool round-trip.
-        kickoff = (
-            "The call has just connected. Immediately greet the caller warmly in one short sentence "
-            "and ask the pre-selected first security question from your instructions right away."
-            if init_kba
-            else "The call has just connected. Immediately greet the caller warmly in one short sentence and ask how you can help."
-        ) + f" Speak {speech.label}."
+        # Proactively trigger an instant opening line so the other party hears the agent
+        # immediately, without waiting for VAD silence or an extra tool round-trip.
+        kickoff = _live_kickoff(mode_u, vs_id, bool(init_kba)) + f" Speak {speech.label}."
         queue.send_content(types.Content(role="user", parts=[types.Part(text=kickoff)]))
         from agents.config import build_live_speech_config
 
@@ -1052,6 +1071,8 @@ async def run_live_voice_session(
                             })
                             summary_txt = f"[TOOL {fr.name}]" + (f" created {sr_alias}" if sr_alias else "")
                             await asyncio.to_thread(_append_voice_turn_sync, vs_id, "SYSTEM", summary_txt)
+                            await asyncio.to_thread(_record_tool_calls_sync, vs_id, agent_code, None,
+                                                    [{"tool": fr.name, "result": resp_obj, "arguments": None}])
 
                 if getattr(event, "turn_complete", False):
                     if in_buf:

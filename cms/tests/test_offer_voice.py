@@ -57,30 +57,27 @@ def _publish(client, agent, offer_id):
     return vid
 
 
-def test_template_prefills_talk_track_fields_and_locks_required(client, session):
+def test_offer_agent_is_one_instruction_with_every_field_and_publishes_directly(client, session):
     a = _agent(client)
     v = a["versions"][0]
     cfg = v["config"]
-    assert cfg["conversation"]["purpose"] == "CREDIT_LIMIT_INCREASE"
-    assert {"OFFER_EXPIRY", "OFFERED_LIMIT", "EXISTING_LIMIT", "INCREASE_AMOUNT"} <= set(cfg["offer_fields"])
-    assert cfg["intent"]["confirm_before_saving"] is True
-    # Required offer fields cannot be removed.
-    r = client.put(f"{API}/agents/{a['agent']['agent_id']}/config/offer_fields", headers=A, json={"value": ["CUSTOMER_FIRST_NAME"]})
-    assert "OFFERED_LIMIT" in r.json()["versions"][0]["config"]["offer_fields"]
-    # Platform-controlled stages and non-integrated actions are refused.
-    bad = client.put(f"{API}/agents/{a['agent']['agent_id']}/config/conversation", headers=A,
-                     json={"value": {"stages": {"key_terms": "Say 10% off"}}})
-    assert bad.status_code == 422
-    link = client.put(f"{API}/agents/{a['agent']['agent_id']}/config/outcomes", headers=A, json={"value": {
-        "accepted_action": "SECURE_LINK", "decline_suppression": "90D", "deferred_action": "SCHEDULE_CALLBACK",
-        "deferred_owner": "SAME_AGENT", "write_failure": "FOLLOW_UP"}})
-    assert link.status_code == 422 and link.json()["error"]["code"] == "NOT_INTEGRATED"
+    assert cfg["instructions"].startswith("Introduction and bank/agent identification:")
+    from cms.services.offer_agent_config import all_fields
+    assert set(cfg["offer_fields"]) == set(all_fields(["CREDIT_LIMIT_INCREASE"]))
+    assert {c["key"] for c in v["checklist"]} == {"instructions", "disclosure", "verification"}
+    aid = a["agent"]["agent_id"]
+    for section in ("conversation", "offer_fields", "intent", "outcomes", "language"):
+        assert client.put(f"{API}/agents/{aid}/config/{section}", headers=A, json={"value": {}}).status_code == 422
+    r = client.put(f"{API}/agents/{aid}/config/instructions", headers=A, json={"value": "Present the offer briefly."})
+    assert r.status_code == 200 and r.json()["versions"][0]["config"]["instructions"] == "Present the offer briefly."
+    pub = client.post(f"{API}/versions/{v['version_id']}/publish", headers=A)
+    assert pub.status_code == 200, pub.text
+    assert pub.json()["agent"]["status"] == "PUBLISHED"
 
-
-def test_disclosure_missing_for_language_blocks_checklist(client, session):
-    a = _agent(client, primary="ta-IN")
-    chk = {c["key"]: c["ok"] for c in a["versions"][0]["checklist"]}
-    assert chk["disclosure"] is False
+    from agents.offer_sim import role_header
+    head = role_header({"config": pub.json()["versions"][0]["config"], "agent_name": "A", "version_no": 1,
+                        "types": ["CREDIT_LIMIT_INCREASE"]})
+    assert "Present the offer briefly." in head and "Tamil" in head and "VERIFICATION:" in head
 
 
 def test_test_run_is_dry_and_unavailable_offers_are_never_presented(client, session, account):
@@ -238,3 +235,18 @@ def test_every_offer_write_route_has_a_permission_rule():
             continue
         for m in getattr(route, "methods", set()) - {"GET", "HEAD"}:
             rule_for(m, re.sub(r"\{[^}]+\}", "x", path.replace("/api", "", 1)))
+
+
+def test_offer_campaign_launches_from_draft_without_review_or_approval(client, session):
+    _healthy(session, 2)
+    offers = _offers(client)
+    a = _agent(client)
+    _publish(client, a, offers[0]["offer_id"])
+    cid = _campaign(client, a["agent"]["agent_id"])
+    pv = client.post(f"{API}/campaigns/{cid}/preview").json()
+    client.patch(f"{API}/campaigns/{cid}", headers=A, json={"strategy": {"capacity": {
+        "max_calls_day": 50, "max_unique_day": pv["eligible"], "max_concurrent": 5, "mode": "START_AT_CAPACITY"}}})
+    assert client.get(f"{API}/campaigns/{cid}").json()["status"] == "DRAFT"
+    r = client.post(f"{API}/campaigns/{cid}/launch", headers=A, json={"mode": "NOW", "confirmed": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "RUNNING" and r.json()["launched_by"] == "ops.one"

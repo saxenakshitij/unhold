@@ -216,7 +216,14 @@ def make_dynamic_instruction(role_header: str):
                 "2. ACCENT: Sound like a warm, professional Indian banking support specialist. In English, "
                 "use a natural Indian English accent (never American, British or Australian) and "
                 "say amounts the Indian way ('rupees 12,450', 'lakhs'). In any other language, "
-                "speak it the way a native speaker from that region would."
+                "speak it the way a native speaker from that region would.\n"
+                "\n--- ACTIONS ON A LIVE CALL (MANDATORY) ---\n"
+                "Nothing is recorded, booked, sent or changed unless you call its tool. As soon as the "
+                "customer confirms something (an offer decision, a promise to pay, a callback time, a "
+                "request), call the matching tool FIRST and wait for its result; only then tell the "
+                "customer it is done. If the tool returns ok=false, say it could not be done and why. "
+                "Never say you have recorded, noted, booked, scheduled or sent anything without a "
+                "successful tool result on this call."
             )
         from agents.multilingual import instruction as _language_instruction
 

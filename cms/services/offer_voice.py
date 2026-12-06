@@ -477,11 +477,6 @@ def validate_offer_campaign(session: Session, c: CvCampaign, blocked: list[str],
         lang = (cfg.get("language") or {}).get("primary", "en-IN")
         if not disclosure_for(c.offer_type, lang):
             blocked.append(f"No approved disclosure for {O.OFFER_TYPES.get(c.offer_type)} in {C.LANGUAGES.get(lang, lang)}")
-        fields = set(cfg.get("offer_fields") or [])
-        need = {f for f, _, req in O.COMMON_FIELDS + O.PRODUCT_FIELDS.get(c.offer_type, []) if req}
-        missing = need - fields
-        if missing:
-            blocked.append("The agent cannot read required offer fields: " + ", ".join(sorted(missing)))
     ih = (c.strategy or {}).get("intent") or {}
     for k, label in (("accepted_action", "Accepted outcome action"), ("decline_suppression", "Decline suppression period"),
                      ("deferred_action", "Deferred outcome action"), ("deferred_owner", "Deferred callback owner"),
@@ -572,7 +567,7 @@ def offer_monitor(session: Session, c: CvCampaign, contacts: list, attempts: lis
 # Simulated dialler for offer campaigns
 # ===========================================================================
 from cms.services.collections_voice import (  # noqa: E402  (after module-level helpers)
-    TZ, Dialler, HORIZON_DAYS, _draw, _minutes, _utc, TELEPHONY_ODDS,
+    TZ, Dialler, HORIZON_DAYS, _close_session, _draw, _minutes, _utc, TELEPHONY_ODDS,
 )
 
 OFFER_PERSONAS = [("ACCEPTS", 30), ("DECLINES", 20), ("DEFERS", 18), ("ASKS_QUESTIONS", 10),
@@ -644,8 +639,22 @@ class OfferDialler(Dialler):
             else:
                 disposition = outcome
                 duration = {"NO_ANSWER": 30, "BUSY": 5, "UNREACHABLE": 3, "REJECTED": 8, "WRONG_NUMBER": 20}.get(outcome, 0)
+        return self._finish(c, ct.contact_id, disposition=disposition, connected=connected, started=started,
+                            duration=duration, traces=traces, session_id=session_id, engine=engine,
+                            transcript=transcript, attempt_no=attempt_no, actor=actor, persona=persona,
+                            presented=presented, payload=payload)
+
+    def _finish(self, c: CvCampaign, contact_id: str, *, disposition: str, connected: bool, started: datetime,
+                duration: int, traces: list[dict], session_id: str | None, engine: str | None,
+                transcript: list[dict], attempt_no: int, actor: str, persona: str | None = None,
+                presented: bool = False, payload: dict | None = None) -> dict:
+        """Record one offer call: counters, presentations, the outcome rule and the attempt row."""
+        s = c.strategy
         self.session.expire_all()
-        ct = self.session.get(CvCampaignContact, ct.contact_id)
+        ct = self.session.get(CvCampaignContact, contact_id)
+        snap = ct.snapshot or {}
+        if payload is None:
+            payload = offer_payload(self.session, ct.offer_id, as_of=started.astimezone(TZ).date())
         counts = disposition not in ("TECHNICAL_FAILURE", "OFFER_UNAVAILABLE") and (
             s["attempts"].get("count_unanswered", True)
             or disposition not in ("NO_ANSWER", "BUSY", "UNREACHABLE", "REJECTED"))
@@ -672,7 +681,9 @@ class OfferDialler(Dialler):
             simulated=True, summary=json.dumps(transcript) if transcript else None)
         self.session.add(att)
         self.session.commit()
-        return {"contact_id": ct.contact_id, "customer": snap.get("name_masked"), "disposition": disposition,
+        _close_session(self.session, session_id)
+        return {"attempt_id": att.attempt_id, "contact_id": ct.contact_id, "customer": snap.get("name_masked"),
+                "disposition": disposition,
                 "disposition_label": O.DISPOSITIONS.get(disposition, {}).get("label", disposition),
                 "next_action": O.NEXT_ACTIONS.get(next_action, next_action), "action_status": status_text,
                 "persona": O.TEST_SCENARIOS.get(persona) or (persona or "").replace("_", " ").title() or None,

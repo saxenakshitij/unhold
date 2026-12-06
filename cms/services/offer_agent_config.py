@@ -7,7 +7,11 @@ from cms.core.errors import ValidationFailed
 from cms.domain import collections_voice as C
 from cms.domain import offer_voice as O
 
-OFFER_SECTIONS = {"language", "conversation", "offer_fields", "intent", "outcomes"}
+#: Offer agents are configured with one plain-English instruction. Language follows the customer,
+#: every offer field is readable, intent capture is fixed by the platform and outcome handling
+#: belongs to each campaign's strategy.
+OFFER_SECTIONS = {"instructions"}
+MAX_INSTRUCTIONS = 6000
 EDITABLE_STAGES = [k for k, _, _, editable in O.STAGES if editable]
 
 
@@ -31,21 +35,41 @@ def all_fields(types: list[str]) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def default_offer_instructions(template: str) -> str:
+    """The template's editable talk track as one plain-English instruction."""
+    stages = {k: O.DEFAULT_TEXT.get(k, "") for k in EDITABLE_STAGES}
+    stages.update(O.TEMPLATE_TEXT.get(template, {}))
+    if template == "MULTI_PRODUCT":
+        stages["benefit"] = "Explain the benefit of the specific offer using the approved benefit points only."
+    return "\n\n".join(f"{stage}: {stages[k]}" for k, _, stage, ed in O.STAGES if ed and stages.get(k))
+
+
+def offer_instructions(cfg: dict) -> str:
+    """A version's instruction text; versions made before the single field get their stages joined."""
+    if cfg.get("instructions"):
+        return cfg["instructions"]
+    conv = cfg.get("conversation") or {}
+    st = conv.get("stages") or {}
+    text = "\n\n".join(f"{stage}: {st[k]}" for k, _, stage, ed in O.STAGES if ed and st.get(k))
+    extra = conv.get("additional_instructions")
+    return f"{text}\n\n{extra}" if extra else text
+
+
 def default_offer_config(template: str) -> dict[str, Any]:
     types = O.TEMPLATES[template]["types"]
     stages = {k: O.DEFAULT_TEXT.get(k, "") for k in EDITABLE_STAGES}
     stages.update(O.TEMPLATE_TEXT.get(template, {}))
     if template == "MULTI_PRODUCT":
         stages["benefit"] = "Explain the benefit of the specific offer using the approved benefit points only."
-    optional = ["CUSTOMER_FIRST_NAME", "MERCHANT", "NET_DISBURSAL", "FIRST_EMI_DATE", "PREPAYMENT_TERMS"]
     return {
-        "language": {"primary": "en-IN", "additional": [], "handling": "PRIMARY_ONLY", "voice": "Aoede",
-                     "style": "CONSULTATIVE", "speed": "NORMAL"},
+        "instructions": default_offer_instructions(template),
+        # Disclosures are approved per language; the agent itself follows the customer's language.
+        "language": {"primary": "en-IN"},
         "conversation": {"purpose": types[0], "stages": stages, "explanation_style": "STANDARD",
                          "objection_style": "ACKNOWLEDGE",
                          "faqs": [code for t in types for code, _, _ in O.FAQS.get(t, [])],
                          "additional_instructions": ""},
-        "offer_fields": list(dict.fromkeys(required_fields(types) + [f for f in optional if f in all_fields(types)])),
+        "offer_fields": all_fields(types),
         "intent": {"confirm_before_saving": True, "capture_decline_reason": True,
                    "decline_reasons": list(O.DECLINE_REASONS), "capture_deferral_reason": True,
                    "deferral_reasons": list(O.DEFERRAL_REASONS), "capture_callback": True},
@@ -65,7 +89,12 @@ def apply_profile_language(cfg: dict, data: dict) -> None:
 
 def check_offer_section(section: str, value: Any, agent) -> None:
     types = _types(agent) if agent is not None else list(O.OFFER_TYPES)
-    if section == "language":
+    if section == "instructions":
+        if not str(value or "").strip():
+            raise ValidationFailed("write the agent's instructions", details={"field": "instructions"})
+        if len(str(value)) > MAX_INSTRUCTIONS:
+            raise ValidationFailed(f"instructions are too long (max {MAX_INSTRUCTIONS:,} characters)")
+    elif section == "language":
         if value.get("primary") not in C.LANGUAGES:
             raise ValidationFailed("unsupported primary language")
         if any(x not in C.LANGUAGES for x in value.get("additional") or []):
@@ -119,6 +148,8 @@ def check_offer_section(section: str, value: Any, agent) -> None:
 
 
 def normalise_offer_section(section: str, value: Any, current: Any, agent) -> Any:
+    if section == "instructions":
+        return str(value).strip()
     if section == "offer_fields":
         return list(dict.fromkeys(required_fields(_types(agent)) + list(value)))
     if section == "intent":
@@ -133,35 +164,13 @@ def normalise_offer_section(section: str, value: Any, current: Any, agent) -> An
 def offer_checklist(agent, v) -> list[dict]:
     cfg = v.config or {}
     types = _types(agent)
-    lang = (cfg.get("language") or {})
-    conv = cfg.get("conversation") or {}
-    st = conv.get("stages") or {}
-    fields = set(cfg.get("offer_fields") or [])
-    ic = cfg.get("intent") or {}
-    oc = cfg.get("outcomes") or {}
-    missing_fields = [f for f in required_fields(types) if f not in fields]
-    langs = [lang.get("primary")] + list(lang.get("additional") or [])
-    missing_disc = [f"{O.OFFER_TYPES[t]} / {C.LANGUAGES.get(l, l)}" for t in types for l in langs
-                    if not O.DISCLOSURES.get((t, l))]
-    missing_stage = [label for k, label, _, ed in O.STAGES if ed and not str(st.get(k) or "").strip()]
-    outcome_ok = all(oc.get(k) for k in ("accepted_action", "decline_suppression", "deferred_action",
-                                          "deferred_owner", "write_failure"))
+    lang = (cfg.get("language") or {}).get("primary", "en-IN")
+    missing_disc = [O.OFFER_TYPES[t] for t in types if not O.DISCLOSURES.get((t, lang))]
+    instructions_ok = bool(offer_instructions(cfg).strip())
     return [
-        {"key": "language", "label": "Language, voice and style configured",
-         "ok": bool(lang.get("primary") and lang.get("voice") and lang.get("style"))},
-        {"key": "talk_track", "label": "Talk track complete for every editable stage", "ok": not missing_stage,
-         "detail": ("Missing: " + ", ".join(missing_stage)) if missing_stage else None},
-        {"key": "data_mapping", "label": "Data mapping: required offer fields readable", "ok": not missing_fields,
-         "detail": ("Missing: " + ", ".join(missing_fields)) if missing_fields else None},
-        {"key": "disclosure", "label": "Required disclosure approved for every product and language",
-         "ok": not missing_disc, "detail": ("No disclosure for " + "; ".join(missing_disc)) if missing_disc else None},
+        {"key": "instructions", "label": "Conversation instructions written", "ok": instructions_ok,
+         "detail": None if instructions_ok else "Write what the agent should do on the call"},
+        {"key": "disclosure", "label": "Approved disclosure for every offer type", "ok": not missing_disc,
+         "detail": ("No disclosure for " + ", ".join(missing_disc)) if missing_disc else None},
         {"key": "verification", "label": "Verification before disclosure (bank policy, enforced)", "ok": True},
-        {"key": "intent_confirmation", "label": "Intent confirmation question set; confirm-before-saving on",
-         "ok": bool(str(st.get("intent_question") or "").strip()) and ic.get("confirm_before_saving", True)},
-        {"key": "outcome_write", "label": "Outcome handling configured for Accepted, Declined and Deferred",
-         "ok": outcome_ok},
-        {"key": "expiry_check", "label": "Offer expiry readable and revalidated before presentment",
-         "ok": "OFFER_EXPIRY" in fields and "OFFER_STATUS" in fields},
-        {"key": "tested", "label": "Test run completed on this version", "ok": (v.test_runs or 0) > 0,
-         "detail": None if v.test_runs else "Run at least one simulation after the last change"},
     ]

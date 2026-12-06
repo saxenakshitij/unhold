@@ -3,12 +3,15 @@
 
 const CAMP_STEPS = [["details", "Campaign details"], ["audience", "Audience"], ["strategy", "Calling strategy"],
   ["review", "Review"], ["approval", "Approval & launch"]];
+/* Campaigns (collections and offers) have no review or approval step: a Launch button in the header
+   refreshes the audience, checks validation and starts calling. */
+const CV_CAMP_STEPS = CAMP_STEPS.slice(0, 3);
+const cvCampSteps = () => CV_CAMP_STEPS;
 const CAMP_EDITABLE = ["DRAFT", "REJECTED", "APPROVED"];
 const LAUNCHED = ["SCHEDULED", "RUNNING", "PAUSED", "COMPLETED", "STOPPED"];
 
-VIEW_LOADERS["cv-campaigns"] = VIEW_LOADERS["of-campaigns"] = () => { if (!state.actorSwitching) cv.campaignId = null; renderCvCampaigns(); };
-VIEW_LOADERS["cv-monitor"] = VIEW_LOADERS["of-monitor"] = () => { if (!state.actorSwitching) cv.monitorId = null; renderCvMonitor(); };
-VIEW_LOADERS["cv-settings"] = () => renderCvSettings();
+/* Campaigns holds the list, each campaign's configuration and, once launched, its monitoring. */
+VIEW_LOADERS["cv-campaigns"] = VIEW_LOADERS["of-campaigns"] = () => { if (!state.actorSwitching) { cv.campaignId = null; cv.monitorId = null; } renderCvCampaigns(); };
 
 const rupees = (p) => (p === null || p === undefined || p === "" ? "" : String(Math.round(Number(p) / 100)));
 const toPaise = (r) => Math.round(Number(String(r).replace(/,/g, "")) * 100);
@@ -18,6 +21,7 @@ const toPaise = (r) => Math.round(Number(String(r).replace(/,/g, "")) * 100);
 async function renderCvCampaigns() {
   const body = $(`#${cvPfx()}-campaigns-body`);
   if (!body) return;
+  if (cv.monitorId) return renderCvCampaignMonitor(body);
   if (cv.campaignId) return renderCvCampaign(body);
   body.innerHTML = skeleton("table", 6);
   try {
@@ -27,13 +31,13 @@ async function renderCvCampaigns() {
     if (f.status) q.set("status", f.status);
     if (f.q) q.set("q", f.q);
     if (f.offer_type) q.set("offer_type", f.offer_type);
-    const list = await api(`${cvApi()}/campaigns?${q}`);
+    const [list, ov] = await Promise.all([api(`${cvApi()}/campaigns?${q}`), api(`${cvApi()}/overview`).catch(() => null)]);
     const offers = cvKind() === "OFFERS";
     const canEdit = canFeature(`${cvPfx()}-campaigns`, "edit_campaigns");
     const canLaunch = canFeature(`${cvPfx()}-campaigns`, "launch_campaigns");
     const items = list.items || [];
     const statuses = ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SCHEDULED", "RUNNING", "PAUSED", "COMPLETED", "STOPPED", "REJECTED"];
-    body.innerHTML = `
+    body.innerHTML = `${ov ? cvOverviewKpis(ov, offers) : ""}
       <div class="card" style="padding:0">
         <div class="toolbar" style="padding:12px 14px;flex-wrap:wrap;gap:8px">
           <input id="cv-camp-q" class="search-input" type="search" placeholder="Search campaigns by name" value="${esc(f.q || "")}" style="max-width:280px" aria-label="Search campaigns" />
@@ -96,20 +100,24 @@ async function renderCvCampaign(body) {
       cv.preview = c.last_preview || null;
     }
     const editable = CAMP_EDITABLE.includes(c.status) && canFeature(`${cvPfx()}-campaigns`, "edit_campaigns");
+    if (!cvCampSteps().some(([k]) => k === cv.campaignStep)) cv.campaignStep = "details";
     const step = cv.campaignStep;
+    const offers = cvKind() === "OFFERS";
     let banner = "";
     if (c.status === "APPROVED") banner = `<div class="cv-banner">Approved by ${esc(c.decided_by)}. Launch it under <strong>Approval &amp; launch</strong>. Any change to the audience, agent or strategy sends it back for re-approval.</div>`;
     if (c.status === "PENDING_APPROVAL") banner = `<div class="cv-banner warn">Waiting for approval; read-only until a decision.</div>`;
     if (c.status === "REJECTED") banner = `<div class="cv-banner bad">Rejected by ${esc(c.decided_by)}: “${esc(c.decision_note || "")}”. Edit and submit again.</div>`;
-    if (LAUNCHED.includes(c.status)) banner = `<div class="cv-banner ${c.status === "RUNNING" ? "ok" : ""}">This campaign is ${esc(humanize(c.status).toLowerCase())}; its configuration is locked. <a href="#/${cvPfx()}-monitor" data-cv-monitor="${esc(c.campaign_id)}">Open monitoring</a>.</div>`;
+    if (LAUNCHED.includes(c.status)) banner = `<div class="cv-banner ${c.status === "RUNNING" ? "ok" : ""}">This campaign is ${esc(humanize(c.status).toLowerCase())}; its configuration is locked. <a href="#/${cvPfx()}-campaigns" data-cv-monitor="${esc(c.campaign_id)}">Open monitoring</a>.</div>`;
     if (c.status === "DRAFT" && c.decision_note && c.decided_by) banner = `<div class="cv-banner warn">Sent back by ${esc(c.decided_by)}: “${esc(c.decision_note)}”.</div>`;
+    if (["APPROVED", "PENDING_APPROVAL", "REJECTED"].includes(c.status)) banner = `<div class="cv-banner">Campaigns no longer need approval. Check the audience and calling strategy, then launch it with the button above.</div>`;
     body.innerHTML = `
       <div class="card" style="margin-bottom:14px"><div class="card-head" style="margin:0"><div>
         <h2 style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${esc(c.name || "New campaign")} ${c.campaign_id ? cvBadge(c.status) : ""}</h2>
         <p class="hint">${c.campaign_id ? `${esc(c.product)} · ${esc(c.offer_type_label || c.objective_label)} · ${esc(c.agent_name)} v${c.agent_version_no}` : "Fill in the details to save a draft."}</p></div>
-        <button class="btn btn-quiet btn-sm" data-cv-back-campaigns="1">All campaigns</button></div></div>
+        <div class="btn-row">${c.campaign_id ? cvLaunchButton(c) : ""}
+        <button class="btn btn-quiet btn-sm" data-cv-back-campaigns="1">All campaigns</button></div></div></div>
       ${banner}
-      ${c.campaign_id ? cvSteps(CAMP_STEPS, step, "data-cv-camp-step") : ""}
+      ${c.campaign_id ? cvSteps(cvCampSteps(), step, "data-cv-camp-step") : ""}
       <div id="cv-camp-body">${cvCampStep(step, cat, c, agents, editable)}</div>`;
     if (step === "review" && c.campaign_id) cvLoadReview();
   } catch (e) { body.innerHTML = errorCard(e, `${cvPfx()}-campaigns`); }
@@ -129,7 +137,7 @@ function cvCampStep(step, cat, c, agents, editable) {
         <div class="field"><label for="cv-c-p">Loan product</label><select id="cv-c-p" name="program_id" data-cv-camp-product="1" ${dis}>${cvOpts(cat.products, prog)}</select></div>
         <div class="field full"><label for="cv-c-d">Description <span class="muted">(optional)</span></label><textarea id="cv-c-d" name="description" rows="2" maxlength="500" ${dis}>${esc(c.description || "")}</textarea></div>
         <div class="field"><label for="cv-c-o">Campaign objective</label><select id="cv-c-o" name="objective" ${dis}>${cvOpts(cat.campaign_objectives, c.objective || "OBTAIN_PTP")}</select></div>
-        <div class="field"><label for="cv-c-a">Voice agent</label><select id="cv-c-a" name="agent_id" ${dis}>${compatible.length ? compatible.map((a) => `<option value="${esc(a.agent_id)}" ${a.agent_id === sel?.agent_id ? "selected" : ""}>${esc(a.name)} · ${esc(cvLabel(cat.languages, a.primary_language))}</option>`).join("") : `<option value="">No published agent for this product</option>`}</select></div>
+        <div class="field"><label for="cv-c-a">Voice agent</label><select id="cv-c-a" name="agent_id" ${dis}>${compatible.length ? compatible.map((a) => `<option value="${esc(a.agent_id)}" ${a.agent_id === sel?.agent_id ? "selected" : ""}>${esc(a.name)}</option>`).join("") : `<option value="">No published agent for this product</option>`}</select></div>
         <div class="field"><label>Agent version</label><div class="mono" style="font-size:13px;padding-top:6px">${c.agent_version_no ? `v${c.agent_version_no} (${esc(humanize(c.agent_version_status))})` : sel ? `v${sel.current_version} (published)` : "—"}</div></div>
         <div class="field"><label for="cv-c-pr">Priority</label><select id="cv-c-pr" name="priority" ${dis}>${cvOpts([{ code: "NORMAL", label: "Normal" }, { code: "HIGH", label: "High" }], c.priority)}</select></div>
         <div class="field"><label for="cv-c-s">Campaign start date</label><input id="cv-c-s" type="date" name="start_date" required value="${esc(c.start_date)}" min="${new Date().toISOString().slice(0, 10)}" ${dis}/></div>
@@ -310,6 +318,44 @@ function cvStrategyStep(cat, c, editable) {
   </form>`;
 }
 
+/* ---------------- launch (collections) ---------------- */
+
+function cvLaunchButton(c) {
+  if (!["DRAFT", "REJECTED", "PENDING_APPROVAL", "APPROVED"].includes(c.status)) return "";
+  if (!canFeature(`${cvPfx()}-campaigns`, "launch_campaigns")) return "";
+  return `<button class="btn btn-sm" data-cv-launch="${esc(c.campaign_id)}">Launch campaign</button>`;
+}
+
+async function cvLaunch(id, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const pv = await cvCall(`${cvApi()}/campaigns/${id}/preview`, "POST", {});
+    const r = pv && await api(`${cvApi()}/campaigns/${id}/review`);
+    if (!r) return;
+    const v = r.validation;
+    if (v.blocked.length) {
+      return showHtmlModal("Fix these before launching",
+        `<ul class="cv-checklist">${v.blocked.map((b) => `<li class="no"><span class="mark">!</span><span>${esc(b)}</span></li>`).join("")}</ul>`);
+    }
+    const c = r.campaign;
+    const warn = v.warnings.length ? `<ul class="cv-checklist">${v.warnings.map((w) => `<li><span class="mark" style="background:var(--amber)">!</span><span>${esc(w)}</span></li>`).join("")}</ul>` : "";
+    const { confirmed } = await confirmDialog({
+      title: `Launch “${c.name}”`,
+      message: `${pv.eligible} eligible customer${pv.eligible === 1 ? "" : "s"} will be called by ${c.agent_name} v${c.agent_version_no}, inside the calling strategy and bank calling hours. Telephony is simulated; ${cvKind() === "OFFERS" ? "every offer is revalidated before the call, and Accepted, Declined or Deferred intents are recorded (intent only, nothing is fulfilled)" : "promises, cases and callbacks are written to the CMS"}.`,
+      detailHtml: warn,
+      confirmLabel: "Launch now",
+    });
+    if (!confirmed) return;
+    const out = await cvCall(`${cvApi()}/campaigns/${id}/launch`, "POST", { mode: "NOW", at: null, confirmed: true }, "Campaign launched.");
+    if (out) { cv.monitorId = id; cv.campaignId = null; renderCvCampaigns(); }
+  } finally { if (btn) btn.disabled = false; }
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cv-launch]");
+  if (b) cvLaunch(b.dataset.cvLaunch, b);
+});
+
 /* ---------------- review (B5) ---------------- */
 
 async function cvLoadReview() {
@@ -390,33 +436,21 @@ function cvApprovalStep(cat, c) {
 
 /* ---------------- Live monitoring (B7) ---------------- */
 
-async function renderCvMonitor() {
-  if (cvKind() === "OFFERS" && !cv.monitorId) return ofRenderOverview();
-  const body = $(`#${cvPfx()}-monitor-body`);
-  if (!body) return;
-  if (cv.monitorId) return renderCvCampaignMonitor(body);
-  body.innerHTML = skeleton("kpis") + skeleton("table", 5);
-  try {
-    await cvCat();
-    const o = await api(`${cvApi()}/overview`);
-    const canLaunch = canFeature(`${cvPfx()}-campaigns`, "launch_campaigns");
-    body.innerHTML = `<div class="cv-banner warn"><span class="cv-tag sim">Simulated</span> Calls are placed by a simulated dialler: telephony outcomes are simulated, conversations run through the real agent, and every PTP, case and follow-up is written to the CMS.</div>
-      <div class="kpis">
-        <div class="kpi"><span class="l">Published agents</span><span class="v">${o.agents.published}</span><span class="n">${o.agents.pending} version${o.agents.pending === 1 ? "" : "s"} waiting approval</span></div>
-        <div class="kpi"><span class="l">Running campaigns</span><span class="v">${o.counts.RUNNING}</span><span class="n">${o.counts.SCHEDULED} scheduled · ${o.counts.PAUSED} paused</span></div>
-        <div class="kpi"><span class="l">Calls attempted</span><span class="v">${o.totals.attempted}</span><span class="n">${o.totals.connected} connected</span></div>
-        <div class="kpi"><span class="l">Promises to pay</span><span class="v">${o.totals.ptp_count}</span><span class="n">${money(o.totals.ptp_amount_paise)} promised</span></div></div>
-      <div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Active campaigns</h2><span class="muted">${o.counts.PENDING_APPROVAL} waiting approval</span></div>
-        <div class="table-wrap"><table class="data"><thead><tr><th>Campaign</th><th>Agent</th><th>Status</th><th>Last calling slot</th><th>Next customer due</th><th></th></tr></thead><tbody>
-        ${o.live.map((c) => `<tr><td><a href="#/${cvPfx()}-monitor" class="strong" data-cv-monitor="${esc(c.campaign_id)}">${esc(c.name)}</a><div class="muted" style="font-size:11px">${esc(c.product)}</div></td>
-          <td>${esc(c.agent_name)} <span class="mono muted">v${c.agent_version_no}</span></td><td>${cvBadge(c.status)}</td>
-          <td class="muted">${c.last_slot_at ? shortDateTime(c.last_slot_at) : "Not started"}</td><td class="muted">${c.next_due ? shortDateTime(c.next_due) : "Now"}</td>
-          <td><div class="btn-row" style="justify-content:flex-end">${canLaunch && ["RUNNING", "SCHEDULED"].includes(c.status) ? `<button class="btn btn-sm" data-cv-slot="${esc(c.campaign_id)}">Run next calling slot</button>` : ""}
-            <button class="btn btn-secondary btn-sm" data-cv-monitor="${esc(c.campaign_id)}">Monitor</button></div></td></tr>`).join("")
-          || `<tr><td colspan="6">${emptyCta({ icon: "phone", title: "No active campaigns", text: "Launch an approved campaign to see it here.", cta: `<button class="btn btn-sm btn-secondary" data-go="${cvPfx()}-campaigns">Go to Campaigns</button>` })}</td></tr>`}</tbody></table></div></div>
-      <div class="card"><div class="card-head"><h2>Recent call activity</h2></div>${cvRecentTable(o.recent, true)}</div>`;
-  } catch (e) { body.innerHTML = errorCard(e, `${cvPfx()}-monitor`); }
+/* Headline figures above the campaign list (the former monitoring overview). */
+function cvOverviewKpis(o, offers) {
+  const it = o.intents || {};
+  const fourth = offers
+    ? `<div class="kpi"><span class="l">Intents</span><span class="v">${(it.ACCEPTED || 0) + (it.DECLINED || 0) + (it.DEFERRED || 0)}</span><span class="n">${it.ACCEPTED || 0} accepted · ${it.DECLINED || 0} declined · ${it.DEFERRED || 0} deferred</span></div>`
+    : `<div class="kpi"><span class="l">Promises to pay</span><span class="v">${o.totals.ptp_count}</span><span class="n">${money(o.totals.ptp_amount_paise)} promised</span></div>`;
+  return `<div class="kpis">
+    <div class="kpi"><span class="l">Published agents</span><span class="v">${o.agents.published}</span><span class="n">${o.agents.pending} version${o.agents.pending === 1 ? "" : "s"} waiting approval</span></div>
+    <div class="kpi"><span class="l">Running campaigns</span><span class="v">${o.counts.RUNNING}</span><span class="n">${o.counts.SCHEDULED} scheduled · ${o.counts.PAUSED} paused · ${o.counts.PENDING_APPROVAL} waiting approval</span></div>
+    <div class="kpi"><span class="l">Calls attempted</span><span class="v">${o.totals.attempted}</span><span class="n">${o.totals.connected} connected</span></div>
+    ${fourth}</div>`;
 }
+
+/* Kept for callers that still say "monitor": monitoring now lives inside Campaigns. */
+function renderCvMonitor() { return renderCvCampaigns(); }
 
 function cvRecentTable(rows, withCampaign) {
   if (!rows.length) return `<p class="hint">No calls yet.</p>`;
@@ -448,7 +482,8 @@ async function renderCvCampaignMonitor(body) {
           ${canLaunch && ["RUNNING", "SCHEDULED"].includes(c.status) ? `<button class="btn btn-secondary btn-sm" data-cv-state="PAUSE" data-id="${esc(c.campaign_id)}">Pause</button>` : ""}
           ${canLaunch && c.status === "PAUSED" ? `<button class="btn btn-secondary btn-sm" data-cv-state="RESUME" data-id="${esc(c.campaign_id)}">Resume</button>` : ""}
           ${canLaunch && ["RUNNING", "SCHEDULED", "PAUSED"].includes(c.status) ? `<button class="btn btn-danger btn-sm" data-cv-state="STOP" data-id="${esc(c.campaign_id)}">Stop</button>` : ""}
-          <button class="btn btn-quiet btn-sm" data-cv-campaign="${esc(c.campaign_id)}">Configuration</button></div></div>
+          <button class="btn btn-quiet btn-sm" data-cv-campaign="${esc(c.campaign_id)}">Configuration</button>
+          <button class="btn btn-quiet btn-sm" data-cv-back-campaigns="1">All campaigns</button></div></div>
         <p class="hint" style="margin:8px 0 0">Each slot advances a simulated clock to the next permitted calling time, then dials due customers up to the concurrency and daily limits. Telephony outcomes are simulated; connected calls are real agent conversations with a scripted customer.</p></div>
       ${slot ? `<div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Last slot: ${slot.slot_at ? shortDateTime(slot.slot_at) : "—"}</h2><span class="muted">${slot.calls.length} call${slot.calls.length === 1 ? "" : "s"}</span></div>
         ${slot.note ? `<p class="hint">${esc(slot.note)}</p>` : ""}
@@ -465,13 +500,13 @@ async function renderCvCampaignMonitor(body) {
           <div class="kpi" style="border:0;padding:0"><span class="v">${x.payments_count}</span><span class="n">${money(x.payments_amount_paise)} reconciled from the CMS ledger since the first call</span></div>
           <p class="hint">A spoken promise is never counted as recovered; only repayments in the CMS are.</p></div></div>
       <div class="card" style="margin-top:14px"><div class="card-head"><h2>Recent call activity</h2></div>${cvRecentTable(m.recent, false)}</div>`;
-  } catch (e) { body.innerHTML = errorCard(e, `${cvPfx()}-monitor`); }
+  } catch (e) { body.innerHTML = errorCard(e, `${cvPfx()}-campaigns`); }
 }
 
 /* ---------------- Settings (C1) ---------------- */
 
 async function renderCvSettings() {
-  const body = $(`#${cvPfx()}-settings-body`);
+  const body = $(`#${cvPfx()}-studio-body`);
   if (!body) return;
   body.innerHTML = skeleton("table", 8);
   try {
@@ -479,7 +514,7 @@ async function renderCvSettings() {
     const L = cat.policy_limits;
     const I = cat.integration;
     const st = (s) => badge(s, s === "CONNECTED" ? "ok" : s === "SIMULATED" || s === "FALLBACK_ROUTER" ? "warn" : "bad");
-    body.innerHTML = `<div class="cv-banner">Configured by the platform implementation team with the bank. Campaign users see these read-only. Credentials, API secrets, raw endpoints and provider keys are never shown here.</div>
+    body.innerHTML = `${cvStudioTabs()}<div class="cv-banner">Configured by the platform implementation team with the bank. Campaign users see these read-only. Credentials, API secrets, raw endpoints and provider keys are never shown here.</div>
       <div class="two-col"><div class="grid" style="gap:14px">
         <div class="card"><div class="card-head"><h2>Integrations</h2></div>
           <div class="list-row"><span class="k">CMS connection</span><span class="v">${esc(I.cms.name)} · ${esc(I.cms.environment)} ${st(I.cms.status)}</span></div>
@@ -511,7 +546,7 @@ async function renderCvSettings() {
         <div class="card"><div class="card-head"><h2>Holiday calendar</h2></div>
           ${cat.holiday_calendars.map((h) => `<p class="strong" style="margin:0 0 6px">${esc(h.label)}</p><div class="chips">${h.dates.map((d) => `<span class="chip" style="padding-right:10px">${shortDate(d)}</span>`).join("")}</div>`).join("")}</div>
       </div></div>`;
-  } catch (e) { body.innerHTML = errorCard(e, "cv-settings"); }
+  } catch (e) { body.innerHTML = errorCard(e, "cv-studio"); }
 }
 
 /* ---------------- events ---------------- */
@@ -587,28 +622,29 @@ async function cvRunSlot(id, btn) {
     cv.lastSlot = out;
     toast(out.calls.length ? `Slot ${shortDateTime(out.slot_at)}: ${out.calls.length} call${out.calls.length === 1 ? "" : "s"} placed.` : (out.note || "No customer was due."), "ok");
     cv.monitorId = id;
-    if (state.view !== `${cvPfx()}-monitor`) { history.pushState(null, "", `#/${cvPfx()}-monitor`); setView(`${cvPfx()}-monitor`, { noLoad: true }); }
-    renderCvMonitor();
+    cv.campaignId = null;
+    if (state.view !== `${cvPfx()}-campaigns`) { history.pushState(null, "", `#/${cvPfx()}-campaigns`); setView(`${cvPfx()}-campaigns`, { noLoad: true }); }
+    renderCvCampaigns();
   } else if (btn) { btn.disabled = false; btn.textContent = "Run next calling slot"; }
 }
 
 document.addEventListener("click", async (e) => {
   const t = e.target;
   if (t.closest("[data-cv-new-campaign]")) { cv.campaignId = "new"; cv.workingFor = null; return renderCvCampaigns(); }
-  if (t.closest("[data-cv-back-campaigns]")) { e.preventDefault(); cv.campaignId = null; renderCrumbs(); return renderCvCampaigns(); }
+  if (t.closest("[data-cv-back-campaigns]")) { e.preventDefault(); cv.campaignId = null; cv.monitorId = null; renderCrumbs(); return renderCvCampaigns(); }
   const open = t.closest("[data-cv-campaign]");
   if (open) {
     e.preventDefault();
-    cv.campaignId = open.dataset.cvCampaign; cv.workingFor = null; cv.campaignStep = "details";
+    cv.campaignId = open.dataset.cvCampaign; cv.monitorId = null; cv.workingFor = null; cv.campaignStep = "details";
     if (state.view !== `${cvPfx()}-campaigns`) { history.pushState(null, "", `#/${cvPfx()}-campaigns`); setView(`${cvPfx()}-campaigns`, { noLoad: true }); }
     return renderCvCampaigns();
   }
   const mon = t.closest("[data-cv-monitor]");
   if (mon) {
     e.preventDefault();
-    cv.monitorId = mon.dataset.cvMonitor;
-    if (state.view !== `${cvPfx()}-monitor`) { history.pushState(null, "", `#/${cvPfx()}-monitor`); setView(`${cvPfx()}-monitor`, { noLoad: true }); }
-    return renderCvMonitor();
+    cv.monitorId = mon.dataset.cvMonitor; cv.campaignId = null;
+    if (state.view !== `${cvPfx()}-campaigns`) { history.pushState(null, "", `#/${cvPfx()}-campaigns`); setView(`${cvPfx()}-campaigns`, { noLoad: true }); }
+    return renderCvCampaigns();
   }
   const step = t.closest("[data-cv-camp-step]");
   if (step) {
@@ -652,7 +688,7 @@ document.addEventListener("click", async (e) => {
       if (!confirmed) return;
     }
     const out = await cvCall(`${cvApi()}/campaigns/${stc.dataset.id}/state`, "POST", { action, confirmed }, `Campaign ${action === "PAUSE" ? "paused" : action === "RESUME" ? "resumed" : "stopped"}.`);
-    if (out) (state.view === `${cvPfx()}-monitor` ? renderCvMonitor() : renderCvCampaigns());
+    if (out) renderCvCampaigns();
     return;
   }
   const tr = t.closest("[data-cv-transcript]");
@@ -695,7 +731,7 @@ window.handleEnhanceForm = async function handleCvCampaignForms(kind, data, form
     return;
   }
   if (kind === "x-cv-camp-strategy") {
-    if (await cvCall(`${cvApi()}/campaigns/${id}`, "PATCH", { strategy: cv.strat }, "Calling strategy saved.")) { cv.workingFor = null; cv.campaignStep = "review"; renderCvCampaigns(); }
+    if (await cvCall(`${cvApi()}/campaigns/${id}`, "PATCH", { strategy: cv.strat }, "Calling strategy saved. Launch the campaign when you're ready.")) { cv.workingFor = null; renderCvCampaigns(); }
     return;
   }
   if (kind === "x-cv-camp-submit") {
@@ -710,7 +746,7 @@ window.handleEnhanceForm = async function handleCvCampaignForms(kind, data, form
   if (kind === "x-cv-camp-launch") {
     const out = await cvCall(`${cvApi()}/campaigns/${id}/launch`, "POST", { mode: data.mode, at: data.at || null, confirmed: Boolean(data.confirmed) },
       data.mode === "NOW" ? "Campaign launched." : "Campaign scheduled.");
-    if (out) { cv.monitorId = id; history.pushState(null, "", `#/${cvPfx()}-monitor`); setView(`${cvPfx()}-monitor`, { noLoad: true }); renderCvMonitor(); }
+    if (out) { cv.monitorId = id; cv.campaignId = null; renderCvCampaigns(); }
     return;
   }
   return _handleEnhanceFormCamp(kind, data, form);

@@ -2,11 +2,12 @@
    Reuses the shared Agent Studio / Campaign / Monitoring screens in cv-studio.js and
    cv-campaigns.js; this file adds only what differs for offers. Loaded after them. */
 
-const OF_AGENT_STEPS = [["profile", "Basic profile"], ["conversation", "Offer conversation"], ["fields", "Offer data access"],
-  ["intent", "Intent capture"], ["outcomes", "Outcome handling"], ["test", "Test & publish"]];
+/* Offer agents, like collections agents: a profile, one plain-English instruction, and a Publish button
+   in the agent header. Language follows the customer, every offer field is readable, intent capture is
+   fixed by the platform and outcome handling is set per campaign. */
+const OF_AGENT_STEPS = [["profile", "Basic profile"], ["conversation", "Conversation"]];
 const INTENT_TONE = { ACCEPTED: "ok", DECLINED: "bad", DEFERRED: "warn", NO_INTENT: "" };
 
-VIEW_LOADERS["of-setup"] = () => renderOfSetup();
 
 const ofTypeLabel = (t) => cvLabel(cv.cat?.offer_types, t);
 
@@ -14,26 +15,20 @@ const ofTypeLabel = (t) => cvLabel(cv.cat?.offer_types, t);
 
 function ofProfileFields(cat, a = {}, L = {}, { creating = false, disabled = false } = {}) {
   const dis = disabled ? "disabled" : "";
-  const others = cat.languages.filter((x) => x.code !== (L.primary || "en-IN"));
   return `
     <div class="field"><label for="of-a-name">Agent name</label><input id="of-a-name" name="name" required maxlength="120" value="${esc(a.name || "")}" placeholder="e.g. Card Offers – Hindi" ${dis}/></div>
     <div class="field"><label for="of-a-template">Agent template</label><select id="of-a-template" name="template" ${creating ? "" : "disabled"} required data-of-template="1">${cvOpts(cat.templates, a.template, creating ? "Choose a template" : "")}</select>
-      <span class="hint">${creating ? "Pre-fills the talk track, offer fields, FAQs and intent capture." : "Fixed when the agent was created."}</span></div>
+      <span class="hint">${creating ? "Pre-fills the agent's instructions for the offer type." : "Fixed when the agent was created."}</span></div>
     <div class="field full"><label for="of-a-desc">Description <span class="muted">(optional)</span></label><textarea id="of-a-desc" name="description" rows="2" maxlength="500" ${dis}>${esc(a.description || "")}</textarea></div>
     <div class="field full"><label>Supported offer types</label><div id="of-a-types">${cvChecks("products", cat.offer_types, a.products, { disabled })}</div></div>
     <div class="field"><label>Primary objective</label><div style="padding-top:6px;font-size:13px">${esc(cat.objectives[0].label)}</div></div>
-    <div class="field"><label for="of-a-team">Agent owner / team <span class="muted">(optional)</span></label><select id="of-a-team" name="owner_team" ${dis}>${cvOpts(cat.teams, a.owner_team, "No owner team")}</select></div>
-    <div class="field"><label for="of-a-lang">Primary language</label><select id="of-a-lang" name="primary" ${dis}>${cvOpts(cat.languages, L.primary || "en-IN")}</select></div>
-    <div class="field"><label for="of-a-voice">Voice</label><select id="of-a-voice" name="voice" ${dis}>${cvOpts(cat.voices, L.voice || "Aoede")}</select><span class="hint">Sample preview is not available in this demo.</span></div>
-    <div class="field full"><label>Additional languages <span class="muted">(optional)</span></label>${cvChecks("additional", others, L.additional, { disabled })}</div>
-    <div class="field"><label for="of-a-style">Speaking style</label><select id="of-a-style" name="style" ${dis}>${cvOpts(cat.styles, L.style || "CONSULTATIVE")}</select></div>
-    <div class="field"><label for="of-a-speed">Speaking speed</label><select id="of-a-speed" name="speed" ${dis}>${cvOpts(cat.speeds, L.speed || "NORMAL")}</select></div>`;
+    <div class="field"><label for="of-a-team">Agent owner / team <span class="muted">(optional)</span></label><select id="of-a-team" name="owner_team" ${dis}>${cvOpts(cat.teams, a.owner_team, "No owner team")}</select></div>`;
 }
 
 async function ofRenderCreate(body) {
   const cat = await cvCat();
   body.innerHTML = `<div class="card">
-    <div class="card-head"><div><h2>Create offer agent — basic profile</h2><p class="hint">Identity, offer types, language and voice. Commercial terms always come from the bank's offer source; they are never typed here.</p></div>
+    <div class="card-head"><div><h2>Create offer agent — basic profile</h2><p class="hint">Identity and offer types. Commercial terms always come from the bank's offer source; they are never typed here.</p></div>
       <button class="btn btn-quiet btn-sm" data-cv-back-agents="1">Cancel</button></div>
     <form data-form="x-cv-create-agent" class="form-grid">${ofProfileFields(cat, {}, {}, { creating: true })}
       <div class="full btn-row"><button class="btn" type="submit">Create draft agent</button></div></form></div>`;
@@ -43,9 +38,8 @@ async function ofCreateSubmit(form, fd) {
   const products = cvChecked(form, "products");
   if (!products.length) return toast("Choose at least one offer type.", "error");
   const out = await cvCall(`${cvApi()}/agents`, "POST", {
-    name: fd.name, description: fd.description || null, template: fd.template, products, owner_team: fd.owner_team || null,
-    primary: fd.primary, voice: fd.voice, style: fd.style, speed: fd.speed,
-    additional: cvChecked(form, "additional").filter((x) => x !== fd.primary) }, "Draft offer agent created from the template.");
+    name: fd.name, description: fd.description || null, template: fd.template, products, owner_team: fd.owner_team || null },
+    "Draft offer agent created from the template.");
   if (out) { cv.creating = false; cv.agentId = out.agent.agent_id; cv.agentStep = "conversation"; renderCvStudio(); }
 }
 
@@ -53,7 +47,7 @@ async function ofCreateSubmit(form, fd) {
 
 function ofSave(editable, label = "Save") {
   return editable ? `<div class="full btn-row"><button class="btn" type="submit">${esc(label)}</button>
-    <span class="hint">Saves to the draft version; nothing reaches campaigns until approved and published.</span></div>` : "";
+    <span class="hint">Saves to the draft version; nothing reaches campaigns until you publish it.</span></div>` : "";
 }
 
 function ofAgentStep(step, cat, d, v, editable) {
@@ -63,30 +57,25 @@ function ofAgentStep(step, cat, d, v, editable) {
   const types = a.products || [];
   if (step === "profile") {
     const canProfile = canFeature("of-studio", "edit_agents") && a.status !== "ARCHIVED";
-    return `<div class="card"><div class="card-head"><div><h2>Basic profile</h2><p class="hint">Identity, supported offer types, language and voice.</p></div></div>
+    return `<div class="card"><div class="card-head"><div><h2>Basic profile</h2><p class="hint">Identity and the offer types this agent presents.</p></div></div>
       <form data-form="x-of-profile" class="form-grid">${ofProfileFields(cat, a, cfg.language, { disabled: !canProfile || !editable })}
       ${canProfile && editable ? `<div class="full btn-row"><button class="btn" type="submit">Save profile</button></div>` : ""}</form></div>`;
   }
   if (step === "conversation") {
     const c = cfg.conversation || {};
-    const st = c.stages || {};
-    const faqs = types.flatMap((t) => (cat.faqs[t] || []).map((f) => ({ code: f.code, label: `${f.label}`, answer: f.answer })));
-    const purposes = cat.purposes.filter((p) => types.includes(p.code));
-    return `<div class="card"><div class="card-head"><div><h2>Offer presentment and conversation</h2><p class="hint">The 8-step sequence is fixed. Edit the bank-approved wording; verification and key terms are platform-controlled.</p></div></div>
+    const text = cfg.instructions || [cat.stages.filter((x) => x.editable && (c.stages || {})[x.key]).map((x) => `${x.stage}: ${c.stages[x.key]}`).join("\n\n"), c.additional_instructions].filter(Boolean).join("\n\n");
+    return `<div class="card"><div class="card-head"><div><h2>Conversation</h2><p class="hint">Tell the agent, in plain English, how to run this offer call: how to open, introduce the offer, explain its benefit, ask for a decision and close. The bank's fixed rules always apply on top.</p></div></div>
       <form data-form="x-of-conversation" class="form-grid">
-        <div class="field"><label for="of-c-p">Purpose of call</label><select id="of-c-p" name="purpose" ${dis}>${cvOpts(purposes, c.purpose)}</select></div>
-        <div class="field"><label for="of-c-e">Offer explanation style</label><select id="of-c-e" name="explanation_style" ${dis}>${cvOpts(cat.explanation_styles, c.explanation_style || "STANDARD")}</select></div>
-        ${cat.stages.map((s, i) => s.editable
-          ? `<div class="field full"><label for="of-st-${s.key}">${i + 1}. ${esc(s.label)}</label><span class="hint" style="margin:-2px 0 4px">${esc(s.stage)}</span>
-              <textarea id="of-st-${s.key}" name="st_${s.key}" rows="2" maxlength="3000" required ${dis}>${esc(st[s.key] || "")}</textarea></div>`
-          : `<div class="field full"><label>${i + 1}. ${esc(s.label)} <span class="cv-tag">platform-controlled</span></label>
-              <div class="cv-banner" style="margin:0">${esc(s.key === "verification" ? cat.verification_policy : s.key === "key_terms" ? cat.key_terms_policy : "Answers come only from the approved FAQ set below and the bank-sourced offer data.")}</div></div>`).join("")}
-        <div class="field full"><label>Customer questions / FAQ set <span class="muted">(recommended)</span></label>${cvChecks("faqs", faqs, c.faqs, { disabled: !editable, sub: Object.fromEntries(faqs.map((f) => [f.code, esc(f.answer)])) })}</div>
-        <div class="field"><label for="of-c-o">Objection handling style</label><select id="of-c-o" name="objection_style" ${dis}>${cvOpts(cat.objection_styles, c.objection_style || "ACKNOWLEDGE")}</select></div>
-        <div class="field full"><label for="of-c-x">Additional instructions <span class="muted">(optional; must not conflict with offer terms or policy)</span></label>
-          <textarea id="of-c-x" name="additional_instructions" rows="2" maxlength="3000" ${dis}>${esc(c.additional_instructions || "")}</textarea></div>
-        <div class="field full"><label>Never</label><ul class="cv-checklist">${cat.prohibited.map((p) => `<li class="no"><span class="mark">✕</span><span>${esc(p)}</span></li>`).join("")}</ul></div>
-        ${ofSave(editable, "Save conversation")}</form></div>`;
+        <div class="field full"><label for="of-instructions">Instructions for v${v.version_no}</label>
+          <textarea id="of-instructions" name="instructions" rows="14" maxlength="6000" required ${dis}>${esc(text)}</textarea>
+          <span class="hint">Up to 6,000 characters. Saving creates or updates the draft version.</span></div>
+        <div class="field full cv-defaults">
+          <div><span class="k">Fixed by the platform</span>Verify the customer before mentioning any offer · quote only the figures the offer engine returns, with the approved disclosure · answer only from the approved FAQs · ask the customer to confirm before recording Accepted, Declined or Deferred.</div>
+          <div><span class="k">Language</span>Follows the customer automatically: opens in Indian English and switches to whichever of ${cat.languages.length} supported languages the customer speaks. Approved disclosures exist in English and Hindi.</div>
+          <div><span class="k">Offer data</span>Reads every offer field from the bank's offer source, revalidated at the start of each call.</div>
+          <div><span class="k">Outcome handling</span>What happens after Accepted, Declined or Deferred is set in each campaign's calling strategy.</div>
+        </div>
+        ${ofSave(editable, "Save instructions")}</form></div>`;
   }
   if (step === "fields") {
     const sel = cfg.offer_fields || [];
@@ -251,30 +240,6 @@ function ofStrategySections(cat, s, editable, sec, sel, inp, tog) {
 
 /* ---------------- Monitoring (C8) ---------------- */
 
-async function ofRenderOverview() {
-  const body = $("#of-monitor-body");
-  body.innerHTML = skeleton("kpis") + skeleton("table", 5);
-  try {
-    await cvCat();
-    const o = await api(`${cvApi()}/overview`);
-    const canLaunch = canFeature("of-campaigns", "launch_campaigns");
-    const it = o.intents || {};
-    body.innerHTML = `<div class="cv-banner warn"><span class="cv-tag sim">Simulated</span> Telephony is simulated; conversations run through the real agent with a scripted customer. Accepted is intent only — nothing is booked, converted or increased.</div>
-      <div class="kpis">
-        <div class="kpi"><span class="l">Published offer agents</span><span class="v">${o.agents.published}</span><span class="n">${o.agents.pending} waiting approval</span></div>
-        <div class="kpi"><span class="l">Running campaigns</span><span class="v">${o.counts.RUNNING}</span><span class="n">${o.counts.SCHEDULED} scheduled · ${o.counts.PAUSED} paused</span></div>
-        <div class="kpi"><span class="l">Calls attempted</span><span class="v">${o.totals.attempted}</span><span class="n">${o.totals.connected} connected</span></div>
-        <div class="kpi"><span class="l">Intents</span><span class="v">${(it.ACCEPTED || 0) + (it.DECLINED || 0) + (it.DEFERRED || 0)}</span><span class="n">${it.ACCEPTED || 0} accepted · ${it.DECLINED || 0} declined · ${it.DEFERRED || 0} deferred</span></div></div>
-      <div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Active offer campaigns</h2></div>
-        <div class="table-wrap"><table class="data"><thead><tr><th>Campaign</th><th>Product</th><th>Agent</th><th>Status</th><th>Next customer due</th><th></th></tr></thead><tbody>
-        ${o.live.map((c) => `<tr><td><a href="#/of-monitor" class="strong" data-cv-monitor="${esc(c.campaign_id)}">${esc(c.name)}</a></td><td>${esc(c.offer_type_label || "")}</td>
-          <td>${esc(c.agent_name)} <span class="mono muted">v${c.agent_version_no}</span></td><td>${cvBadge(c.status)}</td><td class="muted">${c.next_due ? shortDateTime(c.next_due) : "Now"}</td>
-          <td><div class="btn-row" style="justify-content:flex-end">${canLaunch && ["RUNNING", "SCHEDULED"].includes(c.status) ? `<button class="btn btn-sm" data-cv-slot="${esc(c.campaign_id)}">Run next calling slot</button>` : ""}<button class="btn btn-secondary btn-sm" data-cv-monitor="${esc(c.campaign_id)}">Monitor</button></div></td></tr>`).join("")
-          || `<tr><td colspan="6">${emptyCta({ icon: "phone", title: "No active offer campaigns", text: "Launch an approved offer campaign to see it here.", cta: `<button class="btn btn-sm btn-secondary" data-go="of-campaigns">Go to Offer Campaigns</button>` })}</td></tr>`}</tbody></table></div></div>
-      <div class="card"><div class="card-head"><h2>Recent call activity</h2></div>${cvRecentTable(o.recent, true)}</div>`;
-  } catch (e) { body.innerHTML = errorCard(e, "of-monitor"); }
-}
-
 async function ofRenderCampaignMonitor(body) {
   if (!body.querySelector(".kpis")) body.innerHTML = skeleton("kpis") + skeleton("table", 5);
   try {
@@ -294,7 +259,8 @@ async function ofRenderCampaignMonitor(body) {
           ${canLaunch && ["RUNNING", "SCHEDULED"].includes(c.status) ? `<button class="btn btn-sm" data-cv-slot="${esc(c.campaign_id)}">Run next calling slot</button><button class="btn btn-secondary btn-sm" data-cv-state="PAUSE" data-id="${esc(c.campaign_id)}">Pause</button>` : ""}
           ${canLaunch && c.status === "PAUSED" ? `<button class="btn btn-secondary btn-sm" data-cv-state="RESUME" data-id="${esc(c.campaign_id)}">Resume</button>` : ""}
           ${canLaunch && ["RUNNING", "SCHEDULED", "PAUSED"].includes(c.status) ? `<button class="btn btn-danger btn-sm" data-cv-state="STOP" data-id="${esc(c.campaign_id)}">Stop</button>` : ""}
-          <button class="btn btn-quiet btn-sm" data-cv-campaign="${esc(c.campaign_id)}">Configuration</button></div></div>
+          <button class="btn btn-quiet btn-sm" data-cv-campaign="${esc(c.campaign_id)}">Configuration</button>
+          <button class="btn btn-quiet btn-sm" data-cv-back-campaigns="1">All campaigns</button></div></div>
         <p class="hint" style="margin:8px 0 0">Every offer is revalidated before the call. Accepted is recorded intent; product fulfilment is a separate bank process and is not integrated.</p></div>
       ${slot ? `<div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Last slot: ${slot.slot_at ? shortDateTime(slot.slot_at) : "—"}</h2><span class="muted">${slot.calls.length} call${slot.calls.length === 1 ? "" : "s"}</span></div>
         ${slot.note ? `<p class="hint">${esc(slot.note)}</p>` : ""}
@@ -313,13 +279,13 @@ async function ofRenderCampaignMonitor(body) {
         ${fu.items.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Type</th><th>Destination</th><th>Offer</th><th>Note</th><th>Due</th><th>Status</th></tr></thead><tbody>
           ${fu.items.map((f) => `<tr><td>${esc(humanize(f.kind))}</td><td>${esc(f.destination_label)}</td><td class="mono">${esc(f.offer_ref)}</td><td style="font-size:12px">${esc(f.note || "")}</td><td class="muted">${f.due_at ? shortDateTime(f.due_at) : "—"}</td><td>${badge(f.status, f.status === "OPEN" ? "warn" : "ok")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">None yet.</p>`}</div>
       <div class="card" style="margin-top:14px"><div class="card-head"><h2>Recent call activity</h2></div>${cvRecentTable(m.recent, false)}</div>`;
-  } catch (e) { body.innerHTML = errorCard(e, "of-monitor"); }
+  } catch (e) { body.innerHTML = errorCard(e, "of-campaigns"); }
 }
 
 /* ---------------- Offer Setup (B1, B2) ---------------- */
 
 async function renderOfSetup() {
-  const body = $("#of-setup-body");
+  const body = $("#of-studio-body");
   if (!body) return;
   body.innerHTML = skeleton("table", 8);
   try {
@@ -328,7 +294,7 @@ async function renderOfSetup() {
     const st = (s) => badge(s, s === "CONNECTED" ? "ok" : s === "SIMULATED" || s === "FALLBACK_ROUTER" ? "warn" : "");
     const ftype = cv.setupType || "";
     const progs = cat.programs.filter((p) => !ftype || p.offer_type === ftype);
-    body.innerHTML = `<div class="cv-banner">Offer integration and mapping are configured by the implementation team. Campaign users see mapped values only — never credentials, secrets or raw endpoints.</div>
+    body.innerHTML = `${cvStudioTabs()}<div class="cv-banner">Offer integration and mapping are configured by the implementation team. Campaign users see mapped values only — never credentials, secrets or raw endpoints.</div>
       <div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Offer catalogue</h2><p class="hint">Active offer programs campaign users can select. Commercial terms are read-only here; offers are generated on the Offers page.</p></div>
         <div class="btn-row"><select id="of-setup-type" aria-label="Product type" style="max-width:220px">${cvOpts(cat.offer_types, ftype, "All product types")}</select><button class="btn btn-secondary btn-sm" data-go="offers">Open Offers page</button></div></div>
         <div class="table-wrap"><table class="data"><thead><tr><th>Product type</th><th>Offer / program</th><th>Offer source</th><th>Availability</th><th>Validity</th><th class="num">Open offers</th><th>Terms preview</th><th>Disclosure</th></tr></thead><tbody>
@@ -353,7 +319,7 @@ async function renderOfSetup() {
         <div class="card"><div class="card-head"><h2>Approved FAQ sets</h2></div>
           ${Object.entries(cat.faqs).map(([t, items]) => `<h3 style="margin:8px 0 4px">${esc(ofTypeLabel(t))}</h3>${items.map((f) => `<div class="list-row" style="align-items:flex-start"><span class="k">${esc(f.label)}</span><span class="v" style="font-family:inherit;max-width:55%">${esc(f.answer)}</span></div>`).join("")}`).join("")}</div>
       </div></div>`;
-  } catch (e) { body.innerHTML = errorCard(e, "of-setup"); }
+  } catch (e) { body.innerHTML = errorCard(e, "of-studio"); }
 }
 
 /* ---------------- events ---------------- */
@@ -391,16 +357,13 @@ window.handleEnhanceForm = async function handleOfferAgentForms(kind, data, form
   if (kind === "x-of-profile") {
     const products = cvChecked(form, "products");
     if (!products.length) return toast("Choose at least one offer type.", "error");
-    const ok = await cvCall(path, "PATCH", { name: data.name, description: data.description || null, products, owner_team: data.owner_team || null });
-    if (!ok) return;
-    return save("language", { primary: data.primary, additional: cvChecked(form, "additional").filter((x) => x !== data.primary),
-      handling: cvChecked(form, "additional").length ? "ALLOW_SWITCH" : "PRIMARY_ONLY", voice: data.voice, style: data.style, speed: data.speed }, "Profile saved.");
+    if (await cvCall(path, "PATCH", { name: data.name, description: data.description || null, products, owner_team: data.owner_team || null }, "Profile saved.")) renderCvStudio();
+    return;
   }
   if (kind === "x-of-conversation") {
-    const stages = Object.fromEntries(cv.cat.stages.filter((s) => s.editable).map((s) => [s.key, (data[`st_${s.key}`] || "").trim()]));
-    if (Object.values(stages).some((x) => !x)) return toast("Every editable stage needs wording.", "error");
-    return save("conversation", { purpose: data.purpose, stages, explanation_style: data.explanation_style, objection_style: data.objection_style,
-      faqs: cvChecked(form, "faqs"), additional_instructions: (data.additional_instructions || "").trim() });
+    const text = (data.instructions || "").trim();
+    if (!text) return toast("Write the agent's instructions.", "error");
+    return save("instructions", text, "Instructions saved to the draft version.");
   }
   if (kind === "x-of-fields") {
     const fixed = [...form.querySelectorAll('input[name="offer_fields"]:disabled:checked')].map((i) => i.value);

@@ -97,6 +97,15 @@ TEMPLATE_STAGE_TEXT = {
     },
 }
 
+def default_instructions(template: str) -> str:
+    """The template's call flow as one plain-English instruction the bank can edit."""
+    text = {**DEFAULT_STAGE_TEXT, **TEMPLATE_STAGE_TEXT.get(template, {})}
+    return "\n\n".join(f"{stage}: {text[key]}" for key, _, stage in STAGES)
+
+
+#: The longest instruction text an agent version may carry.
+MAX_INSTRUCTIONS = 6000
+
 LANGUAGES = {
     "en-IN": "English (India)",
     "hi-IN": "Hindi",

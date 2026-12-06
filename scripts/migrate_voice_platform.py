@@ -20,8 +20,8 @@ from sqlalchemy import inspect, select, text  # noqa: E402
 import cms.models  # noqa: E402,F401  (registers every table)
 from cms.core.db import Base, engine, session_scope  # noqa: E402
 
-NEW_MODULES = {"cv-studio", "cv-campaigns", "cv-monitor", "cv-settings",
-               "of-studio", "of-campaigns", "of-monitor", "of-setup"}
+NEW_MODULES = {"cv-studio", "cv-campaigns", "cv-footprint", "cv-sessions",
+               "of-studio", "of-campaigns", "of-footprint", "of-sessions"}
 
 
 def main() -> None:

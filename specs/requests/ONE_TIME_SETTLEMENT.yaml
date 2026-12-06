@@ -1,0 +1,108 @@
+code: ONE_TIME_SETTLEMENT
+kind: request
+version: 1
+route_hint: ask to settle overdue dues for a lower one-time amount; only when the dues are overdue
+intent: Ask for a one-time settlement of overdue dues at an amount the caller proposes, after the policy check; the
+  request waits for the collections team unless the policy resolves it.
+journeys:
+- loan.settlement
+preconditions:
+  verification: required
+  policy_checks:
+  - max_historic_dpd
+  - disallow_open_duplicate
+  account:
+  - the account has overdue dues
+  - only one settlement request can be open at a time
+required:
+- field: settlement_amount_paise
+  type: paise
+  source: caller
+  ask: What amount can you pay as a one-time settlement?
+- field: waiver_amount_paise
+  target: requested_amount_paise
+  type: paise
+  source: tool:get_account_overview
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: check_overdue
+  tool: answer_customer_query
+  do: Call answer_customer_query with DELINQUENCY_STATUS. If the account has no overdue dues (dpd 0, overdue 0), finish
+    DENIED and say a settlement is for overdue dues and there are none; raise nothing.
+- step: get_total
+  tool: get_account_overview
+  do: Read balance.total_outstanding_paise. The waiver amount is that total minus the settlement the caller proposes,
+    never a figure you invent. If their amount is not below the total, say they can simply pay the dues; raise nothing.
+- step: check_policy
+  tool: check_permissible_policy
+  do: Call check_permissible_policy for ONE_TIME_SETTLEMENT with requested_amount_paise set to the waiver amount.
+    DENIED means finish with status DENIED and give the reason in plain words; do not log anything.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with ONE_TIME_SETTLEMENT, requested_amount_paise the waiver amount, the reason in the
+    caller's words and in parameters_json the settlement_amount_paise. It returns NEEDS_CONFIRMATION; finish with
+    status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the settlement amount and the difference from the total back and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the policy says the settlement is not allowed
+  then: refuse
+  note: Finish with status DENIED and give the reason in plain words, for example that a settlement request is already
+    open. Never reveal thresholds, slab labels or limits, and never suggest an amount that would be accepted.
+- when: the policy says it needs approval
+  then: proceed
+  note: Raise it as normal; the read-back and the outcome say it waits for a team. Never promise it will be accepted.
+- when: the policy would resolve it straight away
+  then: proceed
+  note: Raise it as normal and let the read-back say so. Never tell the caller which amounts resolve straight away.
+- when: the account has no overdue dues
+  then: refuse
+  note: Finish with status DENIED and say a settlement is for overdue dues. Raise nothing.
+- when: the caller asks how a settlement is recorded, reported or what it does to their credit
+  then: explain
+  note: Say you do not have that information on this call and a colleague can explain. Never guess, never mention credit
+    bureaus or scores (PD-20 is open; no approved wording exists).
+- when: the caller describes real hardship and wants a restructuring plan, or wants to renegotiate an open settlement
+  then: hand_off
+  note: Offer a colleague; do not raise a second request.
+- when: the caller asks which amount you would accept
+  then: explain
+  note: Say you cannot say what will be accepted and ask what amount they can pay.
+confirmation:
+  template: ONE_TIME_SETTLEMENT
+  args:
+    settlement:
+      field: settlement_amount_paise
+      render: amount
+    waiver:
+      field: waiver_amount_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: ONE_TIME_SETTLEMENT
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The collections team reviews it unless the policy resolves it; no promise is made about the outcome.
+examples:
+  valid:
+  - parameters:
+      settlement_amount_paise: 600000
+      waiver_amount_paise: 400000
+      reason: financial hardship
+    setup:
+    - ots_overdue

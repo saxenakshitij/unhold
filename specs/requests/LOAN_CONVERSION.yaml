@@ -1,0 +1,107 @@
+code: LOAN_CONVERSION
+kind: request
+version: 1
+route_hint: caller has agreed to turn purchases into EMI now; not just asking the cost (that is a quote)
+intent: Convert one or more settled card purchases into an EMI loan on the tenure the caller chose, using the quote
+  the system just calculated, after the caller has heard the figures and said yes.
+journeys:
+- loan.convert_purchase
+- loan.not_allowed
+preconditions:
+  verification: required
+  account:
+  - the purchases are settled card purchases that are not already an EMI
+  - the program lends on EMI and the tenure is one it offers
+required:
+- field: entry_ids
+  type: list
+  source: tool:answer_customer_query
+  ask: Which purchase do you want to convert? Tell me the shop or the amount.
+- field: tenure_months
+  type: integer
+  source: caller
+  ask: Over how many months would you like to pay it?
+- field: quote_id
+  type: record_id
+  source: tool:answer_customer_query
+- field: emi_amount_paise
+  type: paise
+  source: tool:answer_customer_query
+- field: total_payable_paise
+  type: paise
+  source: tool:answer_customer_query
+workflow:
+- step: find_purchases
+  tool: answer_customer_query
+  do: Call answer_customer_query with RECENT_TRANSACTIONS. A purchase you can convert is a posting with ledger_code
+    PRINCIPAL, direction D and transaction_code PURCHASE. Match the shop or amount the caller said; if several match,
+    name at most three by shop and amount and ask which.
+- step: get_quote
+  tool: answer_customer_query
+  do: Call answer_customer_query with LOAN_QUOTE, entry_ids and tenure_months, every time the purchases or tenure
+    change. A refusal or error here is final for this request; finish DENIED, say why in plain words, raise nothing.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with LOAN_CONVERSION and in parameters_json the entry_ids, tenure_months, and from that
+    quote its quote_id, emi_amount_paise and total_payable_paise, exactly as returned. It returns NEEDS_CONFIRMATION;
+    finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the tenure, EMI and total back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Converts the purchases on that quote and reports the real status and request number from the operation record.
+decision_rules:
+- when: the quote tool refuses or returns an error
+  then: refuse
+  note: Finish with status DENIED and say in plain words it is not possible for this account, purchase or tenure. Never
+    repeat a limit or failure text, and raise nothing. Do not call check_permissible_policy for loans; it knows
+    nothing about them.
+- when: the caller only asks what it would cost
+  then: explain
+  note: That is a quote, not a conversion. Give the figures and raise nothing until they say to convert.
+- when: the caller has not said a tenure
+  then: ask
+  note: Ask once for the number of months. Never choose one for them.
+- when: the caller changes the tenure or the purchase
+  then: proceed
+  note: Get a new quote and use only its figures. Never reuse the old quote_id or figures.
+- when: the caller asks about the processing fee
+  then: explain
+  note: Say a processing fee is charged when the loan is created and that you do not have its amount. Never state one.
+- when: the purchase is already an EMI
+  then: explain
+  note: Finish with status DENIED and say it is already converted.
+confirmation:
+  template: LOAN_CONVERSION
+  args:
+    tenure:
+      field: tenure_months
+      render: number
+    emi:
+      field: emi_amount_paise
+      render: amount
+    total:
+      field: total_payable_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: LOAN_CONVERSION
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The conversion is posted straight away and the EMI schedule starts; the quote is valid only for a short time.
+examples:
+  valid:
+  - parameters:
+      entry_ids:
+      - '{entry_id}'
+      tenure_months: 6
+    setup:
+    - loan_purchases

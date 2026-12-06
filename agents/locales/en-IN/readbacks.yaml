@@ -17,3 +17,7 @@ UPI_HANDLE_TOGGLE: I will switch UPI on your credit line {state}. {effect} Shall
 CHANNEL_LIMIT_UPDATE: I will raise a request to switch {channel} {state}, with limits of {per} per transaction and {daily} a day. {effect} Shall I go ahead?
 FEE_WAIVER: I will ask for the {fee} of {amount} to be waived. {effect} Shall I go ahead?
 INTEREST_WAIVER: I will ask for the EMI interest of {amount} to be waived. {effect} Shall I go ahead?
+LOAN_CONVERSION: I will convert your purchase into {tenure} monthly EMIs of {emi} each. With interest and GST you will pay {total} in all, and a processing fee is charged separately. {effect} Shall I go ahead?
+LOAN_FORECLOSURE: I will close your EMI loan now. The outstanding principal is {outstanding}, and any foreclosure charge and GST under your loan terms is added to that. {effect} Shall I go ahead?
+LOAN_CANCELLATION: I will raise a request to cancel your EMI loan, which has {outstanding} outstanding. Cancellation is possible only within the cancellation period, and our team checks that. {effect} Shall I go ahead?
+ONE_TIME_SETTLEMENT: I will raise a one-time settlement request for {settlement}, which is {waiver} less than your total outstanding. {effect} Shall I go ahead?

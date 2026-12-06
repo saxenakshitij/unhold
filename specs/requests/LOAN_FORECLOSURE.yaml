@@ -1,0 +1,77 @@
+code: LOAN_FORECLOSURE
+kind: request
+version: 1
+route_hint: close an existing EMI loan early and settle it now; not a quick undo of a new conversion
+intent: Close an EMI loan before its last instalment, after the caller has heard the outstanding principal and that
+  any foreclosure charge under the loan terms applies.
+journeys:
+- loan.foreclose
+preconditions:
+  verification: required
+  account:
+  - the loan is open and the program allows foreclosure
+required:
+- field: loan_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which EMI loan do you mean? I can tell them apart by the outstanding amount.
+- field: outstanding_paise
+  type: paise
+  source: tool:answer_customer_query
+workflow:
+- step: find_loan
+  tool: answer_customer_query
+  do: Call answer_customer_query with LOAN_OUTSTANDING. Use a loan whose status is OPEN. No open loan means finish
+    DENIED and say there is no open EMI loan to close. Several open loans, name them by outstanding amount and ask
+    which. Its outstanding_principal_paise is the figure.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with LOAN_FORECLOSURE and in parameters_json the loan_id and outstanding_paise
+    (outstanding_principal_paise exactly as returned). It returns NEEDS_CONFIRMATION; finish with status
+    NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the outstanding principal back and that any foreclosure charge under the loan terms is added; waits for
+    a clear yes. One read-back and a yes, as for every change (PD-04 is open).
+- step: execute
+  who: harness
+  do: Closes the loan and reports the real status and request number from the operation record.
+decision_rules:
+- when: the caller only asks what it would cost to close the loan
+  then: explain
+  note: Say the outstanding principal and that any foreclosure charge and GST under the loan terms is added, with no
+    amount for the charge. Raise nothing until they say to close it.
+- when: there is no open EMI loan
+  then: refuse
+  note: Finish with status DENIED and say there is no open EMI loan. Raise nothing.
+- when: the caller asks for the exact charge or the total to pay
+  then: explain
+  note: Say you do not have the charge amount on this call. Never calculate or estimate one.
+- when: the caller says the conversion was a mistake made recently
+  then: explain
+  note: Cancelling a recent conversion is a different request (LOAN_CANCELLATION); offer it before foreclosure.
+confirmation:
+  template: LOAN_FORECLOSURE
+  args:
+    outstanding:
+      field: outstanding_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: LOAN_FORECLOSURE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: Foreclosure closes the loan at once; any charge under the loan terms is applied by the system.
+examples:
+  valid:
+  - parameters:
+      loan_id: '{loan_id}'
+    setup:
+    - loan_active

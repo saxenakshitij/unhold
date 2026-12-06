@@ -1,0 +1,55 @@
+code: LOAN_ELIGIBILITY
+kind: query
+version: 1
+route_hint: asks if they are eligible or allowed to convert an amount to EMI; a yes or no, no EMI figure
+intent: Tell the caller, yes or no and in plain words, whether the account can convert an amount to EMI, without any
+  quote or conversion.
+journeys:
+- loan.eligibility
+- loan.not_allowed
+preconditions:
+  verification: required
+required:
+- field: amount_paise
+  type: paise
+  source: caller
+  ask: About how much would you like to convert to EMI?
+- field: tenure_months
+  type: integer
+  source: caller
+  ask: Over roughly how many months?
+workflow:
+- step: check_eligibility
+  tool: answer_customer_query
+  do: Call answer_customer_query with LOAN_ELIGIBILITY and parameters_json holding amount_paise (paise) and
+    tenure_months. If the caller named a purchase instead of an amount, find it with RECENT_TRANSACTIONS and use its
+    amount.
+- step: say_result
+  do: Finish with status DONE. Eligible means yes, an EMI quote can be given, and offer one. Not eligible means say
+    plainly that it is not possible on the account right now. Never read the failure text or any number from it.
+decision_rules:
+- when: the result says not eligible
+  then: refuse
+  note: Say it is not possible on this account right now. Never give a threshold, a number of days or the reason text,
+    and do not suggest how to become eligible.
+- when: the result says eligible
+  then: offer
+  note: Say an EMI quote is possible and offer to give the monthly amount. Eligible is not an approval of a loan.
+- when: the caller gives no amount or no tenure
+  then: ask
+  note: Ask once for the amount, and once for roughly how many months. Do not guess either.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: LOAN_ELIGIBILITY
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: Eligibility is a yes or no only; the figures come from a quote.
+examples:
+  valid:
+  - parameters:
+      amount_paise: 1200000
+      tenure_months: 6

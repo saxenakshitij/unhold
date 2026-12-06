@@ -1,0 +1,83 @@
+code: LOAN_CANCELLATION
+kind: request
+version: 1
+route_hint: undo a recent EMI conversion within its short cancellation period; the purchase goes back to the card
+intent: Ask for an EMI conversion to be cancelled, which is possible only within the program's cancellation period;
+  a colleague checks the period and approves.
+journeys:
+- loan.cancel_emi
+preconditions:
+  verification: required
+  account:
+  - the loan is open and was created recently
+  - a colleague confirms the cancellation period and approves
+required:
+- field: loan_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which EMI loan do you mean? I can tell them apart by the outstanding amount.
+- field: outstanding_paise
+  type: paise
+  source: tool:answer_customer_query
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_loan
+  tool: answer_customer_query
+  do: Call answer_customer_query with LOAN_OUTSTANDING. Use a loan whose status is OPEN. No open loan means finish
+    DENIED and say there is no open EMI loan to cancel. Several, name them by outstanding amount and ask which.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with LOAN_CANCELLATION, the reason in the caller's words and in parameters_json the
+    loan_id and outstanding_paise (outstanding_principal_paise exactly as returned). It returns NEEDS_CONFIRMATION;
+    finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the cancellation back, with that it is only possible within the cancellation period, and waits for a yes.
+- step: execute
+  who: harness
+  do: Raises the request for a colleague to check and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller converted long ago or has been paying the EMI for months
+  then: explain
+  note: Say cancelling is possible only soon after a conversion and offer closing the loan early instead
+    (LOAN_FORECLOSURE). Never state the number of days of the period.
+- when: the caller is unsure the period has not passed
+  then: proceed
+  note: You cannot see the loan's age. Raise it; the read-back says a colleague checks the period. Never promise it
+    will be cancelled.
+- when: there is no open EMI loan
+  then: refuse
+  note: Finish with status DENIED and say there is no open EMI loan. Raise nothing.
+- when: the caller wants to pay off the whole loan now rather than undo it
+  then: explain
+  note: That is LOAN_FORECLOSURE, which has its own read-back.
+confirmation:
+  template: LOAN_CANCELLATION
+  args:
+    outstanding:
+      field: outstanding_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: LOAN_CANCELLATION
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A colleague checks the cancellation period and approves; no promise is made that it will be cancelled.
+examples:
+  valid:
+  - parameters:
+      loan_id: '{loan_id}'
+      reason: converted by mistake
+    setup:
+    - loan_active

@@ -1,0 +1,69 @@
+code: LOAN_QUOTE
+kind: query
+version: 1
+route_hint: asks what the EMI or monthly amount would be for a purchase; the cost only, nothing is converted
+intent: Tell the caller the monthly EMI, tenure and total cost of converting a purchase to EMI, from a quote the system
+  calculates, without converting anything.
+journeys:
+- loan.quote_only
+- loan.convert_purchase
+- loan.not_allowed
+preconditions:
+  verification: required
+  account:
+  - the purchase is a settled card purchase that is not already an EMI
+required:
+- field: entry_ids
+  type: list
+  source: tool:answer_customer_query
+  ask: Which purchase do you mean? Tell me the shop or the amount.
+- field: tenure_months
+  type: integer
+  source: caller
+  ask: Over how many months would you like to pay it?
+workflow:
+- step: find_purchases
+  tool: answer_customer_query
+  do: Call answer_customer_query with RECENT_TRANSACTIONS. A purchase you can convert is a posting with ledger_code
+    PRINCIPAL, direction D and transaction_code PURCHASE. Match the shop or amount the caller said; if several match,
+    name at most three by shop and amount and ask which. Never read ids aloud.
+- step: get_quote
+  tool: answer_customer_query
+  do: Call answer_customer_query with LOAN_QUOTE, entry_ids (a list) and tenure_months. Say at most three figures
+    from the result, being emi_amount_paise a month, the tenure, and total_payable_paise as the total with interest
+    and GST. 100000 paise is 1,000 rupees. Rate or interest only if asked.
+- step: finish
+  do: Finish with status DONE once the figures are spoken, and say nothing has been converted. If the caller then
+    says to go ahead, that is a conversion, not this quote.
+decision_rules:
+- when: the quote tool refuses or returns an error
+  then: refuse
+  note: Finish with status DENIED and say in plain words that it is not possible on this account or for that tenure.
+    Never repeat a limit, a threshold or a failure text, and do not suggest a way around it.
+- when: the caller has not said a tenure
+  then: ask
+  note: Ask once for the number of months. Do not choose one for them.
+- when: the caller asks about the processing fee
+  then: explain
+  note: Say a processing fee is charged when the loan is created and that you do not have its amount. Never state one.
+- when: the caller changes the tenure
+  then: proceed
+  note: Get a new quote and use only the new figures. Never reuse the earlier ones.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: LOAN_QUOTE
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The quote is only valid for a short time; to convert, the caller has to say so and the system reads it back first.
+examples:
+  valid:
+  - parameters:
+      entry_ids:
+      - '{entry_id}'
+      tenure_months: 6
+    setup:
+    - loan_purchases

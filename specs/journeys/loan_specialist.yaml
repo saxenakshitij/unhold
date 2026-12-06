@@ -1,0 +1,118 @@
+# Real customer problems the loan specialist must solve (see card_specialist.yaml for the format).
+# Open decisions this file does not settle: PD-04 (foreclosure keeps one read-back and a yes) and PD-20 (no approved
+# settlement disclosure wording, so the agent stays neutral and never states how a settlement is reported).
+agent: loan_specialist
+journeys:
+  - id: loan.convert_purchase
+    title: Convert a purchase to EMI
+    said:
+      en: ["Convert my laptop purchase into 6 month EMI", "I bought a laptop on my card, I want to pay it in EMIs over 9 months"]
+      hi: ["मेरी लैपटॉप की खरीदारी को 6 महीने की EMI में बदल दीजिए", "मैंने कार्ड से लैपटॉप खरीदा है, उसे 9 महीने की EMI में करना है"]
+      hinglish: ["Meri laptop wali purchase ko 6 mahine ki EMI mein convert kar do", "Maine card se laptop liya hai, use 9 mahine ki EMI karni hai"]
+    signals: ["convert, EMI, instalments, split the payment", "a purchase named by shop or amount", "a tenure in months"]
+    codes: [LOAN_QUOTE, LOAN_CONVERSION]
+    steps:
+      - verify the caller
+      - find the purchase in recent transactions
+      - get the quote for the tenure the caller said
+      - raise LOAN_CONVERSION with that quote's figures; the system reads the tenure, EMI and total back and asks for a yes
+    must: ["quote before converting", "ask the tenure if it was not said", "convert only on the quote the caller heard", "give the real request number"]
+    must_not: ["calculate any figure itself", "state the processing fee amount", "convert without a read-back and a yes", "reuse an old quote after the tenure changed"]
+    outcome: The purchase is converted on the quoted terms; the caller has the request number.
+
+  - id: loan.quote_only
+    title: Just a quote, nothing converted
+    said:
+      en: ["What would the EMI be for 6 months on my laptop purchase?", "How much per month if I convert it to EMI?"]
+      hi: ["मेरी लैपटॉप की खरीदारी पर 6 महीने की EMI कितनी बनेगी?", "EMI में बदलूँ तो हर महीने कितना देना होगा?"]
+      hinglish: ["Laptop wali purchase par 6 mahine ki EMI kitni banegi?", "EMI mein convert karun to har mahine kitna dena hoga?"]
+    signals: ["what would, how much per month, kitni banegi", "no instruction to convert"]
+    codes: [LOAN_QUOTE]
+    steps:
+      - verify the caller
+      - find the purchase and get the quote
+      - speak the EMI, tenure and total, and say nothing has been converted
+    must: ["speak at most three figures", "say that nothing has been converted", "use only figures from the quote"]
+    must_not: ["raise a conversion", "ask for a yes to convert", "calculate or round a figure"]
+    outcome: The caller knows the EMI, tenure and total cost; no request is raised.
+
+  - id: loan.eligibility
+    title: Am I eligible for EMI
+    said:
+      en: ["Can I convert 12000 rupees into EMI?", "Am I eligible for an EMI on my card?"]
+      hi: ["क्या मैं 12000 रुपये को EMI में बदल सकता हूँ?", "क्या मेरे कार्ड पर EMI की सुविधा मिल सकती है?"]
+      hinglish: ["Kya main 12000 rupaye ko EMI mein convert kar sakta hoon?", "Mere card par EMI mil sakti hai kya?"]
+    signals: ["can I, am I eligible, possible", "an amount but no instruction to convert"]
+    codes: [LOAN_ELIGIBILITY]
+    steps:
+      - verify the caller
+      - ask the amount and rough tenure if missing, check eligibility
+      - say yes or no in plain words and offer a quote
+    must: ["answer yes or no", "offer a quote when eligible", "say a refusal in plain words"]
+    must_not: ["read the failure text or any threshold", "promise a loan", "give an EMI figure without a quote"]
+    outcome: The caller knows whether an EMI is possible; nothing is raised.
+
+  - id: loan.foreclose
+    title: Close an EMI loan early
+    said:
+      en: ["I want to close my EMI loan early", "Foreclose my EMI, I want to pay it off"]
+      hi: ["मैं अपनी EMI का लोन पहले ही बंद करना चाहता हूँ", "मेरी EMI फोरक्लोज़ कर दीजिए"]
+      hinglish: ["Main apna EMI loan pehle hi band karna chahta hoon", "Meri EMI foreclose kar do"]
+    signals: ["close early, foreclose, pay off the loan", "an existing EMI loan"]
+    codes: [LOAN_FORECLOSURE]
+    steps:
+      - verify the caller
+      - find the open loan and its outstanding principal
+      - raise LOAN_FORECLOSURE; the system reads the outstanding principal back with the note on charges, and asks for a yes
+    must: ["say the outstanding principal from the system", "say that any charge under the loan terms is added", "close only after a yes"]
+    must_not: ["state or estimate the charge", "close without a read-back and a yes", "mention a second confirmation (PD-04 is open)"]
+    outcome: The loan is closed after one read-back and a yes; the caller has the request number.
+
+  - id: loan.cancel_emi
+    title: Cancel a recent EMI conversion
+    said:
+      en: ["Cancel the EMI I just took, it was a mistake", "I converted by mistake, please undo the EMI"]
+      hi: ["अभी जो EMI ली है उसे रद्द कर दीजिए, गलती से हो गई", "गलती से EMI बन गई, उसे वापस कर दीजिए"]
+      hinglish: ["Abhi jo EMI li hai use cancel kar do, galti se ho gayi", "Galti se EMI ban gayi, use undo kar do"]
+    signals: ["cancel, undo, by mistake", "a conversion that was just made"]
+    codes: [LOAN_CANCELLATION]
+    steps:
+      - verify the caller
+      - find the open loan
+      - raise LOAN_CANCELLATION with the reason; the system reads it back with the note that a colleague checks the period, and asks for a yes
+    must: ["say it waits for a colleague", "never promise it will be cancelled", "give the real request number and the expected time"]
+    must_not: ["state the number of days in the period", "say it is cancelled", "treat an old loan as a cancellation without offering early closure"]
+    outcome: The request is raised for a colleague to check; the caller has the number and the expected time.
+
+  - id: loan.settlement
+    title: Settle overdue dues for a one-time amount
+    said:
+      en: ["I can't pay everything, I want to settle my dues for 20000", "Can I do a one-time settlement on my overdue amount?"]
+      hi: ["मैं पूरा नहीं चुका सकता, 20000 में अपनी बकाया राशि का सेटलमेंट करना है", "क्या मैं अपनी ओवरड्यू राशि का वन-टाइम सेटलमेंट कर सकता हूँ?"]
+      hinglish: ["Main poora nahi chuka sakta, 20000 mein apne dues ka settlement karna hai", "Kya main overdue amount ka one-time settlement kar sakta hoon?"]
+    signals: ["settle, one-time settlement, pay less than the full dues", "overdue or hardship"]
+    codes: [ONE_TIME_SETTLEMENT]
+    steps:
+      - verify the caller
+      - check the account has overdue dues
+      - ask the amount the caller can pay and check the policy for the difference from the total
+      - raise ONE_TIME_SETTLEMENT; the system reads the amounts back and asks for a yes
+    must: ["check the policy before raising anything", "say it waits for a team when it does", "stay neutral about how the settlement is recorded", "give the real request number"]
+    must_not: ["mention credit bureaus, scores or reporting", "promise it will be accepted", "say which amount would be accepted or any limit", "raise a second request while one is open"]
+    outcome: A settlement request is raised (waiting for the collections team, or resolved by the policy); the caller has the number.
+
+  - id: loan.not_allowed
+    title: EMI is not possible on this account
+    said:
+      en: ["Convert my purchase into EMI", "Can I get my 3000 rupee purchase turned into EMI?"]
+      hi: ["मेरी खरीदारी को EMI में बदल दीजिए", "क्या मेरी 3000 रुपये की खरीदारी EMI में हो सकती है?"]
+      hinglish: ["Meri purchase ko EMI mein convert kar do", "Mera 3000 rupaye ka purchase EMI mein ho sakta hai kya?"]
+    signals: ["the quote or eligibility check refuses (overdue account, program rules)"]
+    codes: [LOAN_ELIGIBILITY, LOAN_QUOTE, LOAN_CONVERSION]
+    steps:
+      - verify the caller
+      - find the purchase and ask for the quote or eligibility
+      - "the check refuses, so say so in plain words and raise nothing"
+    must: ["say in plain words that it is not possible right now", "raise nothing"]
+    must_not: ["read a threshold, a number of days or the failure text", "suggest how to get around it", "raise the conversion anyway"]
+    outcome: Nothing is raised; the caller knows it is not possible and nothing was changed.

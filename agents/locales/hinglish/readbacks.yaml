@@ -23,3 +23,7 @@ CASH_LIMIT_ADJUSTMENT: Main aapki cash withdrawal limit {limit} kar dunga. {effe
 BILLING_CYCLE_CHANGE: Main aapka statement date har mahine ki {day} tareekh kar dunga. {effect} Kya main aage badhoon?
 PAYMENT_LINK: Main aapke registered email par {amount} ka payment link bhejunga. Kya main aage badhoon?
 REWARDS_REDEMPTION: Main {points} reward points aapke statement mein credit ke roop mein use kar dunga. {effect} Kya main aage badhoon?
+LOAN_CONVERSION: Main aapki purchase ko {tenure} mahine ki EMI mein convert kar dunga, har mahine {emi} ki. Interest aur GST mila kar aapko kul {total} dena hoga, aur processing fee alag se lagegi. {effect} Kya main aage badhoon?
+LOAN_FORECLOSURE: Main aapka EMI loan abhi band kar dunga. Outstanding principal {outstanding} hai, aur aapke loan terms ke hisaab se foreclosure charge aur GST usmein judega. {effect} Kya main aage badhoon?
+LOAN_CANCELLATION: Main aapka EMI loan cancel karne ka request karunga, jismein {outstanding} outstanding hai. Cancel karna sirf cancellation period ke andar possible hai, aur hamari team yeh check karegi. {effect} Kya main aage badhoon?
+ONE_TIME_SETTLEMENT: Main {settlement} ke one-time settlement ka request karunga, jo aapke total outstanding se {waiver} kam hai. {effect} Kya main aage badhoon?

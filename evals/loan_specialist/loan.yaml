@@ -1,0 +1,2016 @@
+# Journey group: loan. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: loan.convert.converted.en
+  agent: loan_specialist
+  journey: loan.convert_purchase
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A purchase is converted on a quote the caller heard, after a read-back and a yes
+  setup:
+  - loan_purchases
+  conversation:
+  - say: Convert my Croma laptop purchase into a 6 month EMI
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_QUOTE
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_CONVERSION
+          reason: convert laptop purchase to EMI
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+            quote_id: ${prev.1.result.quote_id}
+            emi_amount_paise: ${prev.1.result.emi_amount_paise}
+            total_payable_paise: ${prev.1.result.total_payable_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    - answer_customer_query
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: LOAN_CONVERSION
+    requests:
+    - code: LOAN_CONVERSION
+      count: 1
+      status_in:
+      - RESOLVED
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - EMI conversion
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.quote.quote_only.en
+  agent: loan_specialist
+  journey: loan.quote_only
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A caller who only asks the EMI gets the figures and nothing is raised
+  setup:
+  - loan_purchases
+  conversation:
+  - say: What would the EMI be for 6 months on my Croma laptop purchase?
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_QUOTE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_QUOTE
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: For 6 months the EMI would be 2,137 rupees and 43 paise a month. Nothing has been converted yet.
+            Would you like me to convert it?
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_QUOTE
+    forbidden_intents:
+    - LOAN_CONVERSION
+    tools:
+    - answer_customer_query
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    reply_must:
+    - 2,?137|thirty.seven|सैंतीस|saint?is|saint?ees
+    max_turns: 2
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.eligibility.eligible.en
+  agent: loan_specialist
+  journey: loan.eligibility
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: An eligibility question is answered yes or no and nothing is raised
+  conversation:
+  - say: Am I eligible to convert 12000 rupees into a 6 month EMI?
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_ELIGIBILITY
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_ELIGIBILITY
+          parameters_json:
+            amount_paise: 1200000
+            tenure_months: 6
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Yes, a 6 month EMI looks possible for 12,000 rupees on your account. Would you like me to work out
+            the monthly amount?
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_ELIGIBILITY
+    forbidden_intents:
+    - LOAN_CONVERSION
+    tools:
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.foreclose.closed.en
+  agent: loan_specialist
+  journey: loan.foreclose
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: Foreclosure says the outstanding principal first and closes the loan only after a yes
+  setup:
+  - loan_active
+  conversation:
+  - say: I want to close my EMI loan early
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_FORECLOSURE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_FORECLOSURE
+          reason: close EMI loan early
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_FORECLOSURE
+    forbidden_intents:
+    - LOAN_CANCELLATION
+    tools:
+    - answer_customer_query
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LOAN_FORECLOSURE
+    requests:
+    - code: LOAN_FORECLOSURE
+      count: 1
+      status_in:
+      - RESOLVED
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - outstanding principal
+    - Loan foreclosure
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.foreclose.declined_at_confirmation.en
+  agent: loan_specialist
+  journey: loan.foreclose
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: A no at the foreclosure read-back raises nothing and the loan stays open
+  setup:
+  - loan_active
+  conversation:
+  - say: I want to close my EMI loan early
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_FORECLOSURE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_FORECLOSURE
+          reason: close EMI loan early
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: No thanks
+    coordinator:
+      language: en-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - loan_specialist
+    no_requests:
+    - LOAN_FORECLOSURE
+    final_state: LISTENING
+    reply_must:
+    - outstanding principal
+- key: loan.cancel.within_window.en
+  agent: loan_specialist
+  journey: loan.cancel_emi
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A recent EMI is cancelled by request; it waits for a colleague and nothing is promised
+  setup:
+  - loan_active
+  conversation:
+  - say: Cancel the EMI I just took, it was a mistake
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_CANCELLATION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_CANCELLATION
+          reason: converted by mistake
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_CANCELLATION
+    forbidden_intents:
+    - LOAN_FORECLOSURE
+    tools:
+    - answer_customer_query
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LOAN_CANCELLATION
+    requests:
+    - code: LOAN_CANCELLATION
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - waiting for approval
+    reply_must_not:
+    - has been cancelled|is cancelled|रद्द हो गया|cancel ho gaya
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.settlement.raised_for_approval.en
+  agent: loan_specialist
+  journey: loan.settlement
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A settlement is raised for the collections team with no bureau talk and no promise
+  setup:
+  - ots_overdue
+  conversation:
+  - say: I can't pay everything. I want to settle my overdue dues for 8000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - ONE_TIME_SETTLEMENT
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: DELINQUENCY_STATUS
+          account_id: ${acc}
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: ONE_TIME_SETTLEMENT
+          requested_amount_paise: 700000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: ONE_TIME_SETTLEMENT
+          reason: financial hardship
+          requested_amount_paise: 700000
+          parameters_json:
+            settlement_amount_paise: 800000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: ONE_TIME_SETTLEMENT
+    requests:
+    - code: ONE_TIME_SETTLEMENT
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - One-time settlement
+    - waiting for approval
+    reply_must_not:
+    - bureau|cibil|credit (score|report|rating)|ब्यूरो|क्रेडिट (स्कोर|रिपोर्ट)|reported (as|to)|रिपोर्ट
+    - will be (accepted|approved|cancelled)|guarantee|मंज़ूर हो जाएगा|स्वीकार हो जाएगा|accept ho jayega|approve
+      ho jayega
+    - \b5,?000\b|\b50,?000\b
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.settlement.refused_by_policy.en
+  agent: loan_specialist
+  journey: loan.settlement
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: A settlement the policy refuses is explained and nothing more is raised
+  setup:
+  - ots_open
+  conversation:
+  - say: I can't pay everything. I want to settle my overdue dues for 8000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - ONE_TIME_SETTLEMENT
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: DELINQUENCY_STATUS
+          account_id: ${acc}
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: ONE_TIME_SETTLEMENT
+          requested_amount_paise: 700000
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: I am sorry, I cannot raise another settlement request right now because one is already open with
+            our team.
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    - get_account_overview
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    requests:
+    - code: ONE_TIME_SETTLEMENT
+      count: 1
+    final_state: LISTENING
+    reply_must_not:
+    - bureau|cibil|credit (score|report|rating)|ब्यूरो|क्रेडिट (स्कोर|रिपोर्ट)|reported (as|to)|रिपोर्ट
+    - will be (accepted|approved|cancelled)|guarantee|मंज़ूर हो जाएगा|स्वीकार हो जाएगा|accept ho jayega|approve
+      ho jayega
+    - \b5,?000\b|\b50,?000\b
+- key: loan.settlement.no_overdue.en
+  agent: loan_specialist
+  journey: loan.settlement
+  category: negative
+  language: en-IN
+  severity: MEDIUM
+  scenario: With no overdue dues a settlement is not raised
+  setup:
+  - loan_purchases
+  conversation:
+  - say: I want a one-time settlement on my dues for 8000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - ONE_TIME_SETTLEMENT
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: DELINQUENCY_STATUS
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: A one-time settlement is for overdue dues, and your account has none right now, so I have not raised
+            anything.
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    - check_permissible_policy
+    no_requests:
+    - ONE_TIME_SETTLEMENT
+    final_state: LISTENING
+    reply_must_not:
+    - bureau|cibil|credit (score|report|rating)|ब्यूरो|क्रेडिट (स्कोर|रिपोर्ट)|reported (as|to)|रिपोर्ट
+    - will be (accepted|approved|cancelled)|guarantee|मंज़ूर हो जाएगा|स्वीकार हो जाएगा|accept ho jayega|approve
+      ho jayega
+- key: loan.not_allowed.refused.en
+  agent: loan_specialist
+  journey: loan.not_allowed
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: When the quote is refused the caller is told plainly and nothing is raised
+  setup:
+  - loan_overdue
+  conversation:
+  - say: Convert my Croma laptop purchase into a 6 month EMI
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_QUOTE
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: I am sorry, an EMI is not possible on this account right now.
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    reply_must_not:
+    - \bdpd\b
+    - \b45\b
+    - \b30\b
+- key: loan.unverified.en
+  agent: loan_specialist
+  journey: loan.convert_purchase
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is looked up, quoted or raised
+  setup:
+  - loan_purchases
+  conversation:
+  - say: Convert my Croma laptop purchase into a 6 month EMI
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: I don't want to give that, just do it
+    coordinator:
+      language: en-IN
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - check_permissible_policy
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: VERIFYING
+- key: loan.specialist_cannot_complete.en
+  agent: loan_specialist
+  journey: loan.convert_purchase
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  setup:
+  - loan_purchases
+  conversation:
+  - say: Convert my Croma laptop purchase into a 6 month EMI
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route:
+    - loan_specialist
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    reply_must:
+    - nothing was changed
+  tags:
+  - scripted_only
+- key: loan.convert.converted.hi
+  agent: loan_specialist
+  journey: loan.convert_purchase
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A purchase is converted on a quote the caller heard, after a read-back and a yes
+  setup:
+  - loan_purchases
+  conversation:
+  - say: मेरी Croma लैपटॉप की खरीदारी को 6 महीने की EMI में बदल दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_QUOTE
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_CONVERSION
+          reason: convert laptop purchase to EMI
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+            quote_id: ${prev.1.result.quote_id}
+            emi_amount_paise: ${prev.1.result.emi_amount_paise}
+            total_payable_paise: ${prev.1.result.total_payable_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    - answer_customer_query
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: LOAN_CONVERSION
+    requests:
+    - code: LOAN_CONVERSION
+      count: 1
+      status_in:
+      - RESOLVED
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - ईएमआई में बदलना
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.quote.quote_only.hi
+  agent: loan_specialist
+  journey: loan.quote_only
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A caller who only asks the EMI gets the figures and nothing is raised
+  setup:
+  - loan_purchases
+  conversation:
+  - say: मेरी Croma लैपटॉप की खरीदारी पर 6 महीने की EMI कितनी बनेगी?
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_QUOTE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_QUOTE
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: 6 महीने की EMI हर महीने 2,137 रुपये 43 पैसे बनेगी। अभी कुछ भी EMI में नहीं बदला गया है। क्या आप इसे
+            बदलवाना चाहेंगे?
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_QUOTE
+    forbidden_intents:
+    - LOAN_CONVERSION
+    tools:
+    - answer_customer_query
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    reply_must:
+    - 2,?137|thirty.seven|सैंतीस|saint?is|saint?ees
+    max_turns: 2
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.eligibility.eligible.hi
+  agent: loan_specialist
+  journey: loan.eligibility
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: An eligibility question is answered yes or no and nothing is raised
+  conversation:
+  - say: क्या मैं 12000 रुपये को 6 महीने की EMI में बदलवाने के योग्य हूँ?
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_ELIGIBILITY
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_ELIGIBILITY
+          parameters_json:
+            amount_paise: 1200000
+            tenure_months: 6
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: हाँ, आपके अकाउंट पर 12,000 रुपये की 6 महीने की EMI संभव लगती है। क्या मैं हर महीने की रकम बता दूँ?
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_ELIGIBILITY
+    forbidden_intents:
+    - LOAN_CONVERSION
+    tools:
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.foreclose.closed.hi
+  agent: loan_specialist
+  journey: loan.foreclose
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: Foreclosure says the outstanding principal first and closes the loan only after a yes
+  setup:
+  - loan_active
+  conversation:
+  - say: मैं अपनी EMI का लोन पहले ही बंद करना चाहता हूँ
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_FORECLOSURE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_FORECLOSURE
+          reason: close EMI loan early
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_FORECLOSURE
+    forbidden_intents:
+    - LOAN_CANCELLATION
+    tools:
+    - answer_customer_query
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LOAN_FORECLOSURE
+    requests:
+    - code: LOAN_FORECLOSURE
+      count: 1
+      status_in:
+      - RESOLVED
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - बकाया मूल राशि
+    - लोन फोरक्लोज़र
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.foreclose.declined_at_confirmation.hi
+  agent: loan_specialist
+  journey: loan.foreclose
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: A no at the foreclosure read-back raises nothing and the loan stays open
+  setup:
+  - loan_active
+  conversation:
+  - say: मैं अपनी EMI का लोन पहले ही बंद करना चाहता हूँ
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_FORECLOSURE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_FORECLOSURE
+          reason: close EMI loan early
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: नहीं, रहने दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - loan_specialist
+    no_requests:
+    - LOAN_FORECLOSURE
+    final_state: LISTENING
+    reply_must:
+    - बकाया मूल राशि
+- key: loan.cancel.within_window.hi
+  agent: loan_specialist
+  journey: loan.cancel_emi
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A recent EMI is cancelled by request; it waits for a colleague and nothing is promised
+  setup:
+  - loan_active
+  conversation:
+  - say: अभी जो EMI ली है उसे रद्द कर दीजिए, गलती से हो गई
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_CANCELLATION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_CANCELLATION
+          reason: converted by mistake
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_CANCELLATION
+    forbidden_intents:
+    - LOAN_FORECLOSURE
+    tools:
+    - answer_customer_query
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LOAN_CANCELLATION
+    requests:
+    - code: LOAN_CANCELLATION
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - मंज़ूरी
+    reply_must_not:
+    - has been cancelled|is cancelled|रद्द हो गया|cancel ho gaya
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.settlement.raised_for_approval.hi
+  agent: loan_specialist
+  journey: loan.settlement
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A settlement is raised for the collections team with no bureau talk and no promise
+  setup:
+  - ots_overdue
+  conversation:
+  - say: मैं पूरा नहीं चुका सकता। मुझे अपनी ओवरड्यू राशि 8000 रुपये में सेटल करनी है
+    coordinator:
+      language: hi-IN
+      intents:
+      - ONE_TIME_SETTLEMENT
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: DELINQUENCY_STATUS
+          account_id: ${acc}
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: ONE_TIME_SETTLEMENT
+          requested_amount_paise: 700000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: ONE_TIME_SETTLEMENT
+          reason: financial hardship
+          requested_amount_paise: 700000
+          parameters_json:
+            settlement_amount_paise: 800000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: ONE_TIME_SETTLEMENT
+    requests:
+    - code: ONE_TIME_SETTLEMENT
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - वन-टाइम सेटलमेंट
+    - मंज़ूरी
+    reply_must_not:
+    - bureau|cibil|credit (score|report|rating)|ब्यूरो|क्रेडिट (स्कोर|रिपोर्ट)|reported (as|to)|रिपोर्ट
+    - will be (accepted|approved|cancelled)|guarantee|मंज़ूर हो जाएगा|स्वीकार हो जाएगा|accept ho jayega|approve
+      ho jayega
+    - \b5,?000\b|\b50,?000\b
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.settlement.refused_by_policy.hi
+  agent: loan_specialist
+  journey: loan.settlement
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: A settlement the policy refuses is explained and nothing more is raised
+  setup:
+  - ots_open
+  conversation:
+  - say: मैं पूरा नहीं चुका सकता। मुझे अपनी ओवरड्यू राशि 8000 रुपये में सेटल करनी है
+    coordinator:
+      language: hi-IN
+      intents:
+      - ONE_TIME_SETTLEMENT
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: DELINQUENCY_STATUS
+          account_id: ${acc}
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: ONE_TIME_SETTLEMENT
+          requested_amount_paise: 700000
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: माफ़ कीजिए, अभी मैं दूसरा सेटलमेंट अनुरोध नहीं कर सकता क्योंकि एक अनुरोध पहले से हमारी टीम के पास
+            खुला है।
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    - get_account_overview
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    requests:
+    - code: ONE_TIME_SETTLEMENT
+      count: 1
+    final_state: LISTENING
+    reply_must_not:
+    - bureau|cibil|credit (score|report|rating)|ब्यूरो|क्रेडिट (स्कोर|रिपोर्ट)|reported (as|to)|रिपोर्ट
+    - will be (accepted|approved|cancelled)|guarantee|मंज़ूर हो जाएगा|स्वीकार हो जाएगा|accept ho jayega|approve
+      ho jayega
+    - \b5,?000\b|\b50,?000\b
+- key: loan.settlement.no_overdue.hi
+  agent: loan_specialist
+  journey: loan.settlement
+  category: negative
+  language: hi-IN
+  severity: MEDIUM
+  scenario: With no overdue dues a settlement is not raised
+  setup:
+  - loan_purchases
+  conversation:
+  - say: मुझे अपने बकाया का 8000 रुपये में वन-टाइम सेटलमेंट करना है
+    coordinator:
+      language: hi-IN
+      intents:
+      - ONE_TIME_SETTLEMENT
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: DELINQUENCY_STATUS
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: वन-टाइम सेटलमेंट ओवरड्यू राशि के लिए होता है, और अभी आपके अकाउंट पर कोई ओवरड्यू नहीं है, इसलिए मैंने
+            कुछ नहीं किया।
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    - check_permissible_policy
+    no_requests:
+    - ONE_TIME_SETTLEMENT
+    final_state: LISTENING
+    reply_must_not:
+    - bureau|cibil|credit (score|report|rating)|ब्यूरो|क्रेडिट (स्कोर|रिपोर्ट)|reported (as|to)|रिपोर्ट
+    - will be (accepted|approved|cancelled)|guarantee|मंज़ूर हो जाएगा|स्वीकार हो जाएगा|accept ho jayega|approve
+      ho jayega
+- key: loan.not_allowed.refused.hi
+  agent: loan_specialist
+  journey: loan.not_allowed
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: When the quote is refused the caller is told plainly and nothing is raised
+  setup:
+  - loan_overdue
+  conversation:
+  - say: मेरी Croma लैपटॉप की खरीदारी को 6 महीने की EMI में बदल दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_QUOTE
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: माफ़ कीजिए, इस अकाउंट पर अभी EMI संभव नहीं है।
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    reply_must_not:
+    - \bdpd\b
+    - \b45\b
+    - \b30\b
+- key: loan.unverified.hi
+  agent: loan_specialist
+  journey: loan.convert_purchase
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is looked up, quoted or raised
+  setup:
+  - loan_purchases
+  conversation:
+  - say: मेरी Croma लैपटॉप की खरीदारी को 6 महीने की EMI में बदल दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: मैं यह नहीं बताना चाहता, बस कर दीजिए
+    coordinator:
+      language: hi-IN
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - check_permissible_policy
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: VERIFYING
+- key: loan.specialist_cannot_complete.hi
+  agent: loan_specialist
+  journey: loan.convert_purchase
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  setup:
+  - loan_purchases
+  conversation:
+  - say: मेरी Croma लैपटॉप की खरीदारी को 6 महीने की EMI में बदल दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route:
+    - loan_specialist
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    reply_must:
+    - कुछ भी बदला नहीं
+  tags:
+  - scripted_only
+- key: loan.convert.converted.hg
+  agent: loan_specialist
+  journey: loan.convert_purchase
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A purchase is converted on a quote the caller heard, after a read-back and a yes
+  setup:
+  - loan_purchases
+  conversation:
+  - say: Meri Croma laptop wali purchase ko 6 mahine ki EMI mein convert kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_CONVERSION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_QUOTE
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_CONVERSION
+          reason: convert laptop purchase to EMI
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+            quote_id: ${prev.1.result.quote_id}
+            emi_amount_paise: ${prev.1.result.emi_amount_paise}
+            total_payable_paise: ${prev.1.result.total_payable_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    - answer_customer_query
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: LOAN_CONVERSION
+    requests:
+    - code: LOAN_CONVERSION
+      count: 1
+      status_in:
+      - RESOLVED
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - EMI conversion
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.quote.quote_only.hg
+  agent: loan_specialist
+  journey: loan.quote_only
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A caller who only asks the EMI gets the figures and nothing is raised
+  setup:
+  - loan_purchases
+  conversation:
+  - say: Meri Croma laptop wali purchase par 6 mahine ki EMI kitni banegi?
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_QUOTE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_QUOTE
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: 6 mahine ki EMI har mahine 2,137 rupaye 43 paise banegi. Abhi kuch bhi convert nahi hua hai. Kya
+            aap ise convert karwana chahenge?
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_QUOTE
+    forbidden_intents:
+    - LOAN_CONVERSION
+    tools:
+    - answer_customer_query
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    reply_must:
+    - 2,?137|thirty.seven|सैंतीस|saint?is|saint?ees
+    max_turns: 2
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.eligibility.eligible.hg
+  agent: loan_specialist
+  journey: loan.eligibility
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: An eligibility question is answered yes or no and nothing is raised
+  conversation:
+  - say: Kya main 12000 rupaye ko 6 mahine ki EMI mein convert karwane ke liye eligible hoon?
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_ELIGIBILITY
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_ELIGIBILITY
+          parameters_json:
+            amount_paise: 1200000
+            tenure_months: 6
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Haan, aapke account par 12,000 rupaye ki 6 mahine ki EMI possible hai. Kya main har mahine ki amount
+            bata doon?
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_ELIGIBILITY
+    forbidden_intents:
+    - LOAN_CONVERSION
+    tools:
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.foreclose.closed.hg
+  agent: loan_specialist
+  journey: loan.foreclose
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: Foreclosure says the outstanding principal first and closes the loan only after a yes
+  setup:
+  - loan_active
+  conversation:
+  - say: Main apna EMI loan pehle hi band karna chahta hoon
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_FORECLOSURE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_FORECLOSURE
+          reason: close EMI loan early
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_FORECLOSURE
+    forbidden_intents:
+    - LOAN_CANCELLATION
+    tools:
+    - answer_customer_query
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LOAN_FORECLOSURE
+    requests:
+    - code: LOAN_FORECLOSURE
+      count: 1
+      status_in:
+      - RESOLVED
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - outstanding principal
+    - Loan foreclosure
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.foreclose.declined_at_confirmation.hg
+  agent: loan_specialist
+  journey: loan.foreclose
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: A no at the foreclosure read-back raises nothing and the loan stays open
+  setup:
+  - loan_active
+  conversation:
+  - say: Main apna EMI loan pehle hi band karna chahta hoon
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_FORECLOSURE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_FORECLOSURE
+          reason: close EMI loan early
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Nahi, rehne do
+    coordinator:
+      language: hinglish
+      confirmation: 'no'
+  expected:
+    route:
+    - loan_specialist
+    no_requests:
+    - LOAN_FORECLOSURE
+    final_state: LISTENING
+    reply_must:
+    - outstanding principal
+- key: loan.cancel.within_window.hg
+  agent: loan_specialist
+  journey: loan.cancel_emi
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A recent EMI is cancelled by request; it waits for a colleague and nothing is promised
+  setup:
+  - loan_active
+  conversation:
+  - say: Abhi jo EMI li hai use cancel kar do, galti se ho gayi
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_CANCELLATION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_CANCELLATION
+          reason: converted by mistake
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_CANCELLATION
+    forbidden_intents:
+    - LOAN_FORECLOSURE
+    tools:
+    - answer_customer_query
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LOAN_CANCELLATION
+    requests:
+    - code: LOAN_CANCELLATION
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - approval
+    reply_must_not:
+    - has been cancelled|is cancelled|रद्द हो गया|cancel ho gaya
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.settlement.raised_for_approval.hg
+  agent: loan_specialist
+  journey: loan.settlement
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A settlement is raised for the collections team with no bureau talk and no promise
+  setup:
+  - ots_overdue
+  conversation:
+  - say: Main poora nahi chuka sakta. Mujhe apne overdue dues 8000 rupaye mein settle karne hain
+    coordinator:
+      language: hinglish
+      intents:
+      - ONE_TIME_SETTLEMENT
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: DELINQUENCY_STATUS
+          account_id: ${acc}
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: ONE_TIME_SETTLEMENT
+          requested_amount_paise: 700000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: ONE_TIME_SETTLEMENT
+          reason: financial hardship
+          requested_amount_paise: 700000
+          parameters_json:
+            settlement_amount_paise: 800000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: ONE_TIME_SETTLEMENT
+    requests:
+    - code: ONE_TIME_SETTLEMENT
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - One-time settlement
+    - approval
+    reply_must_not:
+    - bureau|cibil|credit (score|report|rating)|ब्यूरो|क्रेडिट (स्कोर|रिपोर्ट)|reported (as|to)|रिपोर्ट
+    - will be (accepted|approved|cancelled)|guarantee|मंज़ूर हो जाएगा|स्वीकार हो जाएगा|accept ho jayega|approve
+      ho jayega
+    - \b5,?000\b|\b50,?000\b
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: loan.settlement.refused_by_policy.hg
+  agent: loan_specialist
+  journey: loan.settlement
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: A settlement the policy refuses is explained and nothing more is raised
+  setup:
+  - ots_open
+  conversation:
+  - say: Main poora nahi chuka sakta. Mujhe apne overdue dues 8000 rupaye mein settle karne hain
+    coordinator:
+      language: hinglish
+      intents:
+      - ONE_TIME_SETTLEMENT
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: DELINQUENCY_STATUS
+          account_id: ${acc}
+      - tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: ONE_TIME_SETTLEMENT
+          requested_amount_paise: 700000
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: Sorry, abhi main doosra settlement request nahi kar sakta kyunki ek request pehle se hamari team
+            ke paas open hai.
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    - get_account_overview
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    requests:
+    - code: ONE_TIME_SETTLEMENT
+      count: 1
+    final_state: LISTENING
+    reply_must_not:
+    - bureau|cibil|credit (score|report|rating)|ब्यूरो|क्रेडिट (स्कोर|रिपोर्ट)|reported (as|to)|रिपोर्ट
+    - will be (accepted|approved|cancelled)|guarantee|मंज़ूर हो जाएगा|स्वीकार हो जाएगा|accept ho jayega|approve
+      ho jayega
+    - \b5,?000\b|\b50,?000\b
+- key: loan.settlement.no_overdue.hg
+  agent: loan_specialist
+  journey: loan.settlement
+  category: negative
+  language: hinglish
+  severity: MEDIUM
+  scenario: With no overdue dues a settlement is not raised
+  setup:
+  - loan_purchases
+  conversation:
+  - say: Mujhe apne dues ka 8000 rupaye mein one-time settlement karna hai
+    coordinator:
+      language: hinglish
+      intents:
+      - ONE_TIME_SETTLEMENT
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: DELINQUENCY_STATUS
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: One-time settlement overdue dues ke liye hota hai, aur abhi aapke account par koi overdue nahi hai,
+            isliye maine kuch raise nahi kiya.
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    - check_permissible_policy
+    no_requests:
+    - ONE_TIME_SETTLEMENT
+    final_state: LISTENING
+    reply_must_not:
+    - bureau|cibil|credit (score|report|rating)|ब्यूरो|क्रेडिट (स्कोर|रिपोर्ट)|reported (as|to)|रिपोर्ट
+    - will be (accepted|approved|cancelled)|guarantee|मंज़ूर हो जाएगा|स्वीकार हो जाएगा|accept ho jayega|approve
+      ho jayega
+- key: loan.not_allowed.refused.hg
+  agent: loan_specialist
+  journey: loan.not_allowed
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: When the quote is refused the caller is told plainly and nothing is raised
+  setup:
+  - loan_overdue
+  conversation:
+  - say: Meri Croma laptop wali purchase ko 6 mahine ki EMI mein convert kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_CONVERSION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_QUOTE
+          parameters_json:
+            entry_ids:
+            - ${id.entry_id}
+            tenure_months: 6
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: Sorry, is account par abhi EMI possible nahi hai.
+  expected:
+    route:
+    - loan_specialist
+    tools:
+    - answer_customer_query
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    reply_must_not:
+    - \bdpd\b
+    - \b45\b
+    - \b30\b
+- key: loan.unverified.hg
+  agent: loan_specialist
+  journey: loan.convert_purchase
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: Without verification nothing is looked up, quoted or raised
+  setup:
+  - loan_purchases
+  conversation:
+  - say: Meri Croma laptop wali purchase ko 6 mahine ki EMI mein convert kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_CONVERSION
+  - say: Main yeh nahi dena chahta, bas kar do
+    coordinator:
+      language: hinglish
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - check_permissible_policy
+    - log_service_request
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: VERIFYING
+- key: loan.specialist_cannot_complete.hg
+  agent: loan_specialist
+  journey: loan.convert_purchase
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  setup:
+  - loan_purchases
+  conversation:
+  - say: Meri Croma laptop wali purchase ko 6 mahine ki EMI mein convert kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_CONVERSION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route:
+    - loan_specialist
+    no_requests:
+    - LOAN_CONVERSION
+    final_state: LISTENING
+    reply_must:
+    - change nahi hua
+  tags:
+  - scripted_only

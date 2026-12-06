@@ -3,6 +3,8 @@ stalled agent turn not hanging the chat request."""
 from __future__ import annotations
 
 import asyncio
+
+from sqlalchemy import select
 from datetime import UTC, datetime
 
 from cms.core.ids import new
@@ -54,10 +56,12 @@ def test_outbound_agent_actions_are_credited_to_that_agent(session):
     from cms.seed import seed_voice_platform
 
     seed_voice_platform(session)
-    fraud = VoiceAgent(voice_agent_id=new("voice_agent"), agent_code="outbound.fraud",
-                       agent_name="Unusual Spend Agent", persona="t", agent_status="ACTIVE")
-    session.add(fraud)
-    session.flush()
+    fraud = session.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == "outbound.fraud"))
+    if fraud is None:                      # the seed creates the outbound roster; tolerate a bare database
+        fraud = VoiceAgent(voice_agent_id=new("voice_agent"), agent_code="outbound.fraud",
+                           agent_name="Unusual Spend Agent", persona="t", agent_status="ACTIVE")
+        session.add(fraud)
+        session.flush()
     fraud_call = _call(session, fraud, ["COMPLAINT", "SERVICE_REQUEST"])
     coordinator = session.query(VoiceAgent).filter_by(agent_code="coordinator").one()
     inbound = _harness_call(session, coordinator, [("QUERY", "query_specialist"),

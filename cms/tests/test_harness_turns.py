@@ -858,3 +858,21 @@ def test_card_digits_never_verify_a_caller_reporting_a_lost_card(world):
     res = run(world, engine, "I lost my card, it ends 4242")
     assert res.state == "VERIFYING" and session_row(world.sid).verified_at is None
     assert tool_calls(world.sid, "verify_caller") == [] and tool_calls(world.sid, "list_cards") == []
+
+
+def test_a_yes_that_names_the_group_lead_is_not_a_new_request(world):
+    """The coordinator names a route group's lead (CHANNEL_LIMIT_UPDATE) while the specialist raised
+    the member (CHANNEL_LIMIT_SET); a yes that restates the lead must confirm, not start over."""
+    engine = ScriptedEngine([
+        coord(intents=["CHANNEL_LIMIT_UPDATE"], verification=verify_details()),
+        spec("card_specialist",
+             ("tool", "log_service_request", {
+                 "account_id": world.acc, "service_request_code": "CHANNEL_LIMIT_SET", "reason": "limits",
+                 "parameters_json": json.dumps({"channel": "ONLINE", "per_transaction_paise": 2500000,
+                                                "daily_paise": 5000000})}),
+             done("NEEDS_CONFIRMATION", "x")),
+        coord(intents=["CHANNEL_LIMIT_UPDATE"], confirmation="yes")])
+    run(world, engine, "set my online limit to 25000 and 50000")
+    res = run(world, engine, "yes")
+    assert "Channel limit" in res.reply and res.state == "LISTENING"
+    assert [c for c in engine.calls if c[0] == "specialist"] == [("specialist", "card_specialist")]

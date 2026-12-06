@@ -90,16 +90,9 @@ _LEGACY_DUMMY_CODES = {"ARIA", "KAI", "NOVA"}
 
 
 def _ensure_unhold_roster(session: Session) -> list[VoiceAgent]:
-    """The agents the dashboard lists. The inbound roster (coordinator and specialists) is seeded
-    from docs/agents by ``seed_voice_platform``; the outbound agents are created when first used.
-    Kept under its old name for callers such as the bootstrap."""
-    from agents import runtime
-
-    for mode in runtime._AGENT_META:                    # the outbound campaign agents
-        agent = runtime._ensure_voice_agent(session, mode)
-        if agent.agent_code.startswith("outbound.") and agent.direction != "outbound":
-            agent.direction = "outbound"
-    session.flush()
+    """The agents the dashboard lists (read only). The harness agents come from docs/agents and the
+    outbound campaign agents from the runtime's roster; both are created by ``seed_voice_platform``
+    (the bootstrap and ``make reset`` run it), never from a GET."""
     return list(session.scalars(select(VoiceAgent).where(VoiceAgent.kind != "library")
                                 .order_by(VoiceAgent.agent_code)))
 

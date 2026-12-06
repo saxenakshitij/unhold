@@ -78,6 +78,9 @@ decision_rules:
 - when: the policy says it needs approval
   then: proceed
   note: Raise it as normal; the read-back and the outcome say it waits for a team. Never promise it will be approved.
+- when: log_service_request answers WAIVER_ALREADY_EXHAUSTED
+  then: explain
+  note: A waiver for this charge is already waiting with the team. Finish with status DENIED and say so; never FAILED.
 - when: several charges match
   then: ask
   note: Name at most three, by type and amount, and ask which.

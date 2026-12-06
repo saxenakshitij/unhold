@@ -1620,6 +1620,13 @@ def seed_voice_platform(session) -> dict:
         legacy = session.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == code))
         if legacy is not None and legacy.agent_status != "RETIRED":
             legacy.agent_status = "RETIRED"
+    from agents import runtime       # the outbound campaign agents sit in the same roster
+
+    for mode in runtime._AGENT_META:
+        outbound = runtime._ensure_voice_agent(session, mode)
+        if outbound.agent_code.startswith("outbound.") and outbound.direction != "outbound":
+            outbound.direction = "outbound"
+    session.flush()
     return {"tool_contracts": contracts, "agents": [a.agent_code for a in agents],
             "request_specs": sync_request_specs(session)}
 

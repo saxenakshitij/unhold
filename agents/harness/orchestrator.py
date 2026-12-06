@@ -1056,6 +1056,9 @@ class _Turn:
         # conversation does not know yet is something the caller newly asked for.
         known = ({q["code"] for q in self.queue} | ({offer["code"]} if offer else set())
                  | ({task["code"]} if task else set()))
+        # a route group is one request to the coordinator: the task's code may be the member the
+        # specialist raised (SET) while the coordinator keeps naming the group's lead (UPDATE)
+        known |= {c for code in list(known) for c in request_specs.group_of(code)}
         fresh = [i for i in account_intents if i.code not in known]
         # (only for an offer: an unclear answer to a read-back is asked again, which is safe too)
         if (offer and not conf and coord.confirmation != "no" and not fresh

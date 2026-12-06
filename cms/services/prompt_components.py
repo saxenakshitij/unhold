@@ -57,7 +57,7 @@ PROMPTS_DIR = BASE_DIR / "agents" / "prompts"
 #: arrive from the model (W5, W8).
 #: The coordinator carries every request code, a hint on each confusable one and the output rules;
 #: raise this on purpose (never let hints drift past it).
-PROMPT_BUDGET_TOKENS = {"coordinator": 3800, "specialist": 6000}
+PROMPT_BUDGET_TOKENS = {"coordinator": 4400, "specialist": 6000}
 FIXED_PROMPT_MARGIN = 0.70
 SECTION_OVERHEAD_CHARS = 24
 

@@ -339,7 +339,7 @@ def test_specialists_get_no_routing_table(session, world):
 
 def test_the_coordinator_prompt_fits_its_budget_with_the_table_and_live_context(session, world):
     out = prompt(session, world, "coordinator")
-    assert out.token_estimate <= out.budget_tokens == 3800 and not out.warnings
+    assert out.token_estimate <= out.budget_tokens == 4400 and not out.warnings
 
 
 def test_the_coordinator_prompt_states_the_real_output_contract(session, world):

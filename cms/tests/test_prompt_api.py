@@ -108,7 +108,7 @@ def test_the_full_release_flow_over_http_needs_two_people_and_a_passed_eval(clie
 
     done = client.post(f"{API}/agent-versions/{vid}/activate", headers=H("agent.checker"))
     assert done.status_code == 200 and done.json()["rollback"] is False
-    versions = client.get(f"{API}/agents/waiver_specialist/versions").json()["items"]
+    versions = client.get(f"{API}/agents/waiver_specialist/versions", headers=H("agent.checker")).json()["items"]
     assert [v["status"] for v in versions][:2] == ["ACTIVE", "RETIRED"]
     assert versions[0]["activated_by"] == "agent.checker"
 

@@ -347,7 +347,7 @@
       // Keep a rejection or stream error visible instead of overwriting with "Call Ended".
       if (ev && ev.code === 4409) {
         studio.failed = true;
-        setStatus("Inbound calls run on the voice harness, which is text for now. Use Chat (mode: Inbound voice harness) on the account page; voice returns in W7.", "warn");
+        setStatus("Inbound calls run on the voice harness. Use the \"Voice call (harness)\" panel on the Voice Agents page (under Google ADK Multi-Agent Console) to speak to the inbound agent.", "warn");
       }
       if (!studio.failed) {
         setStatus(studio.sessionId ? `Call Ended · Saved (${studio.sessionId})` : "Disconnected", "plain");
@@ -410,7 +410,7 @@
           </div>
           <div class="field"><label>Agent Mode</label>
             <select id="vs-mode">
-              <option value="INBOUND">Inbound Support (voice comes with W7: use the text chat, mode "Inbound voice harness")</option>
+              <option value="INBOUND">Inbound Support (use "Voice call (harness)" on the Voice Agents page)</option>
               <option value="OUTBOUND_PRE_DUE_REMINDER">Outbound Pre-Due Reminder</option>
               <option value="OUTBOUND_COLLECTIONS_OTS">Outbound Collections / OTS</option>
             </select></div>

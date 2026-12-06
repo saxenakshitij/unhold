@@ -26,6 +26,7 @@ owns_codes:
   - SURPLUS_WITHDRAWAL
 tools:
   - get_account_overview
+  - answer_customer_query
   - check_permissible_policy
   - log_service_request
 ---
@@ -86,6 +87,7 @@ wants the account frozen or closed, or wants their extra payment back.
 | Tool | Exists today? | Side effects | Needs confirmation |
 |---|---|---|---|
 | `get_account_overview()` | Yes | None | No |
+| `answer_customer_query(code)` | Yes | Logs a QUERY request. Used only for ACCOUNT_CLOSURE_READINESS (blockers) and SURPLUS_BALANCE (surplus and saved bank accounts) | No |
 | `check_permissible_policy(code)` | Yes | None | No |
 | `log_service_request(code, reason, amount?, parameters)` | Yes | Creates an SR; STP updates address/contact, re-sends statements, freezes the account | **Yes** |
 

@@ -1,0 +1,64 @@
+code: NOC_CLOSURE_CERTIFICATE
+kind: request
+version: 1
+intent: Get the no-objection (no-dues) certificate once the account has been closed and nothing is owed.
+journeys:
+- servicing.noc_after_closure
+preconditions:
+  verification: required
+  account:
+  - the account is closed
+  - nothing is owed on the account
+required:
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: check_status
+  tool: get_account_overview
+  do: 'Read the account status and balance. If the account is not closed, or anything is outstanding, finish with status
+    DENIED: a certificate is issued only after the account is closed and cleared. Raise nothing.'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with NOC_CLOSURE_CERTIFICATE and the reason in the caller's words. It returns NEEDS_CONFIRMATION;
+    finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Runs the confirmed change once and reports the outcome from the operation record.
+decision_rules:
+- when: the account is still active
+  then: refuse
+  note: 'Finish with status DENIED: the certificate is for a closed account. Offer to help with closing the account if they
+    want it (ACCOUNT_CLOSURE).'
+- when: something is still outstanding on a closed account
+  then: refuse
+  note: Finish with status DENIED and say the balance must be cleared first; say the amount only from the overview.
+- when: the caller asks when it will arrive
+  then: explain
+  note: Quote no time; say the outcome gives the request number.
+confirmation:
+  template: NOC_CLOSURE_CERTIFICATE
+  args:
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: NOC_CLOSURE_CERTIFICATE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The certificate is issued for a closed account with nothing owed; it is not promised for an open account.
+examples:
+  valid:
+  - parameters: {}
+    setup:
+    - account_closed

@@ -1,0 +1,73 @@
+code: DUPLICATE_STATEMENT
+kind: request
+version: 1
+route_hint: a copy of an older statement named by its month, not the latest one
+intent: Get a copy of an older statement, named by its month, sent to the registered e-mail address.
+journeys:
+- servicing.statement_copy
+preconditions:
+  verification: required
+required:
+- field: bill_id
+  type: record_id
+  source: cms
+- field: statement_month
+  type: text
+  source: caller
+  ask: Which month's statement do you need?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_statement
+  do: 'No tool lists past statements yet. Use a statement id only if it is already known from earlier in this call. Otherwise
+    finish with status HANDOFF: a colleague can find that month''s statement. Raise nothing.'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with DUPLICATE_STATEMENT, parameters_json with bill_id and statement_month, and the reason
+    in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Runs the confirmed change once and reports the outcome from the operation record.
+decision_rules:
+- when: the statement id is not known
+  then: hand_off
+  note: Finish with status HANDOFF. The statement id cannot be found with the tools this agent has.
+- when: the caller wants the latest statement
+  then: offer
+  note: Use STATEMENT_RETRIGGER.
+- when: the caller asks what the statement says
+  then: explain
+  note: 'That is a question: return STATEMENT_DETAILS as a follow-up intent.'
+confirmation:
+  template: DUPLICATE_STATEMENT
+  args:
+    month:
+      field: statement_month
+      render: text
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: DUPLICATE_STATEMENT
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A copy of the statement is e-mailed to the registered address. Needs a tool that lists past statements to run
+  without a colleague.
+examples:
+  valid:
+  - parameters:
+      bill_id: '{bill_id}'
+      statement_month: March
+    setup:
+    - statement

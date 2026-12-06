@@ -1,0 +1,72 @@
+code: ACCOUNT_CLOSURE
+kind: request
+version: 1
+route_hint: close the account for good; only asking if it can be closed is a query
+intent: Close the credit account for good, only once nothing blocks it; the closing request is approved by a team.
+journeys:
+- servicing.close_account
+preconditions:
+  verification: required
+  account:
+  - nothing is owed, no loans or disputes are open and no surplus is left
+required:
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: check_readiness
+  tool: answer_customer_query
+  do: Call answer_customer_query with ACCOUNT_CLOSURE_READINESS first. If ready_to_close is false, name each blocker in
+    plain words (balance owed, active loans, open disputes, surplus, open authorisations, a freeze), finish with status
+    DENIED and raise nothing.
+- step: ask_reason
+  do: Ask once why they want to close, without pressing. If they would rather not say, use 'customer asked to close the
+    account'.
+- step: raise_request
+  tool: log_service_request
+  do: 'Call log_service_request with ACCOUNT_CLOSURE and the reason in the caller''s words. It returns NEEDS_CONFIRMATION;
+    finish with status NEEDS_CONFIRMATION. Closing is permanent: never say it is done, never promise it will be approved.'
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: anything blocks closure
+  then: refuse
+  note: List the blockers, say what clears each (pay the balance, close the EMI, resolve the dispute, take the surplus back)
+    and raise nothing. Amounts only from the readiness result.
+- when: the caller insists on closing with blockers present
+  then: hand_off
+  note: Finish with status HANDOFF; never raise the request.
+- when: the caller has a surplus that blocks closure
+  then: offer
+  note: Use SURPLUS_WITHDRAWAL to take it back first.
+- when: the caller is only asking whether the account can be closed
+  then: explain
+  note: 'That is a readiness question: say what the result shows, raise nothing.'
+- when: the caller wants a certificate afterwards
+  then: explain
+  note: The no-objection certificate can be asked for once the account is closed.
+confirmation:
+  template: ACCOUNT_CLOSURE
+  args:
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: ACCOUNT_CLOSURE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: Closing is permanent and needs a team's approval; no promise is made and nothing is closed on the call itself.
+examples:
+  valid:
+  - parameters: {}

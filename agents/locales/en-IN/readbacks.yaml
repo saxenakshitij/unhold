@@ -17,3 +17,18 @@ UPI_HANDLE_TOGGLE: I will switch UPI on your credit line {state}. {effect} Shall
 CHANNEL_LIMIT_UPDATE: I will raise a request to switch {channel} {state}, with limits of {per} per transaction and {daily} a day. {effect} Shall I go ahead?
 FEE_WAIVER: I will ask for the {fee} of {amount} to be waived. {effect} Shall I go ahead?
 INTEREST_WAIVER: I will ask for the EMI interest of {amount} to be waived. {effect} Shall I go ahead?
+ADDRESS_CHANGE: I will update your address to {line1}, {city}, {state}, pincode {pincode}. {effect} Shall I go ahead?
+TEMPORARY_ADDRESS_CHANGE: I will set {line1}, {city}, {state}, pincode {pincode} as your temporary address for deliveries and letters. Your permanent address stays as it is. {effect} Shall I go ahead?
+PERMANENT_ADDRESS_CHANGE: I will raise a request to change your permanent address to {line1}, {city}, {state}, pincode {pincode}, with address proof reference {proof}. {effect} Shall I go ahead?
+EMAIL_ADDRESS_CHANGE: I will change your registered e-mail to {email}. It will be used for future statements and messages. {effect} Shall I go ahead?
+CONTACT_UPDATE_MOBILE: I will change your registered mobile number to {mobile}. It will be used for future calls and messages. {effect} Shall I go ahead?
+CONTACT_UPDATE_BOTH: I will change your registered mobile number to {mobile} and your e-mail to {email}. They will be used for future calls and messages. {effect} Shall I go ahead?
+STATEMENT_RETRIGGER: I will send your latest statement again to your registered e-mail address. {effect} Shall I go ahead?
+DUPLICATE_STATEMENT: I will e-mail you a copy of your {month} statement at your registered e-mail address. {effect} Shall I go ahead?
+NOC_CLOSURE_CERTIFICATE: I will request the no-objection certificate for your closed account. {effect} Shall I go ahead?
+ACCOUNT_CLOSURE: Closing your account is permanent and cannot be undone, and every card on it will stop working for good. I will raise the request to close it. {effect} Shall I go ahead?
+ACCOUNT_TEMP_BLOCK: I will freeze your whole account, so every card on it stops working until the freeze is lifted. Lifting it needs approval from our team. {effect} Shall I go ahead?
+ACCOUNT_UNBLOCK: I will ask for the freeze on your account to be lifted, so your cards can work again once it is. {effect} Shall I go ahead?
+ACCOUNT_BLOCK_UNBLOCK_BLOCK: I will raise a request to block your whole account, so every card on it stops working. {effect} Shall I go ahead?
+ACCOUNT_BLOCK_UNBLOCK_UNBLOCK: I will raise a request to unblock your account. {effect} Shall I go ahead?
+SURPLUS_WITHDRAWAL: I will raise a request to send {amount} of your extra payment to your {bank} account ending {last4}. {effect} Shall I go ahead?

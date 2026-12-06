@@ -50,3 +50,5 @@ SERVICE_QUALITY: सेवा की शिकायत
 UNRECOGNISED_AUTHORISATION: अनजान लेन-देन की रिपोर्ट
 TEMP_CARD_BLOCK_UNBLOCK_BLOCK: कार्ड रोका गया
 TEMP_CARD_BLOCK_UNBLOCK_UNBLOCK: कार्ड फिर से चालू किया गया
+ACCOUNT_BLOCK_UNBLOCK_BLOCK: अकाउंट ब्लॉक किया गया
+ACCOUNT_BLOCK_UNBLOCK_UNBLOCK: अकाउंट अनब्लॉक किया गया

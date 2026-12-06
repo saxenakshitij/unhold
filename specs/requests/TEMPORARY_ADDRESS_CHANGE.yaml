@@ -1,0 +1,91 @@
+code: TEMPORARY_ADDRESS_CHANGE
+kind: request
+version: 1
+route_hint: send things to a different address for now (office, relative's home); not a permanent move
+intent: Set a temporary or correspondence address for deliveries and letters for now, without changing the permanent address.
+journeys:
+- servicing.address_temporary
+preconditions:
+  verification: required
+required:
+- field: line1
+  type: text
+  source: caller
+  ask: What is the first line of the address, the house or flat number and the street?
+- field: city
+  type: text
+  source: caller
+  ask: Which city is it?
+- field: state
+  type: text
+  source: caller
+  ask: Which state is it?
+- field: pincode
+  type: text
+  source: caller
+  ask: What is the six-digit pincode?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: collect
+  do: 'Take every field the caller already said, in any turn of this call, and ask only for what is still missing, one question
+    at a time: line 1, city, state, a six-digit pincode (ask again if it is not).'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with TEMPORARY_ADDRESS_CHANGE, parameters_json with line1, city, state and pincode, and the
+    reason in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Runs the confirmed change once and reports the outcome from the operation record.
+decision_rules:
+- when: the caller says they have moved for good
+  then: offer
+  note: Use PERMANENT_ADDRESS_CHANGE.
+- when: the pincode is not six digits
+  then: ask
+  note: Ask for it again; never guess a digit.
+- when: the caller asks to read out the address on record
+  then: explain
+  note: Never read it in full; say only the city or the last digits of the pincode.
+confirmation:
+  template: TEMPORARY_ADDRESS_CHANGE
+  args:
+    line1:
+      field: line1
+      render: text
+    city:
+      field: city
+      render: text
+    state:
+      field: state
+      render: text
+    pincode:
+      field: pincode
+      render: digits
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: TEMPORARY_ADDRESS_CHANGE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The temporary address is used for deliveries and letters; the permanent address is not changed. Overlaps ADDRESS_CHANGE
+  (PD-07, undecided).
+examples:
+  valid:
+  - parameters:
+      line1: 14 MG Road
+      city: Pune
+      state: Maharashtra
+      pincode: '411001'

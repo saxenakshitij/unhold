@@ -50,3 +50,5 @@ SERVICE_QUALITY: Service complaint
 UNRECOGNISED_AUTHORISATION: Unrecognised transaction report
 TEMP_CARD_BLOCK_UNBLOCK_BLOCK: Card paused
 TEMP_CARD_BLOCK_UNBLOCK_UNBLOCK: Card turned back on
+ACCOUNT_BLOCK_UNBLOCK_BLOCK: Account blocked
+ACCOUNT_BLOCK_UNBLOCK_UNBLOCK: Account unblocked

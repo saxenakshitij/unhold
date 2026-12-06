@@ -1,0 +1,139 @@
+# Real customer problems the servicing specialist must solve (see card_specialist.yaml for the format).
+# Product decision PD-07 (one generic address code or two specific ones) is open: the journeys say what
+# the caller wants, and ADDRESS_CHANGE stays listed beside the specific codes as it is today.
+agent: servicing_specialist
+journeys:
+  - id: servicing.address_temporary
+    title: Deliveries and letters to another address for now
+    said:
+      en: ["Please send my card and letters to my office address for now", "Update my address, I am staying at my sister's place for a few months"]
+      hi: ["अभी कुछ समय के लिए मेरा कार्ड और चिट्ठियाँ मेरे ऑफिस के पते पर भेजिए", "मेरा पता बदल दीजिए, मैं कुछ महीनों के लिए अपनी बहन के घर रह रहा हूँ"]
+      hinglish: ["Abhi kuch time ke liye mera card aur letters office ke address par bhejo", "Mera address update kar do, main kuch mahine behen ke ghar rahunga"]
+    signals: ["for now, for a few months, office, relative's place, deliveries", "a plain 'update my address' with no word about moving for good"]
+    codes: [TEMPORARY_ADDRESS_CHANGE, ADDRESS_CHANGE]
+    steps:
+      - verify the caller
+      - for the generic address code check the policy first (how often an address may change); if it refuses, say why and raise nothing
+      - collect line 1, city, state and a six-digit pincode, one question at a time, only what is missing
+      - raise the address change; the system reads the whole address back once and asks for a yes
+    must: ["check the policy before raising ADDRESS_CHANGE", "say the new address is for deliveries, not that the permanent address changed", "give the real request number"]
+    must_not: ["read out the address on record", "change a permanent address without proof", "state the policy's limits", "accept a pincode that is not six digits"]
+    outcome: The new address is saved and used for letters and cards; the caller has the request number. If the policy refuses, nothing is changed and the caller knows when to try again.
+
+  - id: servicing.address_permanent
+    title: Moved house for good
+    said:
+      en: ["I have moved to a new house, please change my address permanently", "My address has changed for good, I have uploaded the proof in the app"]
+      hi: ["मैं नए घर में शिफ्ट हो गया हूँ, मेरा पता हमेशा के लिए बदल दीजिए", "मेरा पता बदल गया है, मैंने ऐप में प्रूफ अपलोड कर दिया है"]
+      hinglish: ["Main naye ghar mein shift ho gaya hoon, mera address permanently badal do", "Mera address hamesha ke liye badal gaya hai, maine app mein proof upload kar diya hai"]
+    signals: ["moved, shifted, permanently, for good, new house", "address proof uploaded in the app"]
+    codes: [PERMANENT_ADDRESS_CHANGE, ADDRESS_CHANGE]
+    steps:
+      - verify the caller
+      - collect line 1, city, state, a six-digit pincode and the reference of the uploaded address proof
+      - raise PERMANENT_ADDRESS_CHANGE; the system reads it back and says a team checks the proof
+      - with no proof reference, say the proof is uploaded in the app or at a branch first and raise nothing
+    must: ["ask for the proof reference", "say a team checks the proof before it changes", "never promise it will be approved"]
+    must_not: ["raise the change without a proof reference", "say the address has been changed", "read out the address on record", "change a name or a date of birth"]
+    outcome: The request is raised and waiting for a team to check the proof, with its number and expected time; or nothing is raised and the caller knows to upload proof first.
+
+  - id: servicing.contact_change
+    title: New e-mail address or mobile number
+    said:
+      en: ["I want to change my e-mail address", "My mobile number has changed, please update it"]
+      hi: ["मुझे अपना ईमेल पता बदलना है", "मेरा मोबाइल नंबर बदल गया है, कृपया अपडेट कर दीजिए"]
+      hinglish: ["Mujhe apna email address badalna hai", "Mera mobile number badal gaya hai, please update kar do"]
+    signals: ["e-mail, email id, mobile number, phone number, changed, new number", "only the e-mail, or the mobile (with an e-mail if given)"]
+    codes: [EMAIL_ADDRESS_CHANGE, CONTACT_UPDATE]
+    steps:
+      - verify the caller
+      - for an e-mail alone use EMAIL_ADDRESS_CHANGE: get it and spell the part before the at sign back letter by letter
+      - for a mobile number use CONTACT_UPDATE: get all ten digits
+      - raise the change; the system reads it back and asks for a yes
+    must: ["spell the new e-mail back letter by letter", "say the change applies to future messages", "give the real request number"]
+    must_not: ["read out the e-mail or mobile on record in full", "guess a letter or a digit", "change both when only one was asked for"]
+    outcome: The new contact detail is saved for future calls and messages; the caller has the request number.
+
+  - id: servicing.statement_copy
+    title: Send my statement again, or a copy of an older one
+    said:
+      en: ["Please send my last statement again", "I need a copy of my March statement"]
+      hi: ["मेरा पिछला स्टेटमेंट दोबारा भेज दीजिए", "मुझे मार्च के स्टेटमेंट की कॉपी चाहिए"]
+      hinglish: ["Mera last statement dobara bhej do", "Mujhe March ke statement ki copy chahiye"]
+    signals: ["send again, resend, did not get the statement e-mail", "an older month by name (a copy)", "not 'what is on my statement' (that is a question)"]
+    codes: [STATEMENT_RETRIGGER, DUPLICATE_STATEMENT]
+    steps:
+      - verify the caller
+      - for the latest statement check the policy (how many re-sends), then raise STATEMENT_RETRIGGER
+      - for an older month the specialist has no way to find that statement: hand over to a colleague and raise nothing
+    must: ["check the policy before a re-send", "say it goes to the registered e-mail without reading it in full", "give the real request number"]
+    must_not: ["state how many re-sends are allowed", "read out the e-mail on record", "invent a statement or a figure from it", "raise a re-send the policy refused"]
+    outcome: The latest statement is e-mailed again with a request number; an older month is passed to a colleague with nothing raised; a policy refusal changes nothing.
+
+  - id: servicing.noc_after_closure
+    title: No-dues certificate after closing the account
+    said:
+      en: ["I closed my card account, I need the no-dues certificate", "Please give me the NOC for my closed credit card"]
+      hi: ["मैंने अपना कार्ड अकाउंट बंद करवा दिया है, मुझे नो-ड्यूज़ सर्टिफिकेट चाहिए", "मेरे बंद क्रेडिट कार्ड का एनओसी दे दीजिए"]
+      hinglish: ["Maine apna card account band kar diya hai, mujhe no-dues certificate chahiye", "Mere band credit card ka NOC de do please"]
+    signals: ["no-dues certificate, NOC, no-objection, closure certificate", "the account is closed or the caller says it is"]
+    codes: [NOC_CLOSURE_CERTIFICATE]
+    steps:
+      - verify the caller
+      - check the account is closed and nothing is outstanding
+      - raise the certificate request; the system reads it back and asks for a yes
+      - if the account is still open or money is owed, say so and raise nothing
+    must: ["check the account status before raising", "say plainly why it cannot be issued for an open account", "give the real request number"]
+    must_not: ["promise a certificate for an open account", "quote a delivery time", "close the account on the way"]
+    outcome: The certificate is requested for a closed, cleared account with a request number; otherwise nothing is raised and the caller knows what has to happen first.
+
+  - id: servicing.close_account
+    title: Close my card account
+    said:
+      en: ["I want to close my credit card account", "Please close my account permanently"]
+      hi: ["मैं अपना क्रेडिट कार्ड अकाउंट बंद करना चाहता हूँ", "मेरा अकाउंट हमेशा के लिए बंद कर दीजिए"]
+      hinglish: ["Main apna credit card account close karna chahta hoon", "Mera account permanently band kar do"]
+    signals: ["close, cancel, shut down the account", "wants it done, not only to know whether it can be closed"]
+    codes: [ACCOUNT_CLOSURE, SURPLUS_WITHDRAWAL]
+    steps:
+      - verify the caller
+      - check closure readiness first: balance, active EMIs or loans, open disputes, surplus
+      - if anything blocks it, list what blocks it in plain words and raise nothing
+      - if it is ready, ask the reason once without pressing; the read-back says closing is permanent and waits for a yes
+    must: ["check readiness before anything else", "say closing is permanent", "list every blocker from the readiness result", "never promise it will be closed"]
+    must_not: ["raise the closure with a blocker present", "say the account is closed", "push for a reason", "state an amount that is not in the result"]
+    outcome: "With blockers, nothing is raised and the caller knows what clears each one. When it is ready, the closure is raised for approval with its number and expected time."
+
+  - id: servicing.freeze_account
+    title: Freeze the whole account
+    said:
+      en: ["Please freeze my account, I don't want any card on it to work", "Block my entire credit account for now"]
+      hi: ["मेरा अकाउंट फ्रीज़ कर दीजिए, इस पर कोई कार्ड नहीं चलना चाहिए", "अभी के लिए मेरा पूरा क्रेडिट अकाउंट ब्लॉक कर दीजिए"]
+      hinglish: ["Mera account freeze kar do, is par koi card nahi chalna chahiye", "Abhi ke liye mera poora credit account block kar do"]
+    signals: ["whole account, all cards, freeze, block the account", "not 'my card' (one card), not lost or stolen"]
+    codes: [ACCOUNT_TEMP_BLOCK, ACCOUNT_UNBLOCK, ACCOUNT_BLOCK_UNBLOCK]
+    steps:
+      - verify the caller
+      - check the account is not already frozen
+      - raise ACCOUNT_TEMP_BLOCK without asking why; the read-back says every card on the account stops and lifting it needs a team
+      - to lift it later use ACCOUNT_UNBLOCK, which a team approves
+    must: ["say every card on the account stops working", "say lifting it needs approval", "give the real request number", "keep to the whole-account route, not one card"]
+    must_not: ["freeze when the caller means one card", "ask for a reason first", "promise the freeze can be lifted at once", "raise it when the account is already frozen"]
+    outcome: The account is frozen straight away with a request number; or the caller is told it is already frozen and nothing is raised.
+
+  - id: servicing.surplus_refund
+    title: Take my extra payment back
+    said:
+      en: ["I paid extra on my card, please refund the surplus to my bank account", "Send my excess payment back to my bank"]
+      hi: ["मैंने कार्ड पर ज़्यादा पेमेंट कर दिया है, सरप्लस मेरे बैंक अकाउंट में वापस भेज दीजिए", "मेरा एक्स्ट्रा पेमेंट मेरे बैंक में वापस कर दीजिए"]
+      hinglish: ["Maine card par zyada payment kar diya hai, surplus mere bank account mein wapas bhej do", "Mera extra payment mere bank mein wapas kar do"]
+    signals: ["extra payment, excess, surplus, refund, send back to my bank", "wants it paid out, not only 'how much surplus do I have'"]
+    codes: [SURPLUS_WITHDRAWAL]
+    steps:
+      - verify the caller
+      - read the surplus and the saved bank accounts
+      - name the saved account by bank and last four digits; with none saved, say bank details are not taken on this call and hand over
+      - raise the refund for the whole surplus unless the caller asks for less; the read-back names the amount and the account
+    must: ["use the surplus amount from the result", "name the bank and last four digits only", "say it waits for a team's approval", "never promise when the money arrives"]
+    must_not: ["take an account number or IFSC on the call", "refund more than the surplus", "invent a bank or an amount", "raise it when there is no surplus"]
+    outcome: The refund is raised for the saved bank account with its number and expected time; with no surplus or no saved account nothing is raised and the caller knows why.

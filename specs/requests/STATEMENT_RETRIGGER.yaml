@@ -1,0 +1,73 @@
+code: STATEMENT_RETRIGGER
+kind: request
+version: 1
+route_hint: send the latest statement e-mail again; what it says (amounts, dates) is a query
+intent: Send the latest statement to the registered e-mail address again, within the policy's limit on re-sends.
+journeys:
+- servicing.statement_copy
+preconditions:
+  verification: required
+  policy_checks:
+  - max_requests_count
+required:
+- field: bill_id
+  type: record_id
+  source: cms
+  optional: true
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: check_policy
+  tool: check_permissible_policy
+  do: Call check_permissible_policy for STATEMENT_RETRIGGER. DENIED means finish with status DENIED and give the reason
+    in plain words; log nothing. Never state the limit.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with STATEMENT_RETRIGGER, no bill_id (the system sends the latest) and the reason in the
+    caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Runs the confirmed change once and reports the outcome from the operation record.
+decision_rules:
+- when: the policy says the limit on re-sends is reached
+  then: refuse
+  note: Finish with status DENIED and say it was sent several times recently; suggest checking the spam folder. Never state
+    the limit.
+- when: the caller wants it at a different e-mail address
+  then: offer
+  note: Use EMAIL_ADDRESS_CHANGE first; the statement goes to the registered address.
+- when: the caller names an older month
+  then: offer
+  note: Use DUPLICATE_STATEMENT.
+- when: the caller asks what the statement says (amounts, dates)
+  then: explain
+  note: 'That is a question, not a re-send: return STATEMENT_DETAILS as a follow-up intent.'
+confirmation:
+  template: STATEMENT_RETRIGGER
+  args:
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: STATEMENT_RETRIGGER
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The latest statement is e-mailed again to the registered address, which is never read out in full.
+examples:
+  valid:
+  - parameters: {}
+  - parameters:
+      bill_id: '{bill_id}'
+    setup:
+    - statement

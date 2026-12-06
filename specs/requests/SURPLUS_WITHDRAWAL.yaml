@@ -1,0 +1,122 @@
+code: SURPLUS_WITHDRAWAL
+kind: request
+version: 1
+route_hint: pay the extra money paid on the card back to the bank; how much surplus there is, is a query
+intent: Get the surplus (extra money paid on the card account) paid back to a bank account the customer has saved.
+journeys:
+- servicing.surplus_refund
+preconditions:
+  verification: required
+  account:
+  - the account has a surplus
+  - a bank account is saved for the customer
+required:
+- field: beneficiary_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which saved bank account should it go to?
+- field: bank_name
+  type: text
+  source: tool:answer_customer_query
+- field: account_last4
+  type: text
+  source: tool:answer_customer_query
+- field: amount_paise
+  type: paise
+  source: tool:answer_customer_query
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: read_surplus
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with SURPLUS_BALANCE. No surplus: say so, finish with status DENIED and raise nothing.
+    Use only surplus_paise and the beneficiaries it returns; never invent an amount or a bank.'
+- step: choose_account
+  do: 'One saved account: name it by bank and last four digits and use it. Several: name at most three and ask which. None:
+    say bank details cannot be taken on this call and finish with status HANDOFF.'
+- step: raise_request
+  tool: log_service_request
+  do: 'Call log_service_request with SURPLUS_WITHDRAWAL. parameters_json must hold all four: beneficiary_id, bank_name,
+    account_last4 (the 4 digits as digits, like 4521) and amount_paise (the whole surplus unless less is asked). The read-back
+    is built from them. Finish with NEEDS_CONFIRMATION.'
+- step: confirm
+  who: harness
+  do: Reads the request back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: there is no surplus
+  then: refuse
+  note: Finish with status DENIED and say there is no surplus to take back.
+- when: there is no saved bank account
+  then: hand_off
+  note: Bank details are not taken on this call; a colleague or the app can add one. Raise nothing.
+- when: the caller asks for more than the surplus
+  then: explain
+  note: Say the surplus from the result and offer that amount; never exceed it.
+- when: the caller only asks how much surplus there is
+  then: explain
+  note: 'That is a question: answer it from SURPLUS_BALANCE and raise nothing unless they ask to take it back.'
+- when: the caller gives new bank details
+  then: hand_off
+  note: Not on this call; never take an account number or IFSC.
+confirmation:
+  template: SURPLUS_WITHDRAWAL
+  args:
+    amount:
+      field: amount_paise
+      render: amount
+    bank:
+      field: bank_name
+      render: text
+    last4:
+      field: account_last4
+      render: digits
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: SURPLUS_WITHDRAWAL
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A team approves the refund to the saved bank account; no promise is made on timing beyond the outcome.
+examples:
+  valid:
+  - parameters:
+      beneficiary_id: '{beneficiary_id}'
+      amount_paise: 100000
+      bank_name: HDFC Bank
+      account_last4: '4521'
+    setup:
+    - surplus
+  invalid:
+  - parameters:
+      beneficiary_id: ben_x
+      amount_paise: 100
+    error: NO_SURPLUS_AVAILABLE
+  - parameters:
+      amount_paise: 100000
+    setup:
+    - surplus_no_bank
+    error: BENEFICIARY_REQUIRED
+  - parameters:
+      beneficiary_id: ben_unknown
+      amount_paise: 100
+    setup:
+    - surplus_no_bank
+    error: NOT_FOUND
+  - parameters:
+      beneficiary_id: '{beneficiary_id}'
+      amount_paise: 99999999
+    setup:
+    - surplus
+    error: SURPLUS_EXCEEDED

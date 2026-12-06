@@ -502,7 +502,13 @@ def run_seeded_workflow(
                 account_id=acc_id, amount_paise=1_250_000, channel="POS", merchant_name="Taj Hotels Bengaluru"
             )
             _log_act("AUTHORISE_HOLD", {"amount_paise": 1_250_000, "merchant": "Taj Hotels Bengaluru", "authorisation_id": auth_hold.authorisation_id})
-        vpa = "aarav.mehta@ssfb" if prog.programme_code == spec.program_code else f"aarav.{prog.programme_code.lower()}@ssfb"
+        import re
+        vpa_slug = re.sub(r"[^a-z0-9]+", ".", cust_name.lower()).strip(".") or "user"
+        vpa = (
+            "aarav.mehta@ssfb"
+            if cust_name == spec.customer_name and prog.programme_code == spec.program_code
+            else f"{vpa_slug}.{cust_mobile[-4:]}@ssfb"
+        )
         session.add(UpiHandle(
             upi_handle_id=new("upi"), account_id=acc_id, vpa=vpa, handle_status="ACTIVE"
         ))
@@ -658,11 +664,12 @@ def run_seeded_workflow(
         # Also open a Personal Loan account on the second program if present
         pl_prog = session.scalar(select(Program).where(Program.programme_code == "PL_STD"))
         if pl_prog:
+            pl_mobile = "9811122335" if cust_mobile == spec.mobile else f"96{cust_mobile[-8:]}"
             pl_acc = sim.add_account(
                 sim_id,
                 program_id=pl_prog.program_id,
-                customer_name=spec.customer_name,
-                mobile="9811122335",
+                customer_name=cust_name,
+                mobile=pl_mobile,
                 allocated_limit_paise=50_000_000,
                 cash_limit_paise=0,
             )
@@ -785,16 +792,126 @@ def run_seeded_workflow(
     }
 
 
+_CASE_FIRST_NAMES = (
+    "Aarav", "Vivaan", "Aditya", "Vihaan", "Arjun", "Reyansh", "Sai", "Ayaan", "Krishna", "Ishaan",
+    "Diya", "Ananya", "Aadhya", "Pari", "Myra", "Sara", "Riya", "Navya", "Meera", "Kavya",
+    "Rohan", "Kabir", "Siddharth", "Karan", "Nikhil", "Pranav", "Harsh", "Manish", "Varun", "Deepak",
+    "Neha", "Priya", "Shreya", "Ishita", "Devika", "Pooja", "Sneha", "Tanvi", "Aarti", "Swati",
+)
+_CASE_LAST_NAMES = (
+    "Sharma", "Verma", "Mehta", "Patel", "Gupta", "Iyer", "Nair", "Kulkarni", "Rao", "Malhotra",
+    "Chatterjee", "Banerjee", "Deshmukh", "Kapoor", "Joshi", "Agarwal", "Reddy", "Menon", "Bhatia", "Gill",
+)
+_CASE_FATHER_FIRST = (
+    "Rajesh", "Suresh", "Ramesh", "Mahesh", "Dinesh", "Mukesh", "Naresh", "Ashok", "Vinod", "Sanjay",
+    "Prakash", "Anil", "Sunil", "Vijay", "Ajay", "Deepak", "Subhash", "Harish", "Mohan", "Gopal",
+)
+_CASE_MOTHER_FIRST = (
+    "Sunita", "Anita", "Kavita", "Savita", "Meena", "Seema", "Rekha", "Geeta", "Neeta", "Suman",
+    "Usha", "Asha", "Lata", "Mamta", "Nirmala", "Kiran", "Vandana", "Archana", "Shalini", "Jyoti",
+)
+_CASE_PINCODES = (
+    ("110003", "122002"), ("560038", "560001"), ("400050", "400001"), ("600018", "600006"),
+    ("411004", "411045"), ("682016", "682030"), ("700019", "700091"), ("302001", "302015"),
+    ("500034", "500081"), ("380009", "380015"), ("160017", "160022"), ("226001", "226010"),
+)
+
+
+def _seed_sample_cases_for_account(
+    session: Session,
+    account_id: str,
+    spec: SeededWorkflowSpec,
+    case_idx: int,
+    *,
+    actor: str = "simulator",
+) -> int:
+    """Attach 2-3 realistic pre-seeded ServiceRequest cases (Query + Request/Complaint)
+    to a simulated account so the Service Requests queue & Account 360 are rich out of the box."""
+    from datetime import datetime, timezone
+    from cms.core.ids import new
+    from cms.models import ServiceRequest
+
+    acc = session.get(Account, account_id)
+    if not acc:
+        return 0
+    now = datetime.now(timezone.utc)
+    wf_requests = {
+        "WF_HEALTHY_REWARDS_AND_HOLD": ("QUERY", "OUTSTANDING_BALANCE", "RESOLVED", "REQUEST", "PAYMENT_LINK", "RESOLVED"),
+        "WF_FEES_REVOLVING_AND_WAIVERS": ("QUERY", "FEE_EXPLANATION", "RESOLVED", "REQUEST", "FEE_WAIVER", "PENDING_APPROVAL"),
+        "WF_LOAN_EMI_ACTIVE_AND_FORECLOSURE": ("QUERY", "EMI_SCHEDULE", "RESOLVED", "REQUEST", "LOAN_FORECLOSURE", "OPEN"),
+        "WF_LOAN_FORECLOSED_AND_CANCELLED": ("QUERY", "LOAN_STATUS", "RESOLVED", "REQUEST", "LOAN_CANCELLATION", "RESOLVED"),
+        "WF_DISPUTE_CHARGEBACK_AND_FRAUD": ("COMPLAINT", "CHARGEBACK", "IN_PROGRESS", "COMPLAINT", "FRAUD", "OPEN"),
+        "WF_DELINQUENCY_EARLY_SMA0_SMA1": ("QUERY", "DELINQUENCY_STATUS", "RESOLVED", "REQUEST", "PAYMENT_LINK", "OPEN"),
+        "WF_DELINQUENCY_SEVERE_NPA_OTS": ("QUERY", "DELINQUENCY_STATUS", "RESOLVED", "REQUEST", "ONE_TIME_SETTLEMENT", "PENDING_APPROVAL"),
+        "WF_SURPLUS_AND_CLOSURE_READY": ("QUERY", "SURPLUS_BALANCE", "RESOLVED", "REQUEST", "SURPLUS_WITHDRAWAL", "PENDING_APPROVAL"),
+        "WF_CREDIT_LINE_TAD_ONLY": ("QUERY", "TOTAL_AMOUNT_DUE", "RESOLVED", "REQUEST", "BILLING_CYCLE_CHANGE", "RESOLVED"),
+        "WF_PARTIAL_MAD_REPAID_POST_GRACE": ("QUERY", "MINIMUM_DUE", "RESOLVED", "REQUEST", "FEE_WAIVER", "OPEN"),
+        "WF_MULTI_CARD_AND_PERSONAL_LOAN": ("QUERY", "CARD_STATUS", "RESOLVED", "REQUEST", "SUPPLEMENTARY_CARD", "PENDING_APPROVAL"),
+        "WF_CARD_SERVICING_AND_WAIVER_READY": ("QUERY", "FEE_SCHEDULE", "RESOLVED", "REQUEST", "CARD_REPLACEMENT", "OPEN"),
+        "WF_OFFERS_TICKETS_AND_LIMIT_HISTORY": ("QUERY", "PRE_APPROVED_OFFERS", "RESOLVED", "REQUEST", "LIMIT_INCREASE", "PENDING_APPROVAL"),
+        "WF_CLOSED_ACCOUNT_NOC_READY": ("QUERY", "ACCOUNT_CLOSURE_READINESS", "RESOLVED", "REQUEST", "STATEMENT_RETRIGGER", "RESOLVED"),
+    }
+    c1_cat, c1_code, c1_st, c2_cat, c2_code, c2_st = wf_requests.get(
+        spec.code,
+        ("QUERY", "OUTSTANDING_BALANCE", "RESOLVED", "REQUEST", "BILLING_CYCLE_CHANGE", "OPEN"),
+    )
+    # Vary second case status across the 10 cases so queues have a mix of OPEN / PENDING_APPROVAL / RESOLVED
+    st_cycle = (c2_st, "OPEN", "PENDING_APPROVAL", "RESOLVED")
+    c2_status = st_cycle[case_idx % len(st_cycle)]
+
+    rows = [
+        ServiceRequest(
+            service_request_id=new("service_request"),
+            account_id=acc.account_id,
+            customer_id=acc.customer_id,
+            service_request_category=c1_cat,
+            service_request_type=c1_code,
+            catalogue_code=c1_code,
+            workflow_type="STP",
+            service_request_status=c1_st,
+            priority="NORMAL",
+            channel="VOICE" if case_idx % 2 == 0 else "CONSUMER_APP",
+            subject=f"{c1_code.replace('_', ' ').title()} — {spec.name}",
+            description=f"Pre-seeded case #{case_idx + 1} for {spec.code}",
+            created_by=actor,
+            resolved_at=now if c1_st == "RESOLVED" else None,
+            resolution="Answered from Core CMS" if c1_st == "RESOLVED" else None,
+        ),
+        ServiceRequest(
+            service_request_id=new("service_request"),
+            account_id=acc.account_id,
+            customer_id=acc.customer_id,
+            service_request_category=c2_cat,
+            service_request_type=c2_code,
+            catalogue_code=c2_code,
+            workflow_type="NSTP" if c2_status == "PENDING_APPROVAL" else "STP",
+            service_request_status=c2_status,
+            priority="HIGH" if c2_cat == "COMPLAINT" else "NORMAL",
+            channel="CONSUMER_APP" if case_idx % 3 == 0 else "VOICE",
+            subject=f"{c2_code.replace('_', ' ').title()} — Case #{case_idx + 1}",
+            description=f"Pre-seeded {c2_cat.lower()} case #{case_idx + 1} for {spec.code}",
+            created_by=actor,
+            resolved_at=now if c2_status == "RESOLVED" else None,
+            resolution="Completed via Operations" if c2_status == "RESOLVED" else None,
+        ),
+    ]
+    session.add_all(rows)
+    session.flush()
+    return len(rows)
+
+
 def run_all_seeded_workflows(
     session: Session,
     *,
     clean_first: bool = True,
+    cases_per_workflow: int = 10,
     actor: str = "simulator",
 ) -> dict[str, Any]:
     """Optionally clean all transactional data (preserving Programs & Policies) and run
-    all applicable seeded workflows across EVERY configured Program through the real Simulator."""
+    `cases_per_workflow` (default 10) realistic customer cases + sample Service Requests
+    for each of the 14 canonical simulation workflows across configured Programs."""
     cleaned = clean_transactional_data(session) if clean_first else {}
-    from cms.models import Product
+    from cms.models import Customer, CustomerAddress, Product
     from cms.services.jobs import ensure_catalog
     from cms.services.rbac import RbacService
 
@@ -802,8 +919,13 @@ def run_all_seeded_workflows(
     RbacService(session).ensure_defaults()
 
     programs = list(session.scalars(select(Program).order_by(Program.program_id)))
-    results = []
-    # Workflows compatible with each product_type
+    prog_by_code = {p.programme_code: p for p in programs}
+    prog_by_type: dict[str, Program] = {}
+    for p in programs:
+        prod = session.get(Product, p.product_id)
+        if prod and prod.product_type not in prog_by_type:
+            prog_by_type[prod.product_type] = p
+
     pl_workflows = {
         "WF_DELINQUENCY_EARLY_SMA0_SMA1",
         "WF_DELINQUENCY_SEVERE_NPA_OTS",
@@ -816,41 +938,76 @@ def run_all_seeded_workflows(
         "WF_MULTI_CARD_AND_PERSONAL_LOAN",
     }
 
-    mobile_seq = 0
-    for p_idx, prog in enumerate(programs):
-        prod = session.get(Product, prog.product_id)
-        ptype = prod.product_type if prod else "CREDIT_CARD"
-        for spec in SEEDED_WORKFLOWS:
-            if ptype == "PERSONAL_LOAN" and spec.code not in pl_workflows:
-                continue
-            if ptype == "CREDIT_LINE" and spec.code in cl_skip:
-                continue
-            if ptype == "CREDIT_CARD" and spec.code == "WF_CREDIT_LINE_TAD_ONLY":
-                continue
+    results = []
+    cases_created = 0
+    global_idx = 0
+    n_cases = max(1, int(cases_per_workflow))
 
-            # Keep canonical customer name & mobile on the workflow's primary program;
-            # suffix cleanly with program code & unique mobile on additional programs.
-            if prog.programme_code == spec.program_code:
+    for wf_idx, spec in enumerate(SEEDED_WORKFLOWS):
+        primary_prog = prog_by_code.get(spec.program_code) or (programs[0] if programs else None)
+        if not primary_prog:
+            continue
+        for c_idx in range(n_cases):
+            global_idx += 1
+            # Case 0 uses the canonical customer persona on the primary program.
+            # Additional cases get unique realistic Indian names/mobiles/KBA facts, and
+            # compatible workflows also spread cases 8-9 onto PAYTM_CL / PERS_LOAN so
+            # every program has rich multi-case coverage.
+            target_prog = primary_prog
+            if c_idx == n_cases - 1 and spec.code in pl_workflows and "PERSONAL_LOAN" in prog_by_type:
+                target_prog = prog_by_type["PERSONAL_LOAN"]
+            elif c_idx == n_cases - 2 and spec.code not in cl_skip and "CREDIT_LINE" in prog_by_type and primary_prog.programme_code != "PAYTM_CL":
+                target_prog = prog_by_type["CREDIT_LINE"]
+
+            if c_idx == 0:
                 cname = spec.customer_name
                 cmobile = spec.mobile
             else:
-                mobile_seq += 1
-                cname = f"{spec.customer_name} ({prog.programme_code})"
-                cmobile = f"97{p_idx}{mobile_seq:07d}"
+                fn = _CASE_FIRST_NAMES[(wf_idx * 7 + c_idx * 3) % len(_CASE_FIRST_NAMES)]
+                ln = _CASE_LAST_NAMES[(wf_idx * 5 + c_idx * 11) % len(_CASE_LAST_NAMES)]
+                suffix = f" ({target_prog.programme_code})" if target_prog.program_id != primary_prog.program_id else ""
+                cname = f"{fn} {ln}{suffix}"
+                cmobile = f"98{wf_idx + 10:02d}{c_idx:02d}{global_idx:04d}"[:10]
 
-            results.append(
-                run_seeded_workflow(
-                    session,
-                    spec.code,
-                    program_id=prog.program_id,
-                    customer_name_override=cname,
-                    mobile_override=cmobile,
-                    actor=actor,
-                )
+            res = run_seeded_workflow(
+                session,
+                spec.code,
+                program_id=target_prog.program_id,
+                customer_name_override=cname,
+                mobile_override=cmobile,
+                actor=actor,
             )
+            # Differentiate KBA facts (father/mother/DOB/PIN) for cases 1..N-1
+            if c_idx > 0:
+                acc = session.get(Account, res["account_id"])
+                cust = session.get(Customer, acc.customer_id) if acc else None
+                if cust:
+                    ln_clean = cname.split()[1] if len(cname.split()) > 1 else "Sharma"
+                    cust.customer_father_name = f"{_CASE_FATHER_FIRST[(global_idx * 3) % len(_CASE_FATHER_FIRST)]} {ln_clean}"
+                    cust.customer_mother_name = f"{_CASE_MOTHER_FIRST[(global_idx * 5) % len(_CASE_MOTHER_FIRST)]} {ln_clean}"
+                    cust.customer_dob = date(
+                        1982 + ((global_idx * 7) % 18),
+                        1 + ((global_idx * 3) % 12),
+                        1 + ((global_idx * 5) % 28),
+                    )
+                    perm_pin, deliv_pin = _CASE_PINCODES[global_idx % len(_CASE_PINCODES)]
+                    for addr in session.scalars(select(CustomerAddress).where(CustomerAddress.customer_id == cust.customer_id)):
+                        if (addr.customer_address_type or "").upper() == "PERMANENT":
+                            addr.customer_address_pincode = perm_pin
+                        else:
+                            addr.customer_address_pincode = deliv_pin
+                    session.flush()
+
+            cases_created += _seed_sample_cases_for_account(
+                session, res["account_id"], spec, c_idx, actor=actor
+            )
+            results.append(res)
+
     return {
         "cleaned_tables": cleaned,
         "programs_covered": len(programs),
         "workflows_run": len(results),
+        "cases_per_workflow": n_cases,
+        "service_requests_seeded": cases_created,
         "results": results,
     }

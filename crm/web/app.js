@@ -382,6 +382,10 @@ document.querySelectorAll(".nav-item").forEach((btn) => {
 function canModule(modKey) {
   const p = state.access?.permissions;
   if (!p) return false;
+  if (modKey.startsWith("cv-")) {
+    const alt = "of-" + modKey.slice(3);
+    return Boolean(p[modKey]?.enabled || p[alt]?.enabled);
+  }
   if (!(modKey in p)) return false;
   return Boolean(p[modKey]?.enabled);
 }

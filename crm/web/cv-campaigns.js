@@ -19,7 +19,8 @@ const toPaise = (r) => Math.round(Number(String(r).replace(/,/g, "")) * 100);
 /* ---------------- campaign list ---------------- */
 
 async function renderCvCampaigns() {
-  const body = $(`#${cvPfx()}-campaigns-body`);
+  syncOutboundSwitchers();
+  const body = $(cvBodyId("campaigns"));
   if (!body) return;
   if (cv.monitorId) return renderCvCampaignMonitor(body);
   if (cv.campaignId) return renderCvCampaign(body);
@@ -506,7 +507,7 @@ async function renderCvCampaignMonitor(body) {
 /* ---------------- Settings (C1) ---------------- */
 
 async function renderCvSettings() {
-  const body = $(`#${cvPfx()}-studio-body`);
+  const body = $(cvBodyId("studio"));
   if (!body) return;
   body.innerHTML = skeleton("table", 8);
   try {
@@ -576,9 +577,9 @@ document.addEventListener("change", (e) => {
     const form = t.closest("form");
     const fd = Object.fromEntries(new FormData(form).entries());
     Object.assign(cv.camp, { name: fd.name, description: fd.description, objective: fd.objective, start_date: fd.start_date, end_date: fd.end_date, owner: fd.owner, priority: fd.priority, agent_id: null });
-    return renderCvCampaign($(`#${cvPfx()}-campaigns-body`));
+    return renderCvCampaign($(cvBodyId("campaigns")));
   }
-  if (t.dataset.cvLaunchMode) { cv.launchMode = t.value; return renderCvCampaign($(`#${cvPfx()}-campaigns-body`)); }
+  if (t.dataset.cvLaunchMode) { cv.launchMode = t.value; return renderCvCampaign($(cvBodyId("campaigns"))); }
   if (t.dataset.cvLogic) { cv.aud.logic = t.value; return; }
   if (t.dataset.cvF) {
     const form = t.closest("form");
@@ -651,7 +652,7 @@ document.addEventListener("click", async (e) => {
     const form = cvq("#cv-camp-body form");
     if (form && cv.campaignStep === "audience") cvReadFilters(form);
     cv.campaignStep = step.dataset.cvCampStep;
-    return renderCvCampaign($(`#${cvPfx()}-campaigns-body`));
+    return renderCvCampaign($(cvBodyId("campaigns")));
   }
   const add = t.closest("[data-cv-f-add]");
   if (add) {

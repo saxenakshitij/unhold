@@ -146,50 +146,27 @@
         <span class="nav-count" data-count="agent-policies" hidden></span>
       </a>
     </div>
-    <div class="nav-group" data-group="collections-voice">
-      <div class="nav-group-label">Collections Voice</div>
-      <a class="nav-item" href="#/cv-studio" data-view="cv-studio" title="Agent Studio">
+    <div class="nav-group" data-group="outbound-agents">
+      <div class="nav-group-label">Outbound Agents</div>
+      <a class="nav-item" href="#/cv-studio" data-view="cv-studio" title="Outbound Agent Studio &amp; Policies">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-mic"/></svg>
-        <span class="nav-text"><span class="nav-label">Agent Studio</span><span class="nav-hint">Configure, test and publish agents</span></span>
+        <span class="nav-text"><span class="nav-label">Agent Studio &amp; Policies</span><span class="nav-hint">Collections &amp; Offers agents by type</span></span>
         <span class="nav-count" data-count="cv-studio" hidden></span>
       </a>
-      <a class="nav-item" href="#/cv-campaigns" data-view="cv-campaigns" title="Campaigns">
+      <a class="nav-item" href="#/cv-campaigns" data-view="cv-campaigns" title="Outbound Campaigns">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-phone"/></svg>
-        <span class="nav-text"><span class="nav-label">Campaigns</span><span class="nav-hint">Audience, strategy, launch, monitor</span></span>
+        <span class="nav-text"><span class="nav-label">Campaigns</span><span class="nav-hint">Collections &amp; Offers audience, launch</span></span>
         <span class="nav-count" data-count="cv-campaigns" hidden></span>
       </a>
-      <a class="nav-item" href="#/cv-footprint" data-view="cv-footprint" title="Voice Footprint">
+      <a class="nav-item" href="#/cv-footprint" data-view="cv-footprint" title="Outbound Voice Footprint">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
-        <span class="nav-text"><span class="nav-label">Voice Footprint</span><span class="nav-hint">Call a queued customer</span></span>
+        <span class="nav-text"><span class="nav-label">Voice Footprint</span><span class="nav-hint">Live call or ring consumer app</span></span>
         <span class="nav-count" data-count="cv-footprint" hidden></span>
       </a>
-      <a class="nav-item" href="#/cv-sessions" data-view="cv-sessions" title="Voice Sessions">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
-        <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Replay, transcripts &amp; outcomes</span></span>
+      <a class="nav-item" href="#/cv-sessions" data-view="cv-sessions" title="Outbound Voice Sessions">
+        <svg class="nav-icon" aria-hidden="true"><use href="#i-list"/></svg>
+        <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Unified replay, transcripts &amp; QA</span></span>
         <span class="nav-count" data-count="cv-sessions" hidden></span>
-      </a>
-    </div>
-    <div class="nav-group" data-group="offer-calls">
-      <div class="nav-group-label">Offer Calls</div>
-      <a class="nav-item" href="#/of-studio" data-view="of-studio" title="Agent Studio">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-mic"/></svg>
-        <span class="nav-text"><span class="nav-label">Agent Studio</span><span class="nav-hint">Configure, test and publish agents</span></span>
-        <span class="nav-count" data-count="of-studio" hidden></span>
-      </a>
-      <a class="nav-item" href="#/of-campaigns" data-view="of-campaigns" title="Campaigns">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-phone"/></svg>
-        <span class="nav-text"><span class="nav-label">Campaigns</span><span class="nav-hint">Audience, strategy, launch, monitor</span></span>
-        <span class="nav-count" data-count="of-campaigns" hidden></span>
-      </a>
-      <a class="nav-item" href="#/of-footprint" data-view="of-footprint" title="Voice Footprint">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
-        <span class="nav-text"><span class="nav-label">Voice Footprint</span><span class="nav-hint">Call a queued customer</span></span>
-        <span class="nav-count" data-count="of-footprint" hidden></span>
-      </a>
-      <a class="nav-item" href="#/of-sessions" data-view="of-sessions" title="Voice Sessions">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
-        <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Replay, transcripts &amp; intents</span></span>
-        <span class="nav-count" data-count="of-sessions" hidden></span>
       </a>
     </div>
     <div class="nav-group" data-group="sandbox">
@@ -272,26 +249,50 @@
       </section>
 
       <section id="view-cv-studio" class="view">
-        <div class="view-head"><h1>Agent Studio</h1>
-          <p class="view-sub">Create collections voice agents, write their instructions and guardrails, and publish them. Campaigns use only published versions. Bank settings are on the second tab.</p></div>
+        <div class="view-head ops-bar">
+          <div>
+            <h1>Outbound Agent Studio &amp; Policies</h1>
+            <p class="view-sub">Unified outbound voice studio: switch between Collections and Offer Calls to configure agents, instructions, guardrails, and type-specific bank policies.</p>
+          </div>
+          <div class="btn-row" data-outbound-switcher="1" role="group" aria-label="Outbound agent type">
+            <button type="button" class="pill is-active" data-outbound-kind="COLLECTIONS">Collections</button>
+            <button type="button" class="pill" data-outbound-kind="OFFERS">Offers</button>
+          </div>
+        </div>
         <div id="cv-studio-body"></div>
       </section>
 
       <section id="view-cv-campaigns" class="view">
-        <div class="view-head"><h1>Campaigns</h1>
-          <p class="view-sub">Choose a CMS segment and a published agent, set the calling strategy, launch, then monitor each running campaign.</p></div>
+        <div class="view-head ops-bar">
+          <div>
+            <h1>Outbound Campaigns</h1>
+            <p class="view-sub">Choose an outbound type (Collections or Offers), select a segment and published agent, configure calling strategy, launch, and monitor live performance.</p>
+          </div>
+          <div class="btn-row" data-outbound-switcher="1" role="group" aria-label="Outbound campaign type">
+            <button type="button" class="pill is-active" data-outbound-kind="COLLECTIONS">Collections</button>
+            <button type="button" class="pill" data-outbound-kind="OFFERS">Offers</button>
+          </div>
+        </div>
         <div id="cv-campaigns-body"></div>
       </section>
 
       <section id="view-cv-footprint" class="view">
-        <div class="view-head"><h1>Voice Footprint</h1>
-          <p class="view-sub">Start a simulated outbound call with a collections campaign's published agent, play the customer, and see the promise, case or callback it records.</p></div>
+        <div class="view-head ops-bar">
+          <div>
+            <h1>Outbound Voice Footprint</h1>
+            <p class="view-sub">Place a live internet voice call or ring the customer's Consumer App directly from any launched Collections or Offers campaign.</p>
+          </div>
+          <div class="btn-row" data-outbound-switcher="1" role="group" aria-label="Outbound footprint type">
+            <button type="button" class="pill is-active" data-outbound-kind="COLLECTIONS">Collections</button>
+            <button type="button" class="pill" data-outbound-kind="OFFERS">Offers</button>
+          </div>
+        </div>
         <div id="cv-footprint-body"></div>
       </section>
 
       <section id="view-cv-sessions" class="view">
-        <div class="view-head"><h1>Voice Sessions</h1>
-          <p class="view-sub">Replay a collections call, read its transcript and see the outcome its campaign recorded.</p></div>
+        <div class="view-head"><h1>Outbound Voice Sessions</h1>
+          <p class="view-sub">Unified session log across Collections and Offer Calls: audio playback, transcripts, agent tool actions, outcomes, mood, and human QA.</p></div>
         <div id="cv-sessions-body"></div>
       </section>
 
@@ -549,17 +550,17 @@
 </div>
 
 <script src="/console/voice_studio.js?v=30"></script>
-<script src="/console/app.js?v=43"></script>
+<script src="/console/app.js?v=44"></script>
 <script src="/console/workbench.js?v=42"></script>
-<script src="/console/enhance.js?v=44"></script>
+<script src="/console/enhance.js?v=45"></script>
 <script src="/console/offers.js?v=25"></script>
 <script src="/console/languages.js?v=2"></script>
 <script src="/console/txn_detail.js?v=7"></script>
-<script src="/console/cv-studio.js?v=44"></script>
-<script src="/console/cv-campaigns.js?v=45"></script>
+<script src="/console/cv-studio.js?v=45"></script>
+<script src="/console/cv-campaigns.js?v=46"></script>
 <script src="/console/of-pages.js?v=42"></script>
-<script src="/console/cv-footprint.js?v=11"></script>
-<script src="/console/cv-sessions.js?v=8"></script>
+<script src="/console/cv-footprint.js?v=12"></script>
+<script src="/console/cv-sessions.js?v=9"></script>
 <script src="/console/login.js?v=1"></script>
 </body>
 </html>

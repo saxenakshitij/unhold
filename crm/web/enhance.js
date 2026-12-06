@@ -61,8 +61,8 @@ const ACTION_GROUPS = [
     ["card_replacement", "card-replace", "Card Replacement (approval)"],
     ["card_replacement", "card-upgrade", "Card Upgrade (approval)"],
     ["channel_controls", "usage-switch", "Domestic / International Usage"],
-    ["supplementary_card", "supp-card", "Supplementary Card (approval)"],
-    ["addon_card", "addon-card", "Add-On Card (approval)"],
+    ["supplementary_card", "supp-card", "Supplementary Card — Extra for Self (approval)"],
+    ["addon_card", "addon-card", "Add-On Card — For Family / Relative (approval)"],
   ]],
   ["Statements & contact", [
     ["statement_email", "statement-retrigger", "Send Statement"],

@@ -6,7 +6,7 @@
 VIEW_LOADERS["cv-footprint"] = VIEW_LOADERS["of-footprint"] = () => renderCvFootprint();
 
 const fpOffers = () => cvKind() === "OFFERS";
-const fpBody = () => $(`#${cvPfx()}-footprint-body`);
+const fpBody = () => { if (typeof syncOutboundSwitchers === "function") syncOutboundSwitchers(); return $(cvBodyId("footprint")); };
 const fpCan = () => canFeature(`${cvPfx()}-footprint`, "place_calls");
 const fpMoney = (p) => (p === null || p === undefined ? "" : money(p));
 

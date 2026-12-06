@@ -78,6 +78,60 @@ def _ensure_block_codes(session: Session) -> int:
     return added
 
 
+def _ensure_market_agent_policies(session: Session) -> int:
+    """Idempotently add or refresh market-standard agent support/query/complaint policies
+    and Supplementary vs Add-On Card instructions across all active programs."""
+    from cms.models import Policy
+    from cms.seed import _sr_permissible_policies
+
+    updated = 0
+    refresh_codes = {
+        "SR_PERMISSIBLE_SUPPLEMENTARY_CARD",
+        "SR_PERMISSIBLE_ADDON_CARD",
+        "SR_WAIVER_LATE_PAYMENT_CHARGE",
+        "SR_COMPLAINT_DISPUTE_CHARGEBACK",
+        "SR_SUPPORT_CARD_BLOCK_REPLACEMENT",
+        "SR_SUPPORT_EMI_CONVERSION_FORECLOSURE",
+        "SR_QUERY_BILLING_INTEREST_APPORTIONMENT",
+    }
+    for prog in session.scalars(select(Program)):
+        existing = {
+            p.policy_code: p
+            for p in session.scalars(
+                select(Policy).where(Policy.program_id == prog.program_id, Policy.policy_status == "ACTIVE")
+            )
+        }
+        for code, name, desc, params in _sr_permissible_policies(prog.programme_code):
+            if code not in refresh_codes:
+                continue
+            cur = existing.get(code)
+            if cur is None:
+                from datetime import date as _date
+                session.add(Policy(
+                    policy_id=new("policy"),
+                    program_id=prog.program_id,
+                    policy_category="SUPPORT",
+                    policy_code=code,
+                    policy_name=name,
+                    policy_version=1,
+                    policy_status="ACTIVE",
+                    rules=params,
+                    effective_from=_date(2024, 1, 1),
+                    created_by="bootstrap",
+                    approved_by="bootstrap",
+                ))
+                updated += 1
+            elif (cur.rules or {}).get("agent_instructions") != params.get("agent_instructions"):
+                merged = dict(cur.rules or {})
+                merged.update({k: v for k, v in params.items() if k in ("agent_instructions", "card_holder_scope", "shares_existing_limit", "max_addon_cards")})
+                cur.policy_name = name
+                cur.rules = merged
+                updated += 1
+    if updated:
+        session.flush()
+    return updated
+
+
 def _seed_if_empty(session: Session, *, force_workflows: bool = False) -> dict[str, Any]:
     from cms.seed import CLIENT_CODE, seed_catalog
     from cms.services.sim_workflows import run_all_seeded_workflows
@@ -157,6 +211,7 @@ def ensure_seeded(*, bind=None, force_workflows: bool = False) -> dict[str, Any]
             summary["catalog_seeded"] = True
         summary["voice_agents_seeded"] = _ensure_voice_agents(session)
         summary["block_codes_added"] = _ensure_block_codes(session)
+        summary["agent_policies_synced"] = _ensure_market_agent_policies(session)
         from cms.services.rbac import RbacService
         RbacService(session).ensure_defaults()
 

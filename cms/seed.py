@@ -179,14 +179,16 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
              "is_numeric": True,
              "numeric_metric": "requested_amount_paise",
              "agent_instructions": (
-                 "Before granting or logging a Late Payment Charge waiver, run check_permissible_policy: "
-                 "(1) Account must have NO current delinquency (0 DPD today), "
+                 "RBI & Bank Policy (Late Payment Charge Waiver): Per RBI Master Direction, late fees apply only after the 3-day grace window "
+                 "on the unpaid balance remaining after due date and are never capitalized with interest. "
+                 "Before granting or logging a goodwill Late Payment Charge waiver, run check_permissible_policy: "
+                 "(1) Account must have NO current delinquency (0 DPD today — overdue balance cleared), "
                  "(2) Maximum historic delinquency must NOT exceed 60 DPD, "
                  "(3) At least 2 purchase transactions totalling >= INR 2,000 in the current billing cycle, "
                  "(4) No restrictive block codes active. "
                  f"If eligible: auto-approve (STP) up to INR {auto_waiver_cap // 100}, route to Card Ops up to INR {ops_waiver_cap // 100}, "
                  f"or escalate to Collections above INR {ops_waiver_cap // 100}. "
-                 "If any gating check fails (e.g. currently overdue or historic delinquency > 60 DPD), politely decline the waiver and state the exact reason."
+                 "If any gating check fails, politely decline the waiver and state the exact policy reason returned by the tool."
              ),
              "gating_criteria": {
                  "disallow_current_delinquency": True,
@@ -502,11 +504,20 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
     # Card-specific permissible policies (Supplementary Card & Add-On Card)
     if programme_code in ("SAPP_CC", "PAYTM_CL"):
         policies.extend([
-            ("SR_PERMISSIBLE_SUPPLEMENTARY_CARD", "Permissible Policy: Supplementary Card",
-             "Gating criteria for issuing a supplementary card to self.", {
+            ("SR_PERMISSIBLE_SUPPLEMENTARY_CARD", "Permissible Policy: Supplementary Card (Extra Card for Self)",
+             "Extra card issued to the SAME primary cardholder over and above their existing card; shares existing credit limit.", {
                  "service_request_code": "SUPPLEMENTARY_CARD",
                  "attached_fee_policy_code": None,
                  "is_numeric": False,
+                 "card_holder_scope": "SELF_PRIMARY_CUSTOMER",
+                 "shares_existing_limit": True,
+                 "agent_instructions": (
+                     "SUPPLEMENTARY CARD (FOR SELF — NOT A RELATIVE): A supplementary card is an extra card issued to the SAME primary "
+                     "cardholder over and above their existing card (e.g., separate card for subscriptions, travel, or spend segregation). "
+                     "It shares the customer's existing credit limit and does NOT require relative/family details. "
+                     "If the customer wants a card for a family member or relative (spouse, parent, child, sibling), use ADDON_CARD instead. "
+                     "Always run check_permissible_policy first; if permitted, log SUPPLEMENTARY_CARD and confirm it shares the existing limit."
+                 ),
                  "gating_criteria": {
                      "disallow_current_delinquency": True,
                      "min_cycle_txn_count": 1,
@@ -518,11 +529,21 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
                  "default_action": "AUTO_RESOLVE" if is_premium else "REQUIRE_APPROVAL",
                  "default_approval_team": None if is_premium else "CARD_OPS",
              }),
-            ("SR_PERMISSIBLE_ADDON_CARD", "Permissible Policy: Add-On Card",
-             "Gating criteria for issuing an add-on card to an eligible relative.", {
+            ("SR_PERMISSIBLE_ADDON_CARD", "Permissible Policy: Add-On Card (For Family / Relative)",
+             "Add-on card issued to an eligible immediate relative (Spouse, Parent, Adult Child, Sibling 18+); shares primary credit limit.", {
                  "service_request_code": "ADDON_CARD",
                  "attached_fee_policy_code": None,
                  "is_numeric": False,
+                 "card_holder_scope": "IMMEDIATE_RELATIVE_18_PLUS",
+                 "shares_existing_limit": True,
+                 "max_addon_cards": 3,
+                 "agent_instructions": (
+                     "ADD-ON CARD (FOR A RELATIVE — NOT SELF): An add-on card is issued to an immediate family member "
+                     "(Spouse, Parent, Adult Child, or Sibling aged 18+). Collect holder_name and relationship before logging. "
+                     "Inform the customer per RBI Master Direction that the add-on card shares the primary credit limit and the "
+                     "primary cardholder holds full legal and CIBIL liability for all add-on spends. "
+                     "If the customer wants an extra card for themselves, use SUPPLEMENTARY_CARD instead."
+                 ),
                  "gating_criteria": {
                      "disallow_current_delinquency": True,
                      "min_cycle_txn_count": 2,
@@ -614,6 +635,76 @@ def _sr_permissible_policies(programme_code: str) -> list[tuple[str, str, str, d
                  "Re-send the latest statement unless the customer names a month. Tell them the "
                  "e-mail goes to their registered address and quote its masked form; if they want "
                  "it elsewhere, update the e-mail first."),
+         }),
+        # ---- High-Incident Market-Standard Bank Support, Query & Complaint Agent Policies ----
+        ("SR_COMPLAINT_DISPUTE_CHARGEBACK", "Agent Complaint Policy: Unrecognized Transaction & Chargeback (RBI Zero-Liability)",
+         "Market-standard Indian bank policy for unauthorized transactions, merchant double-billing, and chargebacks.", {
+             "service_request_code": "CHARGEBACK",
+             "attached_fee_policy_code": None,
+             "is_numeric": False,
+             "sla_resolution_days": 30,
+             "rbi_zero_liability_window_days": 3,
+             "shadow_credit_eligible": True,
+             "cibil_reporting_paused_during_dispute": True,
+             "default_action": "REQUIRE_APPROVAL",
+             "default_approval_team": "DISPUTES",
+             "agent_instructions": (
+                 "RBI & Bank Dispute Policy: (1) If the customer reports an unauthorized/fraudulent transaction, IMMEDIATELY offer "
+                 "to permanently block the compromised card first to stop further loss. (2) Inspect RECENT_TRANSACTIONS to identify "
+                 "the exact entry_id and log the dispute/chargeback. (3) Reassure the customer: per RBI Zero-Liability guidelines, "
+                 "reporting unauthorized transactions within 3 working days protects them from liability, shadow credit / dispute hold "
+                 "applies while investigated, and disputed amounts are NOT reported as overdue to CIBIL/credit bureaus. "
+                 "(4) Quote the 30-day resolution SLA and SR number."
+             ),
+         }),
+        ("SR_SUPPORT_CARD_BLOCK_REPLACEMENT", "Agent Support Policy: Card Block & Replacement (Lost / Stolen / Damaged)",
+         "Standard HDFC/ICICI/SBI Card policy for temporary card freeze vs permanent block and replacement dispatch.", {
+             "service_request_code": "CARD_REPLACEMENT",
+             "attached_fee_policy_code": "CARD_REPLACEMENT_FEE",
+             "is_numeric": False,
+             "dispatch_sla_business_days": 5,
+             "fee_waived_on_fraud_or_premium": True,
+             "default_action": "AUTO_RESOLVE",
+             "default_approval_team": None,
+             "agent_instructions": (
+                 "Card Block & Replacement Policy: (1) Clarify whether the card is temporarily misplaced (use TEMP_CARD_BLOCK_UNBLOCK, "
+                 "reversible anytime) or lost/stolen/compromised (use PERM_CARD_BLOCK_UNBLOCK — irreversible, stops all future spends immediately). "
+                 "(2) Before logging CARD_REPLACEMENT, disclose the applicable replacement fee + 18% GST upfront (INR 0 for fraud-compromised "
+                 "or Sapphiro premium cards) and confirm dispatch to the registered delivery address within 5-7 business days."
+             ),
+         }),
+        ("SR_SUPPORT_EMI_CONVERSION_FORECLOSURE", "Agent Support Policy: EMI Conversion & Loan Foreclosure (RBI Disclosure)",
+         "RBI-compliant transparent disclosure policy for converting retail spends to EMI and pre-closing loans.", {
+             "service_request_code": "LOAN_CONVERSION",
+             "attached_fee_policy_code": "LOAN_PROCESSING_FEE",
+             "is_numeric": False,
+             "min_eligible_txn_paise": 250000,
+             "foreclosure_fee_pct": 3.0,
+             "cooling_off_cancellation_days": 15,
+             "default_action": "AUTO_RESOLVE",
+             "default_approval_team": None,
+             "agent_instructions": (
+                 "RBI Transparent EMI Policy: Never describe an interest-bearing EMI as 'no-cost'. Before logging LOAN_CONVERSION, "
+                 "disclose: (1) reducing-balance APR, (2) exact monthly EMI and tenure, (3) one-time non-refundable processing fee + 18% GST, "
+                 "and (4) that equivalent credit limit is blocked and restored gradually as EMIs are paid. For LOAN_FORECLOSURE, "
+                 "disclose the 3% foreclosure charge + GST on remaining principal (or zero fee if cancelled within the 15-day cooling-off window)."
+             ),
+         }),
+        ("SR_QUERY_BILLING_INTEREST_APPORTIONMENT", "Agent Query Policy: Billing, Finance Charges & Payment Apportionment",
+         "RBI Master Direction policy for explaining statement dues, MAD consequences, interest calculation, and payment order.", {
+             "service_request_code": "FEE_EXPLANATION",
+             "attached_fee_policy_code": None,
+             "is_numeric": False,
+             "grace_period_days": 3,
+             "no_interest_on_fees": True,
+             "default_action": "AUTO_RESOLVE",
+             "default_approval_team": None,
+             "agent_instructions": (
+                 "Billing & Interest Query Policy: Always call answer_customer_query first to read exact billed/unbilled amounts and dates. "
+                 "Clearly explain: (1) Paying only Minimum Amount Due (MAD) avoids late fees/delinquency but forfeits the interest-free period "
+                 "on revolving balances and new spends; (2) Per RBI mandate, late fees apply only after the 3-day grace window on unpaid dues "
+                 "and interest is NEVER charged on unpaid fees/taxes; (3) Repayments apportion strictly in order: Taxes/Fees -> Interest -> EMI -> Cash -> Retail."
+             ),
          }),
     ])
     if programme_code != "PAYTM_CL":  # the credit line cannot lend

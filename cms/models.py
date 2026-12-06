@@ -1231,6 +1231,10 @@ class VoiceAgent(Base, TimestampMixin):
     languages: Mapped[list | None] = mapped_column(JSON)
     handled_intents: Mapped[list | None] = mapped_column(JSON)
     agent_status: Mapped[str] = mapped_column(String(16), default="ACTIVE")
+    #: coordinator | specialist | standalone. Behaviour (model, tools, owned codes,
+    #: prompts) is not stored here: it lives in the ACTIVE ``agent_version.config``.
+    kind: Mapped[str] = mapped_column(String(16), default="standalone", nullable=False)
+    direction: Mapped[str] = mapped_column(String(10), default="inbound", nullable=False)
 
 
 class VoiceSession(Base, TimestampMixin):
@@ -1272,6 +1276,28 @@ class VoiceSession(Base, TimestampMixin):
     human_eval_notes: Mapped[str | None] = mapped_column(String(1000))
     human_evaluated_by: Mapped[str | None] = mapped_column(String(64))
     human_evaluated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+    # -- conversation state (voice harness) ---------------------------------
+    state: Mapped[str | None] = mapped_column(String(24))
+    active_agent: Mapped[str | None] = mapped_column(String(40))
+    language: Mapped[str | None] = mapped_column(String(12))
+    # -- caller verification: scoped to this session and this account -------
+    verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    verified_account_id: Mapped[str | None] = mapped_column(String(40))
+    verification_method: Mapped[str | None] = mapped_column(String(24))
+    verification_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    verification_locked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # -- working memory; every item carries source, observed_at, authoritative -
+    pending_intents: Mapped[list | None] = mapped_column(JSON)
+    parked_tasks: Mapped[list | None] = mapped_column(JSON)
+    entities: Mapped[dict | None] = mapped_column(JSON)
+    #: Rolling summary of turns older than the context window.
+    context_summary: Mapped[str | None] = mapped_column(Text)
+    # -- totals --------------------------------------------------------------
+    turn_count: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd_micros: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class OutboundCampaignTask(Base, TimestampMixin):
@@ -1321,6 +1347,10 @@ class VoiceAction(Base, TimestampMixin):
     acted_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     #: The CMS operation this action produced, when it mutated anything.
     operation_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    #: The technical trace behind this business record. SET NULL: purging traces
+    #: must never remove the footprint the dashboard shows.
+    tool_call_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_tool_call.tool_call_id", ondelete="SET NULL"), index=True)
     #: How sure the agent was of the turn that produced this action.
     confidence_pct: Mapped[int | None] = mapped_column(Integer)
     #: Which specialist agent executed this delegated action (e.g. adk.query_specialist).
@@ -1677,13 +1707,29 @@ class VoiceTurn(Base, TimestampMixin):
     __tablename__ = "voice_turn"
 
     turn_id: Mapped[str] = mapped_column(String(40), primary_key=True)
-    session_id: Mapped[str] = mapped_column(ForeignKey("voice_session.voice_session_id"),
-                                            nullable=False, index=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("voice_session.voice_session_id", ondelete="CASCADE"),
+        nullable=False, index=True)
     sequence_no: Mapped[int] = mapped_column(Integer, nullable=False)
     speaker: Mapped[str] = mapped_column(String(12), nullable=False)  # CUSTOMER | AGENT | SYSTEM
+    #: Stored masked and capped at 2,000 characters (see cms.core.pii).
     text: Mapped[str] = mapped_column(Text, nullable=False)
     voice_action_id: Mapped[str | None] = mapped_column(String(40))
     spoken_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    language: Mapped[str | None] = mapped_column(String(12))
+    stt_confidence_bp: Mapped[int | None] = mapped_column(Integer)
+    agent_code: Mapped[str | None] = mapped_column(String(40))
+    route: Mapped[str | None] = mapped_column(String(48))
+    #: Exact releases that produced this turn: what makes a response reproducible.
+    coordinator_version_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_version.agent_version_id", ondelete="SET NULL"))
+    specialist_version_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_version.agent_version_id", ondelete="SET NULL"))
+    prompt_hash: Mapped[str | None] = mapped_column(String(64))
+    state_before: Mapped[str | None] = mapped_column(String(24))
+    state_after: Mapped[str | None] = mapped_column(String(24))
+    interrupted: Mapped[bool] = mapped_column(Boolean, default=False)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
 
 
 # ---------------------------------------------------------------------------
@@ -1816,4 +1862,6 @@ class Offer(Base, TimestampMixin):
 
 
 # Registered at the end so the mapper classes exist before the listeners attach.
+import cms.models_agent  # noqa: E402,F401  (voice agent platform tables)
+import cms.models_collections  # noqa: E402,F401  (collections voice agents & campaigns)
 import cms.core.numbers  # noqa: E402,F401

@@ -1602,6 +1602,17 @@ def seed_scenarios(session, catalog) -> dict:
     }
 
 
+def seed_voice_platform(session) -> dict:
+    """The inbound voice roster from docs/agents, each with a bootstrap ACTIVE v1,
+    plus the published tool contracts. Idempotent."""
+    from agents.config import ADK_TEXT_MODEL
+    from cms.services.agent_registry import seed_agents_from_sheets, sync_tool_contracts
+
+    contracts = sync_tool_contracts(session)
+    agents = seed_agents_from_sheets(session, model=ADK_TEXT_MODEL)
+    return {"tool_contracts": contracts, "agents": [a.agent_code for a in agents]}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Seed the CMS with synthetic demo data")
     parser.add_argument("--reset", action="store_true")
@@ -1618,7 +1629,9 @@ def main() -> None:
             return
         catalog = seed_catalog(session)
         ids = seed_scenarios(session, catalog)
+        voice = seed_voice_platform(session)
         print("Seeded", catalog["client"].client_name)
+        print(f"  voice agents: {', '.join(voice['agents'])}")
         for key, value in ids.items():
             print(f"  {key}: {value}")
 

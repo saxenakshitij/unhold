@@ -380,6 +380,8 @@ class SimulationAccountAdd(Strict):
     cash_limit_paise: int | None = Field(default=None, ge=0)
     customer_name: str | None = None
     mobile: str | None = None
+    #: Optional; lets a voice agent verify the caller. Synthetic data only.
+    dob: date | None = None
 
 
 class ValidationAuthoriseRequest(Strict):

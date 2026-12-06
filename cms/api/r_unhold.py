@@ -20,6 +20,7 @@ from cms.api.deps import actor, db, idempotency_key, run_operation
 from cms.core.errors import ApiError, Conflict, NotFound, PolicyDenied, ValidationFailed
 from cms.core.ids import new
 from cms.core.security import authenticate
+from cms.core.pii import mask_text
 from cms.domain import languages as _languages
 from cms.models import (Customer, OutboundCampaignTask, VoiceAction, VoiceAgent, VoiceSession,
                         VoiceTurn)
@@ -338,7 +339,7 @@ def _session(s: VoiceSession) -> dict:
             "human_evaluated_at": (
                 s.human_evaluated_at.isoformat() if getattr(s, "human_evaluated_at", None) else None
             ),
-            "summary": s.summary, "escalated": s.escalated,
+            "summary": mask_text(s.summary), "escalated": s.escalated,
             "confidence_pct": s.confidence_pct, "care_flag": s.care_flag,
             "language": s.language,
             "has_audio": has_audio,
@@ -444,7 +445,7 @@ def session_detail(session_id: str, db_session: Session = Depends(db)):
                          "action_type": a.action_type,
                          "reference_type": a.reference_type,
                          "reference_id": a.reference_id,
-                         "description": a.description,
+                         "description": mask_text(a.description),
                          "amount_paise": a.amount_paise,
                          "operation_id": _operation_for(db_session, a),
                          "confidence_pct": a.confidence_pct,
@@ -453,7 +454,7 @@ def session_detail(session_id: str, db_session: Session = Depends(db)):
             "issues": issues,
             "issue_counts": issue_counts,
             "transcript": [{"turn_id": t.turn_id, "sequence_no": t.sequence_no,
-                            "speaker": t.speaker, "text": t.text,
+                            "speaker": t.speaker, "text": mask_text(t.text),
                             "voice_action_id": t.voice_action_id,
                             "spoken_at": t.spoken_at.isoformat()}
                            for t in turns]}

@@ -32,6 +32,8 @@ def test_every_write_route_has_a_permission_rule():
             # operator role; its write routes are covered by test_consumer.py.
             continue
         concrete = path.replace("{", "").replace("}", "")  # any segment value
+        if perms.is_public_or_self_access(method, concrete[len("/api"):], actor=""):
+            continue  # allowed before any role check, as the middleware does
         try:
             perms.rule_for(method, concrete[len("/api"):])
         except perms.Unmapped:
@@ -193,3 +195,22 @@ def test_validation_errors_use_the_common_error_shape(client):
 def test_charges_list_for_an_account_with_fees(client, demo):
     r = client.get(f"{API}/accounts/{demo['account_a']}/charges", headers={"X-Actor": "admin"})
     assert r.status_code == 200, r.text
+
+
+def test_rbac_still_lets_operators_sign_in(rbac_client):
+    # Sign-in runs before anyone holds a role; refusing it locked everyone out.
+    r = rbac_client.post(API + "/admin/auth/login", json={"identifier": "admin", "quick_demo": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["token"]
+    bad = rbac_client.post(API + "/admin/auth/login", json={"identifier": "admin", "password": "wrong"})
+    assert bad.status_code == 401  # the route's own credential check, not the role guard
+    assert rbac_client.post(API + "/admin/auth/logout").status_code == 200
+
+
+def test_ringing_the_consumer_app_needs_a_calling_permission(rbac_client):
+    body = {"account_id": "acc_missing"}
+    # product makers configure programs; they do not place calls
+    r = rbac_client.post(API + "/unhold/outbound/ring", headers={"X-Actor": "product.maker"}, json=body)
+    assert r.status_code == 403, r.text
+    r = rbac_client.post(API + "/unhold/outbound/ring", headers={"X-Actor": "admin"}, json=body)
+    assert r.status_code != 403, r.text

@@ -186,6 +186,8 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/cv/campaigns/{}/launch", (("cv-campaigns", "launch_campaigns"),)),
     ("POST", "/cms/v1/cv/campaigns/{}/state", (("cv-campaigns", "launch_campaigns"),)),
     ("POST", "/cms/v1/cv/campaigns/{}/run-slot", (("cv-campaigns", "launch_campaigns"),)),
+    # Ringing a customer's consumer app is how a collections or offer test call is placed.
+    ("POST", "/cms/v1/unhold/outbound/ring", (("cv-footprint", "place_calls"), ("of-footprint", "place_calls"))),
     ("POST", "/cms/v1/cv/calls", (("cv-footprint", "place_calls"),)),
     ("POST", "/cms/v1/cv/calls/{}/turn", (("cv-footprint", "place_calls"),)),
     ("POST", "/cms/v1/cv/calls/{}/end", (("cv-footprint", "place_calls"),)),
@@ -261,6 +263,9 @@ _READ_RULES: list[tuple[re.Pattern, tuple]] = [
 _PUBLIC_PATHS = (
     re.compile(r"^/cms/v1/health/?$"),
     re.compile(r"^/cms/v1/telephony/twilio/(?:inbound|status)/?$"),
+    # Console sign-in and sign-out run before anyone holds a role; the route checks
+    # the credentials itself. Without this, enforced RBAC refused every sign-in.
+    re.compile(r"^/cms/v1/admin/auth/(?:login|logout)/?$"),
 )
 
 

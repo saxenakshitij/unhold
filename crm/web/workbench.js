@@ -478,7 +478,7 @@ const G_CHORDS = {
 };
 
 function openShortcutsModal() {
-  openModal("Keyboard shortcuts", `
+  showHtmlModal("Keyboard shortcuts", `
     <div class="kbd-grid">
       <div class="kbd-group">
         <h3>Navigation</h3>
@@ -846,7 +846,7 @@ function openStarterGuide(tab = "quickstart") {
         </tbody>
       </table></div>`;
   }
-  openModal("Unhold Starter Guide", `
+  showHtmlModal("Unhold Starter Guide", `
     <div class="tabs" style="margin-bottom:16px">
       ${tabs.map(([k, lbl]) => `<button type="button" class="tab ${tab === k ? "is-active" : ""}" data-guide-tab="${k}">${lbl}</button>`).join("")}
     </div>

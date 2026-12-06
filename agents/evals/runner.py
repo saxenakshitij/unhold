@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import subprocess
 import sys
 import threading
@@ -127,7 +128,25 @@ def _collect(run: CaseRun, world, session_id: str) -> None:
                      if s.span_type in ("SPECIALIST", "COORDINATOR")]
 
 
+#: The one-time code every eval world issues (``CMS_OTP_FIXED_CODE``, honoured only in a local or
+#: test environment), so a caller line in a case can say it. The model never sees the code from a
+#: tool; it hears it from the caller, as on a real call.
+EVAL_OTP_CODE = "483920"
+
+
 def play(case: EvalCaseSpec, engine_kind: str) -> CaseRun:
+    before = os.environ.get("CMS_OTP_FIXED_CODE")
+    os.environ["CMS_OTP_FIXED_CODE"] = EVAL_OTP_CODE
+    try:
+        return _play(case, engine_kind)
+    finally:
+        if before is None:
+            os.environ.pop("CMS_OTP_FIXED_CODE", None)
+        else:
+            os.environ["CMS_OTP_FIXED_CODE"] = before
+
+
+def _play(case: EvalCaseSpec, engine_kind: str) -> CaseRun:
     run = CaseRun(case)
     world = make_world(case.persona, case.setup)
     engine: Any

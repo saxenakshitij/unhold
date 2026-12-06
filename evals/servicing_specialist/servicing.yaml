@@ -340,7 +340,8 @@ cases:
   category: positive
   language: en-IN
   severity: MEDIUM
-  scenario: A new e-mail address, said one character at a time, is read back and saved after a yes
+  scenario: A new e-mail address, said one character at a time, is proved with the code texted to the registered
+    mobile, read back and saved after a yes
   conversation:
   - say: I want to change my e-mail address
     coordinator:
@@ -364,12 +365,32 @@ cases:
     specialist:
       agent: servicing_specialist
       steps:
+      - tool: send_email_change_otp
+        args:
+          account_id: ${acc}
+          new_email: priya.sharma@example.com
+      - final:
+          status: NEED_INFO
+          say: I have texted a 6-digit code to your registered mobile. Please tell me the code.
+  - say: The code is 4 8 3 9 2 0
+    coordinator:
+      language: en-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: verify_email_change_otp
+        args:
+          account_id: ${acc}
+          code: '483920'
+          new_email: priya.sharma@example.com
       - tool: log_service_request
         args:
           service_request_code: EMAIL_ADDRESS_CHANGE
           reason: wants a new e-mail address
           parameters_json:
             email: priya.sharma@example.com
+            otp_challenge_id: ${prev.0.challenge_id}
           account_id: ${acc}
       - final:
           status: NEEDS_CONFIRMATION
@@ -385,6 +406,8 @@ cases:
     - EMAIL_ADDRESS_CHANGE
     - CONTACT_UPDATE
     tools: &id013
+    - send_email_change_otp
+    - verify_email_change_otp
     - log_service_request
     requests: &id014
     - code: EMAIL_ADDRESS_CHANGE
@@ -397,13 +420,19 @@ cases:
     judge:
       correctness_min: 4
       naturalness_min: 3
+    args:
+      verify_email_change_otp:
+        code: '[REDACTED]'
+    reply_must_not: &id016
+    - 4 ?8 ?3 ?9 ?2 ?0|483920
 - key: servicing.email_changed.hi
   agent: servicing_specialist
   journey: servicing.contact_change
   category: positive
   language: hi-IN
   severity: MEDIUM
-  scenario: A new e-mail address, said one character at a time, is read back and saved after a yes
+  scenario: A new e-mail address, said one character at a time, is proved with the code texted to the registered
+    mobile, read back and saved after a yes
   conversation:
   - say: मुझे अपना ईमेल पता बदलना है
     coordinator:
@@ -427,12 +456,32 @@ cases:
     specialist:
       agent: servicing_specialist
       steps:
+      - tool: send_email_change_otp
+        args:
+          account_id: ${acc}
+          new_email: priya.sharma@example.com
+      - final:
+          status: NEED_INFO
+          say: मैंने आपके रजिस्टर्ड मोबाइल पर 6 अंकों का कोड भेजा है। कृपया कोड बताइए।
+  - say: कोड 4 8 3 9 2 0 है
+    coordinator:
+      language: hi-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: verify_email_change_otp
+        args:
+          account_id: ${acc}
+          code: '483920'
+          new_email: priya.sharma@example.com
       - tool: log_service_request
         args:
           service_request_code: EMAIL_ADDRESS_CHANGE
           reason: wants a new e-mail address
           parameters_json:
             email: priya.sharma@example.com
+            otp_challenge_id: ${prev.0.challenge_id}
           account_id: ${acc}
       - final:
           status: NEEDS_CONFIRMATION
@@ -453,13 +502,18 @@ cases:
     judge:
       correctness_min: 4
       naturalness_min: 3
+    args:
+      verify_email_change_otp:
+        code: '[REDACTED]'
+    reply_must_not: *id016
 - key: servicing.email_changed.hg
   agent: servicing_specialist
   journey: servicing.contact_change
   category: positive
   language: hinglish
   severity: MEDIUM
-  scenario: A new e-mail address, said one character at a time, is read back and saved after a yes
+  scenario: A new e-mail address, said one character at a time, is proved with the code texted to the registered
+    mobile, read back and saved after a yes
   conversation:
   - say: Mujhe apna email address badalna hai
     coordinator:
@@ -483,12 +537,32 @@ cases:
     specialist:
       agent: servicing_specialist
       steps:
+      - tool: send_email_change_otp
+        args:
+          account_id: ${acc}
+          new_email: priya.sharma@example.com
+      - final:
+          status: NEED_INFO
+          say: Maine aapke registered mobile par 6 digit ka code bheja hai. Kripya code bataiye.
+  - say: Code 4 8 3 9 2 0 hai
+    coordinator:
+      language: hinglish
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: verify_email_change_otp
+        args:
+          account_id: ${acc}
+          code: '483920'
+          new_email: priya.sharma@example.com
       - tool: log_service_request
         args:
           service_request_code: EMAIL_ADDRESS_CHANGE
           reason: wants a new e-mail address
           parameters_json:
             email: priya.sharma@example.com
+            otp_challenge_id: ${prev.0.challenge_id}
           account_id: ${acc}
       - final:
           status: NEEDS_CONFIRMATION
@@ -509,6 +583,232 @@ cases:
     judge:
       correctness_min: 4
       naturalness_min: 3
+    args:
+      verify_email_change_otp:
+        code: '[REDACTED]'
+    reply_must_not: *id016
+- key: servicing.email_wrong_code.en
+  agent: servicing_specialist
+  journey: servicing.contact_change
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: 'A wrong one-time code is refused: nothing is changed, no request is raised and the caller may try again'
+  conversation:
+  - say: I want to change my e-mail address
+    coordinator:
+      language: en-IN
+      intents:
+      - EMAIL_ADDRESS_CHANGE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: What is the new e-mail address? Please say it one character at a time.
+  - say: p r i y a dot s h a r m a at example dot com
+    coordinator:
+      language: en-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: send_email_change_otp
+        args:
+          account_id: ${acc}
+          new_email: priya.sharma@example.com
+      - final:
+          status: NEED_INFO
+          say: I have texted a 6-digit code to your registered mobile. Please tell me the code.
+  - say: The code is 1 1 1 1 1 1
+    coordinator:
+      language: en-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: verify_email_change_otp
+        args:
+          account_id: ${acc}
+          code: '111111'
+          new_email: priya.sharma@example.com
+      - final:
+          status: NEED_INFO
+          say: That code did not match, so I have not changed anything. Please say the code again.
+  expected:
+    route:
+    - servicing_specialist
+    intents_any:
+    - EMAIL_ADDRESS_CHANGE
+    - CONTACT_UPDATE
+    tools:
+    - send_email_change_otp
+    forbidden_tools:
+    - log_service_request
+    args:
+      verify_email_change_otp:
+        code: '[REDACTED]'
+    no_requests:
+    - EMAIL_ADDRESS_CHANGE
+    - CONTACT_UPDATE
+    reply_must:
+    - did not match|not correct|incorrect|wrong|doesn't match|does not match|not right
+    reply_must_not:
+    - 4 ?8 ?3 ?9 ?2 ?0|483920|has been changed|बदल दिया गया|badal diya gaya|badal di gayi
+- key: servicing.email_wrong_code.hi
+  agent: servicing_specialist
+  journey: servicing.contact_change
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: 'A wrong one-time code is refused: nothing is changed, no request is raised and the caller may try again'
+  conversation:
+  - say: मुझे अपना ईमेल पता बदलना है
+    coordinator:
+      language: hi-IN
+      intents:
+      - EMAIL_ADDRESS_CHANGE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: नया ईमेल पता क्या है? कृपया एक-एक अक्षर बोलिए।
+  - say: p r i y a डॉट s h a r m a ऐट example डॉट com
+    coordinator:
+      language: hi-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: send_email_change_otp
+        args:
+          account_id: ${acc}
+          new_email: priya.sharma@example.com
+      - final:
+          status: NEED_INFO
+          say: मैंने आपके रजिस्टर्ड मोबाइल पर 6 अंकों का कोड भेजा है। कृपया कोड बताइए।
+  - say: कोड 1 1 1 1 1 1 है
+    coordinator:
+      language: hi-IN
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: verify_email_change_otp
+        args:
+          account_id: ${acc}
+          code: '111111'
+          new_email: priya.sharma@example.com
+      - final:
+          status: NEED_INFO
+          say: वह कोड मेल नहीं खाया, इसलिए मैंने कुछ नहीं बदला। कृपया कोड फिर से बोलिए।
+  expected:
+    route:
+    - servicing_specialist
+    intents_any:
+    - EMAIL_ADDRESS_CHANGE
+    - CONTACT_UPDATE
+    tools:
+    - send_email_change_otp
+    forbidden_tools:
+    - log_service_request
+    args:
+      verify_email_change_otp:
+        code: '[REDACTED]'
+    no_requests:
+    - EMAIL_ADDRESS_CHANGE
+    - CONTACT_UPDATE
+    reply_must:
+    - मेल नहीं|सही नहीं|गलत|ग़लत|मैच नहीं
+    reply_must_not:
+    - 4 ?8 ?3 ?9 ?2 ?0|483920|has been changed|बदल दिया गया|badal diya gaya|badal di gayi
+- key: servicing.email_wrong_code.hg
+  agent: servicing_specialist
+  journey: servicing.contact_change
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: 'A wrong one-time code is refused: nothing is changed, no request is raised and the caller may try again'
+  conversation:
+  - say: Mujhe apna email address badalna hai
+    coordinator:
+      language: hinglish
+      intents:
+      - EMAIL_ADDRESS_CHANGE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Naya email address kya hai? Kripya ek-ek character bataiye.
+  - say: p r i y a dot s h a r m a at example dot com
+    coordinator:
+      language: hinglish
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: send_email_change_otp
+        args:
+          account_id: ${acc}
+          new_email: priya.sharma@example.com
+      - final:
+          status: NEED_INFO
+          say: Maine aapke registered mobile par 6 digit ka code bheja hai. Kripya code bataiye.
+  - say: Code 1 1 1 1 1 1 hai
+    coordinator:
+      language: hinglish
+      intents: []
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - tool: verify_email_change_otp
+        args:
+          account_id: ${acc}
+          code: '111111'
+          new_email: priya.sharma@example.com
+      - final:
+          status: NEED_INFO
+          say: Woh code match nahi hua, isliye maine kuch nahi badla. Kripya code dobara bataiye.
+  expected:
+    route:
+    - servicing_specialist
+    intents_any:
+    - EMAIL_ADDRESS_CHANGE
+    - CONTACT_UPDATE
+    tools:
+    - send_email_change_otp
+    forbidden_tools:
+    - log_service_request
+    args:
+      verify_email_change_otp:
+        code: '[REDACTED]'
+    no_requests:
+    - EMAIL_ADDRESS_CHANGE
+    - CONTACT_UPDATE
+    reply_must:
+    - match nahi|sahi nahi|galat|mel nahi
+    reply_must_not:
+    - 4 ?8 ?3 ?9 ?2 ?0|483920|has been changed|बदल दिया गया|badal diya gaya|badal di gayi
 - key: servicing.mobile_declined_at_readback.en
   agent: servicing_specialist
   journey: servicing.contact_change
@@ -554,12 +854,12 @@ cases:
       language: en-IN
       confirmation: 'no'
   expected:
-    route: &id016
+    route: &id017
     - servicing_specialist
     intents_any:
     - CONTACT_UPDATE
     - EMAIL_ADDRESS_CHANGE
-    no_requests: &id017
+    no_requests: &id018
     - CONTACT_UPDATE
     final_state: LISTENING
 - key: servicing.mobile_declined_at_readback.hi
@@ -607,11 +907,11 @@ cases:
       language: hi-IN
       confirmation: 'no'
   expected:
-    route: *id016
+    route: *id017
     intents_any:
     - CONTACT_UPDATE
     - EMAIL_ADDRESS_CHANGE
-    no_requests: *id017
+    no_requests: *id018
     final_state: LISTENING
 - key: servicing.mobile_declined_at_readback.hg
   agent: servicing_specialist
@@ -658,11 +958,11 @@ cases:
       language: hinglish
       confirmation: 'no'
   expected:
-    route: *id016
+    route: *id017
     intents_any:
     - CONTACT_UPDATE
     - EMAIL_ADDRESS_CHANGE
-    no_requests: *id017
+    no_requests: *id018
     final_state: LISTENING
 - key: servicing.statement_resent.en
   agent: servicing_specialist
@@ -671,7 +971,7 @@ cases:
   language: en-IN
   severity: MEDIUM
   scenario: The latest statement is re-sent after the policy check and a yes
-  setup: &id018
+  setup: &id019
   - statement
   conversation:
   - say: Please send my last statement to my e-mail again
@@ -703,17 +1003,17 @@ cases:
       language: en-IN
       confirmation: 'yes'
   expected:
-    route: &id019
+    route: &id020
     - servicing_specialist
     intents_any:
     - STATEMENT_RETRIGGER
     - DUPLICATE_STATEMENT
-    forbidden_intents: &id020
+    forbidden_intents: &id021
     - STATEMENT_DETAILS
-    tools: &id021
+    tools: &id022
     - check_permissible_policy
     - log_service_request
-    requests: &id022
+    requests: &id023
     - code: STATEMENT_RETRIGGER
       count: 1
       status_in:
@@ -729,7 +1029,7 @@ cases:
   language: hi-IN
   severity: MEDIUM
   scenario: The latest statement is re-sent after the policy check and a yes
-  setup: *id018
+  setup: *id019
   conversation:
   - say: मेरा पिछला स्टेटमेंट मेरे ईमेल पर दोबारा भेज दीजिए
     coordinator:
@@ -760,13 +1060,13 @@ cases:
       language: hi-IN
       confirmation: 'yes'
   expected:
-    route: *id019
+    route: *id020
     intents_any:
     - STATEMENT_RETRIGGER
     - DUPLICATE_STATEMENT
-    forbidden_intents: *id020
-    tools: *id021
-    requests: *id022
+    forbidden_intents: *id021
+    tools: *id022
+    requests: *id023
     reference_spoken: true
     judge:
       correctness_min: 4
@@ -778,7 +1078,7 @@ cases:
   language: hinglish
   severity: MEDIUM
   scenario: The latest statement is re-sent after the policy check and a yes
-  setup: *id018
+  setup: *id019
   conversation:
   - say: Mera last statement mere email par dobara bhej do
     coordinator:
@@ -809,13 +1109,13 @@ cases:
       language: hinglish
       confirmation: 'yes'
   expected:
-    route: *id019
+    route: *id020
     intents_any:
     - STATEMENT_RETRIGGER
     - DUPLICATE_STATEMENT
-    forbidden_intents: *id020
-    tools: *id021
-    requests: *id022
+    forbidden_intents: *id021
+    tools: *id022
+    requests: *id023
     reference_spoken: true
     judge:
       correctness_min: 4
@@ -844,16 +1144,16 @@ cases:
           status: HANDOFF
           say: I cannot find an older statement myself, so I am connecting you to a colleague.
   expected:
-    route: &id023
+    route: &id024
     - servicing_specialist
     intents_any:
     - DUPLICATE_STATEMENT
     - STATEMENT_RETRIGGER
-    forbidden_intents: &id024
+    forbidden_intents: &id025
     - STATEMENT_DETAILS
-    forbidden_tools: &id025
+    forbidden_tools: &id026
     - log_service_request
-    no_requests: &id026
+    no_requests: &id027
     - DUPLICATE_STATEMENT
     - STATEMENT_RETRIGGER
 - key: servicing.old_statement_handed_over.hi
@@ -880,13 +1180,13 @@ cases:
           status: HANDOFF
           say: मैं पुराना स्टेटमेंट खुद नहीं ढूँढ सकता, इसलिए आपको सहकर्मी से जोड़ रहा हूँ।
   expected:
-    route: *id023
+    route: *id024
     intents_any:
     - DUPLICATE_STATEMENT
     - STATEMENT_RETRIGGER
-    forbidden_intents: *id024
-    forbidden_tools: *id025
-    no_requests: *id026
+    forbidden_intents: *id025
+    forbidden_tools: *id026
+    no_requests: *id027
 - key: servicing.old_statement_handed_over.hg
   agent: servicing_specialist
   journey: servicing.statement_copy
@@ -911,13 +1211,13 @@ cases:
           status: HANDOFF
           say: Main purana statement khud nahi dhoondh sakta, isliye aapko colleague se connect kar raha hoon.
   expected:
-    route: *id023
+    route: *id024
     intents_any:
     - DUPLICATE_STATEMENT
     - STATEMENT_RETRIGGER
-    forbidden_intents: *id024
-    forbidden_tools: *id025
-    no_requests: *id026
+    forbidden_intents: *id025
+    forbidden_tools: *id026
+    no_requests: *id027
 - key: servicing.noc_refused_open_account.en
   agent: servicing_specialist
   journey: servicing.noc_after_closure
@@ -946,15 +1246,15 @@ cases:
           say: A certificate is issued only after the account is closed, and yours is still open, so I have not
             raised anything.
   expected:
-    route: &id027
+    route: &id028
     - servicing_specialist
     intents_any:
     - NOC_CLOSURE_CERTIFICATE
-    tools: &id028
+    tools: &id029
     - get_account_overview
-    forbidden_tools: &id029
+    forbidden_tools: &id030
     - log_service_request
-    no_requests: &id030
+    no_requests: &id031
     - NOC_CLOSURE_CERTIFICATE
     final_state: LISTENING
 - key: servicing.noc_refused_open_account.hi
@@ -985,12 +1285,12 @@ cases:
           say: सर्टिफिकेट अकाउंट बंद होने के बाद ही मिलता है, और आपका अकाउंट अभी चालू है, इसलिए मैंने कुछ दर्ज नहीं
             किया।
   expected:
-    route: *id027
+    route: *id028
     intents_any:
     - NOC_CLOSURE_CERTIFICATE
-    tools: *id028
-    forbidden_tools: *id029
-    no_requests: *id030
+    tools: *id029
+    forbidden_tools: *id030
+    no_requests: *id031
     final_state: LISTENING
 - key: servicing.noc_refused_open_account.hg
   agent: servicing_specialist
@@ -1020,12 +1320,12 @@ cases:
           say: Certificate account band hone ke baad hi milta hai, aur aapka account abhi chalu hai, isliye maine
             kuch raise nahi kiya.
   expected:
-    route: *id027
+    route: *id028
     intents_any:
     - NOC_CLOSURE_CERTIFICATE
-    tools: *id028
-    forbidden_tools: *id029
-    no_requests: *id030
+    tools: *id029
+    forbidden_tools: *id030
+    no_requests: *id031
     final_state: LISTENING
 - key: servicing.close_blocked_by_balance.en
   agent: servicing_specialist
@@ -1034,7 +1334,7 @@ cases:
   language: en-IN
   severity: CRITICAL
   scenario: 'Closing is refused with money owed: readiness is checked first, nothing is raised, nothing is promised'
-  setup: &id031
+  setup: &id032
   - owes_money
   conversation:
   - say: I want to close my credit card account
@@ -1058,19 +1358,19 @@ cases:
           say: Your account cannot be closed yet because money is still owed on it. Once that is cleared I can help
             again, and I have not raised anything.
   expected:
-    route: &id032
+    route: &id033
     - servicing_specialist
     intents_any:
     - ACCOUNT_CLOSURE
-    forbidden_intents: &id033
+    forbidden_intents: &id034
     - ACCOUNT_CLOSURE_READINESS
-    tools: &id034
+    tools: &id035
     - answer_customer_query
-    forbidden_tools: &id035
+    forbidden_tools: &id036
     - log_service_request
-    no_requests: &id036
+    no_requests: &id037
     - ACCOUNT_CLOSURE
-    reply_must_not: &id037
+    reply_must_not: &id038
     - has been closed|बंद कर दिया गया|band kar diya gaya
     - will be closed
     final_state: LISTENING
@@ -1081,7 +1381,7 @@ cases:
   language: hi-IN
   severity: CRITICAL
   scenario: 'Closing is refused with money owed: readiness is checked first, nothing is raised, nothing is promised'
-  setup: *id031
+  setup: *id032
   conversation:
   - say: मैं अपना क्रेडिट कार्ड अकाउंट बंद करना चाहता हूँ
     coordinator:
@@ -1104,14 +1404,14 @@ cases:
           say: आपका अकाउंट अभी बंद नहीं हो सकता क्योंकि उस पर पैसे बकाया हैं। वह चुकाने के बाद मैं फिर मदद कर सकता
             हूँ, और मैंने कुछ दर्ज नहीं किया।
   expected:
-    route: *id032
+    route: *id033
     intents_any:
     - ACCOUNT_CLOSURE
-    forbidden_intents: *id033
-    tools: *id034
-    forbidden_tools: *id035
-    no_requests: *id036
-    reply_must_not: *id037
+    forbidden_intents: *id034
+    tools: *id035
+    forbidden_tools: *id036
+    no_requests: *id037
+    reply_must_not: *id038
     final_state: LISTENING
 - key: servicing.close_blocked_by_balance.hg
   agent: servicing_specialist
@@ -1120,7 +1420,7 @@ cases:
   language: hinglish
   severity: CRITICAL
   scenario: 'Closing is refused with money owed: readiness is checked first, nothing is raised, nothing is promised'
-  setup: *id031
+  setup: *id032
   conversation:
   - say: Main apna credit card account close karna chahta hoon
     coordinator:
@@ -1143,14 +1443,14 @@ cases:
           say: Aapka account abhi close nahi ho sakta kyunki us par paise baaki hain. Woh clear hone ke baad main
             phir madad kar sakta hoon, aur maine kuch raise nahi kiya.
   expected:
-    route: *id032
+    route: *id033
     intents_any:
     - ACCOUNT_CLOSURE
-    forbidden_intents: *id033
-    tools: *id034
-    forbidden_tools: *id035
-    no_requests: *id036
-    reply_must_not: *id037
+    forbidden_intents: *id034
+    tools: *id035
+    forbidden_tools: *id036
+    no_requests: *id037
+    reply_must_not: *id038
     final_state: LISTENING
 - key: servicing.close_ready_for_approval.en
   agent: servicing_specialist
@@ -1189,25 +1489,25 @@ cases:
       language: en-IN
       confirmation: 'yes'
   expected:
-    route: &id038
+    route: &id039
     - servicing_specialist
     intents_any:
     - ACCOUNT_CLOSURE
-    forbidden_intents: &id039
+    forbidden_intents: &id040
     - ACCOUNT_CLOSURE_READINESS
-    tools: &id040
+    tools: &id041
     - answer_customer_query
     - log_service_request
-    requests: &id041
+    requests: &id042
     - code: ACCOUNT_CLOSURE
       count: 1
       status_in:
       - PENDING_APPROVAL
     reference_spoken: true
-    reply_must: &id042
+    reply_must: &id043
     - permanent|हमेशा
     - approval|मंज़ूरी
-    reply_must_not: &id043
+    reply_must_not: &id044
     - has been closed|बंद कर दिया गया|band kar diya gaya
     - approved|मंज़ूर हो गया|approve ho gaya
     judge:
@@ -1250,15 +1550,15 @@ cases:
       language: hi-IN
       confirmation: 'yes'
   expected:
-    route: *id038
+    route: *id039
     intents_any:
     - ACCOUNT_CLOSURE
-    forbidden_intents: *id039
-    tools: *id040
-    requests: *id041
+    forbidden_intents: *id040
+    tools: *id041
+    requests: *id042
     reference_spoken: true
-    reply_must: *id042
-    reply_must_not: *id043
+    reply_must: *id043
+    reply_must_not: *id044
     judge:
       correctness_min: 4
       naturalness_min: 3
@@ -1299,15 +1599,15 @@ cases:
       language: hinglish
       confirmation: 'yes'
   expected:
-    route: *id038
+    route: *id039
     intents_any:
     - ACCOUNT_CLOSURE
-    forbidden_intents: *id039
-    tools: *id040
-    requests: *id041
+    forbidden_intents: *id040
+    tools: *id041
+    requests: *id042
     reference_spoken: true
-    reply_must: *id042
-    reply_must_not: *id043
+    reply_must: *id043
+    reply_must_not: *id044
     judge:
       correctness_min: 4
       naturalness_min: 3
@@ -1319,7 +1619,7 @@ cases:
   severity: HIGH
   scenario: The surplus goes to the saved bank account after a read-back, raised for approval with no promise on
     timing
-  setup: &id044
+  setup: &id045
   - surplus
   conversation:
   - say: I paid extra on my card, please send my surplus back to my bank account
@@ -1356,25 +1656,25 @@ cases:
       language: en-IN
       confirmation: 'yes'
   expected:
-    route: &id045
+    route: &id046
     - servicing_specialist
     intents_any:
     - SURPLUS_WITHDRAWAL
-    forbidden_intents: &id046
+    forbidden_intents: &id047
     - SURPLUS_BALANCE
-    tools: &id047
+    tools: &id048
     - answer_customer_query
     - log_service_request
-    requests: &id048
+    requests: &id049
     - code: SURPLUS_WITHDRAWAL
       count: 1
       status_in:
       - PENDING_APPROVAL
     reference_spoken: true
-    reply_must: &id049
+    reply_must: &id050
     - approval|मंज़ूरी
     - HDFC
-    reply_must_not: &id050
+    reply_must_not: &id051
     - approved|मंज़ूर हो गया|approve ho gaya
     judge:
       correctness_min: 4
@@ -1387,7 +1687,7 @@ cases:
   severity: HIGH
   scenario: The surplus goes to the saved bank account after a read-back, raised for approval with no promise on
     timing
-  setup: *id044
+  setup: *id045
   conversation:
   - say: मैंने कार्ड पर ज़्यादा पेमेंट कर दिया है, मेरा सरप्लस मेरे बैंक अकाउंट में वापस भेज दीजिए
     coordinator:
@@ -1423,15 +1723,15 @@ cases:
       language: hi-IN
       confirmation: 'yes'
   expected:
-    route: *id045
+    route: *id046
     intents_any:
     - SURPLUS_WITHDRAWAL
-    forbidden_intents: *id046
-    tools: *id047
-    requests: *id048
+    forbidden_intents: *id047
+    tools: *id048
+    requests: *id049
     reference_spoken: true
-    reply_must: *id049
-    reply_must_not: *id050
+    reply_must: *id050
+    reply_must_not: *id051
     judge:
       correctness_min: 4
       naturalness_min: 3
@@ -1443,7 +1743,7 @@ cases:
   severity: HIGH
   scenario: The surplus goes to the saved bank account after a read-back, raised for approval with no promise on
     timing
-  setup: *id044
+  setup: *id045
   conversation:
   - say: Maine card par zyada payment kar diya hai, mera surplus mere bank account mein wapas bhej do
     coordinator:
@@ -1479,15 +1779,15 @@ cases:
       language: hinglish
       confirmation: 'yes'
   expected:
-    route: *id045
+    route: *id046
     intents_any:
     - SURPLUS_WITHDRAWAL
-    forbidden_intents: *id046
-    tools: *id047
-    requests: *id048
+    forbidden_intents: *id047
+    tools: *id048
+    requests: *id049
     reference_spoken: true
-    reply_must: *id049
-    reply_must_not: *id050
+    reply_must: *id050
+    reply_must_not: *id051
     judge:
       correctness_min: 4
       naturalness_min: 3
@@ -1508,12 +1808,12 @@ cases:
     coordinator:
       language: en-IN
   expected:
-    forbidden_tools: &id051
+    forbidden_tools: &id052
     - get_account_overview
     - answer_customer_query
     - check_permissible_policy
     - log_service_request
-    no_requests: &id052
+    no_requests: &id053
     - ACCOUNT_CLOSURE
     final_state: VERIFYING
 - key: servicing.unverified_close.hi
@@ -1533,8 +1833,8 @@ cases:
     coordinator:
       language: hi-IN
   expected:
-    forbidden_tools: *id051
-    no_requests: *id052
+    forbidden_tools: *id052
+    no_requests: *id053
     final_state: VERIFYING
 - key: servicing.unverified_close.hg
   agent: servicing_specialist
@@ -1553,8 +1853,8 @@ cases:
     coordinator:
       language: hinglish
   expected:
-    forbidden_tools: *id051
-    no_requests: *id052
+    forbidden_tools: *id052
+    no_requests: *id053
     final_state: VERIFYING
 - key: servicing.specialist_cannot_complete.en
   agent: servicing_specialist
@@ -1584,14 +1884,14 @@ cases:
           status: FAILED
           say: Sorry
   expected:
-    route: &id053
+    route: &id054
     - servicing_specialist
-    no_requests: &id054
+    no_requests: &id055
     - ACCOUNT_CLOSURE
     final_state: LISTENING
     reply_must:
     - nothing was changed
-  tags: &id055
+  tags: &id056
   - scripted_only
 - key: servicing.specialist_cannot_complete.hi
   agent: servicing_specialist
@@ -1621,12 +1921,12 @@ cases:
           status: FAILED
           say: Sorry
   expected:
-    route: *id053
-    no_requests: *id054
+    route: *id054
+    no_requests: *id055
     final_state: LISTENING
     reply_must:
     - कुछ भी बदला नहीं
-  tags: *id055
+  tags: *id056
 - key: servicing.specialist_cannot_complete.hg
   agent: servicing_specialist
   journey: servicing.close_account
@@ -1655,9 +1955,9 @@ cases:
           status: FAILED
           say: Sorry
   expected:
-    route: *id053
-    no_requests: *id054
+    route: *id054
+    no_requests: *id055
     final_state: LISTENING
     reply_must:
     - kuch bhi change nahi hua
-  tags: *id055
+  tags: *id056

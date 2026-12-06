@@ -42,7 +42,8 @@ _DEVANAGARI = str.maketrans("०१२३४५६७८९", "0123456789")
 #: Values under these keys are masked whatever their content.
 SENSITIVE_KEYS = frozenset({
     "dob", "date_of_birth", "birth_date", "customer_dob",
-    "card_number", "card_no", "pan", "cvv", "cvc", "pin", "otp", "password",
+    "card_number", "card_no", "pan", "cvv", "cvc", "pin", "otp", "otp_code", "one_time_code",
+    "passcode", "password",
     "secret", "token", "api_key", "authorization",
     "account_number", "account_no", "beneficiary_account_number", "acct_no",
     "mobile", "phone", "mobile_number", "customer_mobile_number",
@@ -74,6 +75,14 @@ _DATE_MDY_WORDS = re.compile(
     re.IGNORECASE)
 _BIRTH_CUE = re.compile(r"(dob|date of birth|birth|born|janam|janm)", re.IGNORECASE)
 _CMS_REFERENCE = re.compile(r"^1000\d{10}$")
+# A one-time code the caller speaks: 4 to 8 digits (said as "483920" or "4 8 3 9 2 0") right after
+# a cue word. "pin code", "zip code", "IFSC code" and a code glued to letters are not one-time codes.
+_OTP_CUE = (r"(?:\botp\b|one[\s\-]?time|pass[\s\-]?code|verification\s+code|security\s+code"
+            r"|(?<!pin)(?<!pin )(?<!pin-)(?<!zip )(?<!postal )(?<!ifsc )(?<!promo )(?<!std )"
+            r"(?<!area )\bcode\b|ओटीपी|कोड)")
+_OTP = re.compile(_OTP_CUE + r"(?:\s+(?:is|was|are|hai|hain|ka|ki|ye|yeh|it's|its|the|my|your|मेरा|आपका|है|हैं|का|यह)){0,3}"
+                  r"[\s:=\-,.]*(?P<digits>(?<![A-Za-z0-9_])\d(?:[\s\-]?\d){3,7}(?![A-Za-z0-9_]))",
+                  re.IGNORECASE)
 
 
 def _digits(text: str) -> str:
@@ -112,6 +121,7 @@ def _find_spans(norm: str) -> list[tuple[int, int, str]]:
 
     take(_EMAIL, lambda m: f"{m.group(0)[0]}***@{m.group(0).split('@', 1)[1]}")
     take(_PAN, lambda m: "[PAN]")
+    take(_OTP, lambda m: norm[m.start():m.start("digits")] + "[OTP]")
     take(_DATE_ISO, lambda m: "[DOB]",
          check=lambda m: _birth_like(int(m.group(1)), norm[max(0, m.start() - 30):m.start()]))
     take(_DATE_NUMERIC, lambda m: "[DOB]",
@@ -151,7 +161,7 @@ def mask_text(text: Any) -> Any:
 #: Keys whose value is a credential or a birth date: never even a partial value.
 _REDACT_ENTIRELY = frozenset({
     "dob", "date_of_birth", "birth_date", "customer_dob", "cvv", "cvc", "pin", "otp",
-    "password", "secret", "token", "api_key", "authorization"})
+    "otp_code", "one_time_code", "passcode", "password", "secret", "token", "api_key", "authorization"})
 
 
 def _mask_by_key(key: str, value: Any) -> Any:

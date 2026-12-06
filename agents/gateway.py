@@ -413,8 +413,9 @@ class InProcessCmsGateway:
 
         # A wrong code comes back as a result, so this commit keeps the attempt count.
         with _uow() as session:
-            return OtpService(session).verify_email_change(
-                account_id, challenge_id, code, new_email)
+            otp = OtpService(session)
+            challenge_id = otp.resolve(account_id, challenge_id, new_email)
+            return otp.verify_email_change(account_id, challenge_id, code, new_email)
 
     def session_language(self, account_id: str, session_id: str | None,
                          message: str | None = None, requested: str | None = None) -> str:

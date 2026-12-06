@@ -3,7 +3,9 @@ security questions, one-time codes, task actions, callbacks, payment links, care
 
 Ported from the earlier single-file tool module: the behaviour is the same, but each tool is now
 registered with a contract and runs through the checkpoint (``agents.tools.registry``). They run in
-legacy mode, which only the outbound campaign agents may use until W10.
+legacy mode, which only the outbound campaign agents may use until W10. The two e-mail change
+code tools (``send_email_change_otp``, ``verify_email_change_otp``) also run in harness mode, for
+the servicing specialist: they read the call's scope and guard from the checkpoint context.
 """
 from __future__ import annotations
 from __future__ import annotations
@@ -533,36 +535,61 @@ def end_voice_call(reason: str = "COMPLETED") -> dict[str, Any]:
 
 
 
+def _call_guard() -> dict[str, Any] | None:
+    """The turn's care / confidence guard as the checkpoint context carries it (harness) or as
+    the legacy context variable does (outbound)."""
+    from agents.guardrails import guard_message
+    from agents.tools.context import current_context
+
+    guard = current_context().guard
+    return guard_message(guard) if guard else None
+
+
+def _call_account_mismatch(account_id: str | None) -> dict[str, Any] | None:
+    from agents.tools.context import current_context
+
+    current = current_context().account_id
+    if current and account_id != current:
+        return {"ok": False, "error": "ACCOUNT_MISMATCH",
+                "message": f"This call is about account {current} only."}
+    return None
+
+
 @tool("send_email_change_otp")
 def send_email_change_otp(account_id: str, new_email: str) -> dict[str, Any]:
-    """Text a 6-digit code to the customer's registered mobile to confirm a new e-mail.
+    """Text a 6-digit code to the caller's REGISTERED MOBILE (never to the new e-mail) to prove
+    the caller owns the change. Call it with the new e-mail the caller said, before logging
+    EMAIL_ADDRESS_CHANGE or CONTACT_UPDATE with an e-mail. Then ask the caller for the code and
+    call verify_email_change_otp with the challenge_id returned here. Never say the code."""
+    from agents.tools.context import current_context
 
-    Call this before logging EMAIL_ADDRESS_CHANGE. Ask the customer to read the
-    code back, then call verify_email_change_otp.
-    """
-    denied = _other_account(account_id) or _guard()
+    ctx = current_context()
+    denied = _call_account_mismatch(account_id) or _call_guard()
     if denied:
         return denied
     try:
-        res = DEFAULT_GATEWAY.issue_email_otp(account_id, new_email, CURRENT_AGENT_CODE.get())
+        res = DEFAULT_GATEWAY.issue_email_otp(account_id, new_email, ctx.agent_code)
     except ApiError as exc:
         return {"ok": False, "error": exc.code, "message": exc.message}
-    dev_code = res.pop("dev_code", None)  # never shown to the model
+    res.pop("dev_code", None)  # never shown to the model, a trace or a log
     DEFAULT_GATEWAY.record_voice_action(
-        CURRENT_VOICE_SESSION_ID.get(), action_type="VERIFICATION",
+        ctx.session_id, action_type="VERIFICATION",
         reference_type="OTP_CHALLENGE", reference_id=res["challenge_id"],
-        description=(f"E-mail change code sent to {res['sent_to']}"
-                     + (f" (test code {dev_code})" if dev_code else "")))
+        description=f"E-mail change code sent to {res['sent_to']}")
     return {"ok": True, **res,
             "next_step": "Ask the customer for the code, then call verify_email_change_otp."}
 
 
 @tool("verify_email_change_otp")
-def verify_email_change_otp(account_id: str, challenge_id: str, code: str,
-                            new_email: str) -> dict[str, Any]:
-    """Check the code the customer read back. On success, log EMAIL_ADDRESS_CHANGE
-    with parameters_json {"email": new_email, "otp_challenge_id": challenge_id}."""
-    denied = _other_account(account_id)
+def verify_email_change_otp(account_id: str, code: str, new_email: str,
+                            challenge_id: str = "") -> dict[str, Any]:
+    """Check the 6-digit code the caller read out (digits only) for the same new e-mail the code
+    was sent for. Leave challenge_id empty unless send_email_change_otp returned one in this
+    answer: the latest code sent for that e-mail is checked, and the result carries the real
+    challenge_id. It changes nothing yet. When ok, log EMAIL_ADDRESS_CHANGE with parameters_json
+    {"email": new_email, "otp_challenge_id": <the challenge_id returned here>}. When not ok, say
+    the code did not match and never log the request."""
+    denied = _call_account_mismatch(account_id)
     if denied:
         return denied
     try:
@@ -572,7 +599,7 @@ def verify_email_change_otp(account_id: str, challenge_id: str, code: str,
     if not res.get("verified"):
         return {"ok": False, "error": res["code"], "message": res["message"],
                 "attempts_left": res["attempts_left"]}
-    return {"ok": True, "verified": True, "challenge_id": challenge_id}
+    return {"ok": True, "verified": True, "challenge_id": res["challenge_id"]}
 
 
 def _task_tool(task_id: str, action, describe, *, protective: bool = False) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 code: CONTACT_UPDATE
 kind: request
-version: 1
+version: 2
 route_hint: change the registered mobile number (and the e-mail with it if given)
 intent: Change the registered mobile number, and the e-mail with it if the caller gives one.
 journeys:
@@ -17,6 +17,10 @@ required:
   source: caller
   optional: true
   ask: What is the new e-mail address, if you want that changed too?
+- field: otp_challenge_id
+  type: record_id
+  source: tool:verify_email_change_otp
+  optional: true
 - field: reason
   target: reason
   type: text
@@ -27,10 +31,19 @@ workflow:
   do: 'The transcript hides mobile numbers and e-mails (******3210): never use a masked value. Ask for the new number one
     digit at a time, exactly ten digits (ask again if not). Take an e-mail the same way, only if offered. E-mail alone is
     EMAIL_ADDRESS_CHANGE.'
+- step: send_code
+  tool: send_email_change_otp
+  do: 'Only when an e-mail is given: call send_email_change_otp with it. It texts a 6-digit code to the registered mobile.
+    Tell the caller it went to the mobile ending shown, ask for the code, finish NEED_INFO. Never say the code.'
+- step: verify_code
+  tool: verify_email_change_otp
+  do: 'When the caller says the code, call verify_email_change_otp with the digits and the same e-mail (leave challenge_id
+    empty); it returns the challenge_id. Wrong: say so and ask again, or send a new code; never raise the request until it
+    is verified.'
 - step: raise_request
   tool: log_service_request
-  do: Call log_service_request with CONTACT_UPDATE, parameters_json with the keys mobile (and email if given), and the reason
-    in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+  do: Call log_service_request with CONTACT_UPDATE, parameters_json with mobile, and with an e-mail also email and otp_challenge_id
+    (the id verify returned), and the reason in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
 - step: confirm
   who: harness
   do: Reads the request back from the stored arguments and waits for a clear yes.
@@ -47,6 +60,12 @@ decision_rules:
 - when: the caller asks what number is on record
   then: explain
   note: Never read it in full; say only the last four digits.
+- when: an e-mail is given and the code is wrong (OTP_WRONG_CODE)
+  then: ask
+  note: Say it did not match and ask again. Log nothing. A mobile-only change needs no code.
+- when: the code is locked, expired or used (OTP_LOCKED, OTP_EXPIRED, OTP_USED), or the caller says no code came
+  then: offer
+  note: Offer one new code; if refused again, hand off. Never raise the request without a verified code.
 confirmation:
   template: CONTACT_UPDATE
   variants:
@@ -77,6 +96,14 @@ examples:
   valid:
   - parameters:
       mobile: '9876543210'
+  - setup:
+    - email_otp_verified
+    parameters:
+      mobile: '9876543210'
+      email: new.address@example.com
+      otp_challenge_id: '{otp_challenge_id}'
+  invalid:
   - parameters:
       mobile: '9876543210'
       email: new.address@example.com
+    error: OTP_REQUIRED

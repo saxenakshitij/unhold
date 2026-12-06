@@ -312,8 +312,15 @@ class ServiceRequestService:
             from cms.services.otp import OtpService, normalise_email
 
             params["email"] = normalise_email(params["email"])
-            OtpService(self.session).consume_email_change(
-                account.account_id, params.get("otp_challenge_id"), params["email"])
+            otp = OtpService(self.session)
+            if strict:
+                # a dry run (voice pre-flight, read-back, validate): the code must be good
+                # but stays unspent; only the request that is really created uses it up
+                otp.check_email_change(
+                    account.account_id, params.get("otp_challenge_id"), params["email"])
+            else:
+                otp.consume_email_change(
+                    account.account_id, params.get("otp_challenge_id"), params["email"])
             params["email_verified_by"] = "OTP"
         if code == "DOMESTIC_INTL_USAGE":
             scope = str(params.get("scope") or "").upper()

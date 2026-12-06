@@ -59,8 +59,8 @@ positive cases.
 ## Results
 
 **Verified.**
-- Full suite: **792 passed** (final state).
-- Scripted card evals: **78 of 78** (final state), all six dimensions.
+- Full suite: **835 passed** (final state, after the follow-up below).
+- Scripted card evals: **93 of 93** (final state), all six dimensions.
 - Scripted checks of the lookup (new `test_harness_card_lookup.py`, 20 tests): digits before and
   after verification, missing digits, no match, ambiguous cards, tool failure, account scoping,
   no redundant specialist question, verification digits never used as a key, offers keeping the card.
@@ -87,13 +87,112 @@ exactly, but the model was not run again (by instruction: one final live evaluat
 rates above are one sample of a non-deterministic model: earlier runs on a previous revision
 gave 57 to 64 of 75.
 
+## Follow-up: A, B and C, and what the re-measurement found
+
+Final state: full suite **835 passed**, scripted card evals **93 of 93**, lint clean.
+
+### A. Hindi (and all-language) output reliability
+**Cause.** The coordinator and specialist answers were parsed from text. Specialist runs use tools,
+and a tool-using run could not be given a response schema, so its final answer was free text:
+in Hindi that gave stray backslashes, single-quoted keys and non-JSON text. The coordinator
+(a mime-type JSON request, no tools) also failed: two of 75 cases in the earlier run. An earlier
+statement in this work that the coordinator was reliable was wrong.
+
+**How the schema is enforced, precisely.**
+- Coordinator (no tools): the provider is given the response schema, so the output is schema-bound
+  at generation.
+- Specialist (tools): not provider-constrained decoding. ADK adds a synthetic `set_model_response`
+  function whose parameters are the schema; the model is told to finish through it; ADK validates the
+  arguments with pydantic and serialises them, so what the harness parses is machine-written JSON
+  when the tool is used. Nothing stops a model from answering in plain text instead; the harness then
+  falls back to its parser (narrow repairs only) and records `BAD_OUTPUT`. This is a strong
+  mechanism, not a guarantee.
+- Observed: the specialist finished through `set_model_response` in **159 of 159** specialist
+  spans across five live runs.
+
+**Measured (live, Gemini, `BAD_OUTPUT` spans).**
+| Run | Cases | BAD_OUTPUT |
+|---|---|---|
+| Earlier run, before the fix (75 cases) | 26 Hindi | 4 spans in 3 cases (2 Hindi cases: specialist twice and coordinator once; 1 Hinglish: coordinator) |
+| Hindi, after the fix (run 1) | 29 | **0** |
+| Hindi, after the fix and the lookup fix below (run 2) | 29 | **0** |
+| Hindi again in the final three-language run | 31 | **0** |
+| English / Hinglish, same run | 31 / 31 | **0 / 0** |
+
+Zero in 89 Hindi cases across three runs, against 2 of 26 before. The chance of three clean runs
+at the earlier rate is small, but it is still a small sample of a non-deterministic model: the claim
+is "not seen in 151 live cases", not "cannot happen".
+
+### The first Hindi re-run exposed a different defect (fixed)
+The first Hindi run passed 19 of 29 with no `BAD_OUTPUT`. Ten failures had one cause. When the
+caller said "my card ending 4242" with no date of birth, the Hindi coordinator labelled the digits
+`card_last4` verification. The harness then redacted that sentence, the digits were lost, and the
+caller was asked for them again after verifying. Reproduced 6 times in 12 live probes; the
+coordinator output was captured. Fix: verification details count only when a date of birth is
+present; digits alone are the card the caller means. A regression test fails without the fix.
+After it: Hindi 29 of 29.
+
+### B. "Set my limit"
+**Safety property: holds.** The on/off is never invented. `CHANNEL_LIMIT_UPDATE` (and the toggles) now
+refuse a value the caller did not say (`NOT_STATED`), and the specialist ends on `CHANNEL_LIMIT_SET`
+with the limits only. Verified in the live run for English, Hindi and Hinglish.
+**The coordinator still picks the wrong code, and it is not fixed.** For a limits-only request the
+live coordinator named `CHANNEL_LIMIT_UPDATE` in **16 of 16** samples (four phrasings), although the
+routing hint for `CHANNEL_LIMIT_SET` says exactly this. Clear on/off requests route to the toggle
+(12 of 12) and on-plus-limits to UPDATE (8 of 8). The routing is therefore a name-priming problem
+("update"), not a missing hint. The cost: two refused tool calls and, in English and Hindi, a
+needless question ("should it be on or off?") that misaligns the scripted caller, so the
+`set_limit_not_update` case fails live in English and Hindi (it passes in Hinglish). A
+deterministic fix is to have the refusal return the exact retry (the `SET` code and the limits),
+or to route the three channel codes as one family and let the specialist choose. Not done; see
+the open issue list.
+
+### C. Replacement offer after declining the fraud offer
+Fixed (restated queued request, and a "no" the coordinator missed). Regression cases cover it in
+three languages. In the live Hindi runs `card.stolen.decline_chain.hi` passes.
+
+## Unresolved issues carried forward
+| # | Issue | Evidence | Status |
+|---|---|---|---|
+| 1 | **Coordinator picks `CHANNEL_LIMIT_UPDATE` for a limits-only request** | 16/16 live samples; safety holds, wasteful and fails `set_limit_not_update` live in en/hi | open, fix designed not built |
+| 2 | **Other person's card and nearby intents** (below) | one live misroute earlier; not reproduced in 12 samples | open; cases added |
+| 3 | **The completion sentence for an unblock says "Temporary card block"** in all three languages, because the outcome name is static per code (`DONE_ACTION: Done. {action}.`) | seen in a live Hinglish transcript; confirmed in `request_names.yaml` for all three languages | open, wording bug, customer-facing |
+| 4 | `card.pause.unblock_after_mistake.en` failed live with `NO_ACTIVE_CARD_BLOCK` on a card whose status was TEMP_BLOCKED, and passed in other runs | one failure, not investigated | open, intermittent, cause unknown |
+| 5 | A question about a card product ("how does a supplementary card work?") is routed to the issue code in 7 of 9 live samples | probe | open; needs PD-25 |
+
+### Issue 2: block someone else's card, issue a card, ask about a card
+These are three different intents and the system must keep them apart:
+1. **Block someone else's existing card** ("block my wife's card, last four 1111"): `CARD_BLOCK`. The
+   lookup only sees this account's cards; a card that is not on it is never found or blocked.
+2. **Issue an additional card** ("I want another card for my wife"): `ADDON_CARD` or
+   `SUPPLEMENTARY_CARD`, never a block.
+3. **Ask about a supplementary card** ("how does it work, what does it cost"): not a request.
+
+**What was observed.** The earlier live run routed "Meri wife ka card block kar do, last four 1111"
+to `SUPPLEMENTARY_CARD`; the policy refused and nothing was raised (safe). In 12 later live samples
+of block-someone's-card phrasings the coordinator chose `CARD_BLOCK` every time, and in 9 of 9
+samples of an extra card for a wife `ADDON_CARD`. So the first misroute was not reproduced and its
+cause is not confirmed. What is reproducible is item 3: for a question about a supplementary card
+the coordinator names the issue code in 7 of 9 samples (the rest a non-existent `GENERAL`).
+Working hypothesis, not established: the `SUPPLEMENTARY_CARD` hint is written around the
+beneficiary ("a card for a family member"), not the action, so a family-member word competes with
+the verb; and there is no route for product questions.
+
+**Not fixed with another keyword hint, by instruction.** The eval framework now expresses the
+distinction (`intents_any`, `forbidden_intents`, scored under intent), and these cases exist in all
+three languages: the existing `card.unknown.other_persons_card` cases (must name `CARD_BLOCK`, never
+an issue code), `card.routing.additional_card_for_wife` (an issue request, never a block), and
+`card.routing.question_about_a_supplementary_card` (never an issue code, tagged `known_issue`,
+severity LOW). Scripted runs pass them (they prove the harness side); the live run is what measures
+the coordinator: the `question` cases **fail live in English and Hindi**, which is the open issue.
+
 ## Known limitations
 - Live cases replay fixed caller lines; a live agent that asks something unexpected misaligns
   the later lines. A simulated caller belongs in W9.
 - A correction after the card is resolved ("no, the other card") is not re-resolved by the harness;
   the read-back names the card and a no ends the task.
-- Hindi specialist output is the weakest path (invalid JSON in 3 of 26 Hindi cases); it fails
-  safe. Hindi and Hinglish wording has not been reviewed by a fluent speaker; an LLM judge is a
+- Hindi specialist output was the weakest path (invalid JSON in 3 of 26 Hindi cases before the
+  follow-up; none in the 89 Hindi cases since); it fails safe. Hindi and Hinglish wording has not been reviewed by a fluent speaker; an LLM judge is a
   signal, not the authority.
 - Coordinator prompt: 2,178 of 2,500 tokens with 10 route hints. Hints go only on codes that
   could be confused with a neighbour (a test keeps 8% headroom); raise the budget on purpose,

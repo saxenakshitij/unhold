@@ -45,5 +45,12 @@ not leave the card to the specialist. When the caller has said the last four dig
 looks the card up through the same tool checkpoint and hands the result over; with no digits it
 asks once; with no match or several it asks. See `docs/reports/w6-slice2-card-specialist.md`.
 
+**Values the caller must state.** A required field can be marked `must_be_stated` with an
+`if_not_stated` message. It is for choices the agent must never assume, such as the on/off of a
+channel. The tool checkpoint refuses the request (`NOT_STATED`) unless the caller's own words on
+this call contain a cue (`lexicon.mentions_on_off`, in English, Hindi and Hinglish), and returns
+the message to the specialist ("only limits were asked: use CHANNEL_LIMIT_SET, otherwise ask whether
+it should be on or off"). The enforcement is deterministic; the prompt only tells the model why.
+
 Field reference: see the schema. Placeholders in examples (`{card_id}`) are filled from the
 test account.

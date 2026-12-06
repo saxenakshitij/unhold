@@ -158,16 +158,24 @@ def ensure_seeded(*, bind=None, force_workflows: bool = False) -> dict[str, Any]
         summary["voice_agents_seeded"] = _ensure_voice_agents(session)
         summary["block_codes_added"] = _ensure_block_codes(session)
 
-    # Phase 2: Canonical simulation workflows across all configured programs
+    # Phase 2: Canonical simulation workflows (10 cases each + sample Service Requests)
+    import os
+    cases_per_wf = int(os.getenv("CMS_CASES_PER_WORKFLOW", "10"))
     with session_scope() as session:
         if is_postgres:
             session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
         has_accounts = (session.scalar(select(func.count(Account.account_id))) or 0) > 0
         if force_workflows or not has_accounts:
-            logger.info("Seeding canonical simulation workflows across all configured programs...")
-            wf_res = run_all_seeded_workflows(session, clean_first=force_workflows, actor="bootstrap")
+            logger.info("Seeding %d cases per canonical simulation workflow across all configured programs...", cases_per_wf)
+            wf_res = run_all_seeded_workflows(
+                session,
+                clean_first=force_workflows,
+                cases_per_workflow=cases_per_wf,
+                actor="bootstrap",
+            )
             summary["workflows_run"] = int(wf_res.get("workflows_run") or 0)
             summary["programs_covered"] = int(wf_res.get("programs_covered") or 0)
+            summary["service_requests_seeded"] = int(wf_res.get("service_requests_seeded") or 0)
             for c in session.scalars(select(Customer).where(Customer.customer_dob.is_(None))):
                 seed_val = sum(ord(ch) for ch in (c.customer_full_name or c.customer_id or "cust"))
                 c.customer_dob = date(

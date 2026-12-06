@@ -19,25 +19,53 @@ _LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
 
 
 def detect_session_language(turns: list[VoiceTurn]) -> str | None:
-    """Return the dominant language spoken by the customer across a session's turns."""
-    counts: Counter[str] = Counter()
-    last_seen: dict[str, int] = {}
+    """Return the dominant language of a call across customer turns (and post-greeting
+    agent turns when customer STT uses an ambiguous script like Devanagari for Punjabi)."""
+    cust_counts: Counter[str] = Counter()
+    cust_last: dict[str, int] = {}
+    agent_counts: Counter[str] = Counter()
+    agent_last: dict[str, int] = {}
+    seen_customer = False
+
     for idx, t in enumerate(turns):
-        if (t.speaker or "").upper() != "CUSTOMER":
-            continue
+        spk = (t.speaker or "").upper()
         text = (t.text or "").strip()
         if not text:
             continue
         code = languages.detect(text)
         if not code and len(_LATIN_WORD.findall(text)) >= 2:
             code = "en"
-        if code:
-            counts[code] += 1
-            last_seen[code] = idx
-    if not counts:
-        return None
-    # Highest turn count wins; break ties by most recently spoken language in the call
-    return max(counts.keys(), key=lambda c: (counts[c], last_seen[c]))
+        if not code:
+            continue
+        if spk == "CUSTOMER":
+            seen_customer = True
+            cust_counts[code] += 1
+            cust_last[code] = idx
+        elif spk == "AGENT" and seen_customer:
+            # Post-greeting agent replies reflect the actual language the conversation
+            # settled into (and Gemini output transcription often uses native Gurmukhi/
+            # Tamil/etc. even when input STT falls back to Devanagari).
+            agent_counts[code] += 1
+            agent_last[code] = idx
+
+    # If post-greeting agent turns clearly used a distinct regional language (e.g. Punjabi
+    # Gurmukhi 'pa') while customer STT fell back to generic Devanagari ('hi'), prefer it.
+    distinct_regional = {"pa", "mr", "bgc", "bn", "ta", "te", "kn"}
+    if agent_counts:
+        top_agent = max(agent_counts.keys(), key=lambda c: (agent_counts[c], agent_last[c]))
+        if top_agent in distinct_regional:
+            top_cust = (
+                max(cust_counts.keys(), key=lambda c: (cust_counts[c], cust_last[c]))
+                if cust_counts else None
+            )
+            if top_cust in (None, "hi", "hinglish", "en"):
+                return top_agent
+
+    if cust_counts:
+        return max(cust_counts.keys(), key=lambda c: (cust_counts[c], cust_last[c]))
+    if agent_counts:
+        return max(agent_counts.keys(), key=lambda c: (agent_counts[c], agent_last[c]))
+    return None
 
 
 class PreferenceService:

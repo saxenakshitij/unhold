@@ -16,6 +16,8 @@ from cms.core.config import BASE_DIR
 
 JOURNEYS_DIR = BASE_DIR / "specs" / "journeys"
 LANGUAGE_KEYS = ("en", "hi", "hinglish")
+#: pseudo-intents the coordinator handles itself
+SPECIAL_CODES = {"GREETING", "GENERAL", "CLOSING", "HUMAN"}
 _ID = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
 
 
@@ -60,7 +62,10 @@ def problems(agent: str) -> list[str]:
             if not said.get(lang):
                 found.append(f"{jid}: no example in {lang}")
         for code in j.get("codes", []):
-            if code not in BY_CODE:
+            if agent == "coordinator":                 # it routes: any catalogue code, or a special one
+                if code not in BY_CODE and code not in SPECIAL_CODES:
+                    found.append(f"{jid}: unknown code {code}")
+            elif code not in BY_CODE:
                 found.append(f"{jid}: unknown code {code}")
             elif code not in owned and BY_CODE[code].category != "COMPLAINT":
                 found.append(f"{jid}: {code} is not owned by {agent}")

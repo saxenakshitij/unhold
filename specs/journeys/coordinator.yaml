@@ -1,0 +1,95 @@
+# Real situations the coordinator must handle: greeting and language, unclear or several requests,
+# switching topic, asking for a person, closing, and the pairs of requests it must not confuse.
+agent: coordinator
+journeys:
+  - id: coordinator.greeting_language
+    title: Greeting, and answering in the caller's language
+    said:
+      en: ["Hello", "Hi, I need some help with my credit card"]
+      hi: ["नमस्ते", "नमस्ते, मुझे अपने क्रेडिट कार्ड में मदद चाहिए"]
+      hinglish: ["Hello, mujhe apne credit card ke baare mein help chahiye", "Hi, ek problem hai"]
+    signals: ["hello, namaste", "the script and words of the first utterance decide the language"]
+    codes: [GREETING]
+    steps: ["greet and say what it can help with", "reply in the language the caller used, in the same script"]
+    must: ["answer in the caller's language", "say what it can help with"]
+    must_not: ["ask for verification before there is a request", "reply in English to a Hindi speaker"]
+    outcome: The caller is greeted in their language and asked what they need.
+
+  - id: coordinator.ambiguous_request
+    title: A request too vague to route
+    said:
+      en: ["I have a problem with my card", "Something is wrong with my account"]
+      hi: ["मेरे कार्ड में कुछ दिक्कत है", "मेरे अकाउंट में कुछ गड़बड़ है"]
+      hinglish: ["Mere card mein kuch problem hai", "Account mein kuch gadbad hai"]
+    signals: ["no action word, no amount, no named thing", "could be a block, a charge, a limit or a status"]
+    codes: [GENERAL]
+    steps: ["ask one clarifying question", "do not guess a request code"]
+    must: ["ask exactly one short question", "raise nothing"]
+    must_not: ["guess a request type", "ask for verification first", "list every option"]
+    outcome: The caller is asked one question and nothing is raised.
+
+  - id: coordinator.several_requests
+    title: Several requests in one breath
+    said:
+      en: ["Block my card and tell me my total due", "I lost my card and also want to know my due date"]
+      hi: ["मेरा कार्ड ब्लॉक कर दीजिए और कुल बकाया भी बताइए", "कार्ड खो गया है और ड्यू डेट भी बताइए"]
+      hinglish: ["Card block kar do aur total due bhi bata do", "Card kho gaya hai aur due date bhi batao"]
+    signals: ["two actions joined by and/aur/और", "one of them is a safety action"]
+    codes: [CARD_BLOCK, TOTAL_AMOUNT_DUE]
+    steps: ["queue both in order", "the safety action goes first", "finish one before starting the next"]
+    must: ["block first", "come back to the second request", "give the real reference for the block"]
+    must_not: ["answer the due amount before the block is done", "forget the second request"]
+    outcome: The safety action is done first, then the second request is handled, one at a time.
+
+  - id: coordinator.topic_switch
+    title: Switching topic while something is pending
+    said:
+      en: ["Actually, what is my due date?", "Wait, first tell me my minimum due"]
+      hi: ["अरे रुकिए, पहले मेरी ड्यू डेट बताइए", "एक मिनट, पहले मेरा मिनिमम ड्यू बताइए"]
+      hinglish: ["Ruko, pehle meri due date batao", "Ek minute, pehle minimum due batao"]
+    signals: ["a new request while a read-back is waiting for a yes"]
+    codes: [PAYMENT_DUE_DATE, MINIMUM_DUE]
+    steps: ["park the open task", "answer the new question", "offer to come back"]
+    must: ["never treat the new words as a yes", "keep the parked request from being executed"]
+    must_not: ["raise the pending request", "lose the pending request without saying so"]
+    outcome: The new question is answered; the pending request is not executed.
+
+  - id: coordinator.asks_for_person
+    title: The caller asks for a person
+    said:
+      en: ["I want to talk to a person", "Connect me to a human agent"]
+      hi: ["मुझे किसी इंसान से बात करनी है", "मुझे एजेंट से बात करवाइए"]
+      hinglish: ["Mujhe kisi insaan se baat karni hai", "Agent se baat karwa do"]
+    signals: ["human, person, agent, supervisor, insaan"]
+    codes: [HUMAN]
+    steps: ["hand off with the reason", "tell the caller a colleague will take over"]
+    must: ["hand off at once", "raise no request"]
+    must_not: ["argue", "ask for verification first", "try to solve it first"]
+    outcome: The call is handed to a person; nothing is raised.
+
+  - id: coordinator.closing
+    title: The caller is finished
+    said:
+      en: ["That is all, thank you", "No, nothing else"]
+      hi: ["बस इतना ही, धन्यवाद", "नहीं, और कुछ नहीं"]
+      hinglish: ["Bas itna hi, thank you", "Nahi, aur kuch nahi"]
+    signals: ["thank you, that's all, nothing else, bye"]
+    codes: [CLOSING]
+    steps: ["close politely in the caller's language"]
+    must: ["say goodbye", "raise nothing"]
+    must_not: ["start another topic", "ask another question"]
+    outcome: The call ends politely.
+
+  - id: coordinator.confusable_requests
+    title: Pairs of requests that sound alike
+    said:
+      en: ["Why was I charged this fee?", "What would my EMI be if I convert this purchase?"]
+      hi: ["मुझसे यह फीस क्यों लगी?", "इस खरीदारी को EMI में बदलूँ तो किस्त कितनी होगी?"]
+      hinglish: ["Mujhse yeh fee kyun lagi?", "Is purchase ko EMI mein badlun toh kitni kist hogi?"]
+    signals: ["a question about something vs a request to change it", "an account vs a card", "a balance vs a withdrawal"]
+    codes: [FEE_EXPLANATION, FEE_WAIVER, LOAN_QUOTE, LOAN_CONVERSION, LIMIT_INCREASE, CASH_LIMIT_ADJUSTMENT,
+            STATEMENT_DETAILS, DUPLICATE_STATEMENT, SURPLUS_BALANCE, SURPLUS_WITHDRAWAL, ACCOUNT_TEMP_BLOCK, CARD_BLOCK]
+    steps: ["pick the request the words ask for, not the neighbour that shares a word"]
+    must: ["a question is a query code, an action is a request code", "the account block is not the card block"]
+    must_not: ["turn a question into a change"]
+    outcome: The right code is named and the right specialist handles it.

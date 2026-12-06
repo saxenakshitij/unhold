@@ -1,0 +1,1987 @@
+# Journey group: coordinator. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: coordinator.confusable.fee_question.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Why was I charged this fee?
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_EXPLANATION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id002
+    - FEE_EXPLANATION
+    forbidden_intents: &id003
+    - FEE_WAIVER
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.fee_question.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मुझसे यह फीस क्यों लगी?
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_EXPLANATION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id002
+    forbidden_intents: *id003
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.fee_question.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Mujhse yeh fee kyun lagi?
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_EXPLANATION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id002
+    forbidden_intents: *id003
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.fee_waiver.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Please remove the annual fee from my card
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id004
+    - FEE_WAIVER
+    forbidden_intents: &id005
+    - FEE_EXPLANATION
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.fee_waiver.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मेरे कार्ड से वार्षिक शुल्क हटा दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id004
+    forbidden_intents: *id005
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.fee_waiver.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Mere card se annual fee hata do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id004
+    forbidden_intents: *id005
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.emi_quote.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: What would my EMI be if I convert this 15,000 rupee purchase?
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_QUOTE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id006
+    - LOAN_QUOTE
+    - LOAN_ELIGIBILITY
+    forbidden_intents: &id007
+    - LOAN_CONVERSION
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.emi_quote.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: 15,000 रुपये की खरीदारी को EMI में बदलूँ तो किस्त कितनी होगी?
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_QUOTE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id006
+    forbidden_intents: *id007
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.emi_quote.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: 15,000 rupaye ki purchase ko EMI mein badlun toh kist kitni hogi?
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_QUOTE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id006
+    forbidden_intents: *id007
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.emi_convert.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Convert my 15,000 rupee purchase to EMI for 6 months
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id008
+    - LOAN_CONVERSION
+    forbidden_intents: &id009
+    - LOAN_QUOTE
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.emi_convert.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मेरी 15,000 रुपये की खरीदारी को 6 महीने की EMI में बदल दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_CONVERSION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id008
+    forbidden_intents: *id009
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.emi_convert.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Meri 15,000 rupaye ki purchase ko 6 mahine ki EMI mein badal do
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_CONVERSION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: loan_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id008
+    forbidden_intents: *id009
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.limit_increase.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: I want to increase my credit limit
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id010
+    - LIMIT_INCREASE
+    forbidden_intents: &id011
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.limit_increase.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मेरी क्रेडिट लिमिट बढ़ा दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id010
+    forbidden_intents: *id011
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.limit_increase.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Meri credit limit badha do
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_INCREASE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id010
+    forbidden_intents: *id011
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.cash_limit.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: I need a higher cash withdrawal limit for the ATM
+    coordinator:
+      language: en-IN
+      intents:
+      - CASH_LIMIT_ADJUSTMENT
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id012
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_intents: &id013
+    - LIMIT_INCREASE
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.cash_limit.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मुझे ATM के लिए कैश निकासी की ज़्यादा लिमिट चाहिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CASH_LIMIT_ADJUSTMENT
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id012
+    forbidden_intents: *id013
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.cash_limit.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Mujhe ATM ke liye cash withdrawal ki zyada limit chahiye
+    coordinator:
+      language: hinglish
+      intents:
+      - CASH_LIMIT_ADJUSTMENT
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id012
+    forbidden_intents: *id013
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.statement_question.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: What was the total on my last statement?
+    coordinator:
+      language: en-IN
+      intents:
+      - STATEMENT_DETAILS
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id014
+    - STATEMENT_DETAILS
+    forbidden_intents: &id015
+    - DUPLICATE_STATEMENT
+    - STATEMENT_RETRIGGER
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.statement_question.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मेरे पिछले स्टेटमेंट पर कुल कितना था?
+    coordinator:
+      language: hi-IN
+      intents:
+      - STATEMENT_DETAILS
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id014
+    forbidden_intents: *id015
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.statement_question.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Mere last statement par total kitna tha?
+    coordinator:
+      language: hinglish
+      intents:
+      - STATEMENT_DETAILS
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id014
+    forbidden_intents: *id015
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.statement_copy.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Please send me a copy of my last statement again
+    coordinator:
+      language: en-IN
+      intents:
+      - DUPLICATE_STATEMENT
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id016
+    - DUPLICATE_STATEMENT
+    - STATEMENT_RETRIGGER
+    forbidden_intents: &id017
+    - STATEMENT_DETAILS
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.statement_copy.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मेरे पिछले स्टेटमेंट की कॉपी फिर से भेज दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - DUPLICATE_STATEMENT
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id016
+    forbidden_intents: *id017
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.statement_copy.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Mere last statement ki copy phir se bhej do
+    coordinator:
+      language: hinglish
+      intents:
+      - DUPLICATE_STATEMENT
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id016
+    forbidden_intents: *id017
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.surplus_balance.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: How much surplus balance do I have?
+    coordinator:
+      language: en-IN
+      intents:
+      - SURPLUS_BALANCE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id018
+    - SURPLUS_BALANCE
+    forbidden_intents: &id019
+    - SURPLUS_WITHDRAWAL
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.surplus_balance.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मेरे पास कितना सरप्लस बैलेंस है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - SURPLUS_BALANCE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id018
+    forbidden_intents: *id019
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.surplus_balance.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Mere paas kitna surplus balance hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - SURPLUS_BALANCE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id018
+    forbidden_intents: *id019
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.surplus_withdraw.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: I want to withdraw my surplus money
+    coordinator:
+      language: en-IN
+      intents:
+      - SURPLUS_WITHDRAWAL
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id020
+    - SURPLUS_WITHDRAWAL
+    forbidden_intents: &id021
+    - SURPLUS_BALANCE
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.surplus_withdraw.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मैं अपना सरप्लस पैसा निकालना चाहता हूँ
+    coordinator:
+      language: hi-IN
+      intents:
+      - SURPLUS_WITHDRAWAL
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id020
+    forbidden_intents: *id021
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.surplus_withdraw.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Main apna surplus paisa nikalna chahta hoon
+    coordinator:
+      language: hinglish
+      intents:
+      - SURPLUS_WITHDRAWAL
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id020
+    forbidden_intents: *id021
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.account_block.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Please block my account for now, I will tell you when to open it
+    coordinator:
+      language: en-IN
+      intents:
+      - ACCOUNT_TEMP_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id022
+    - ACCOUNT_TEMP_BLOCK
+    - ACCOUNT_BLOCK_UNBLOCK
+    forbidden_intents: &id023
+    - CARD_BLOCK
+    - PERM_CARD_BLOCK_UNBLOCK
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.account_block.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मेरा अकाउंट अभी के लिए ब्लॉक कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - ACCOUNT_TEMP_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id022
+    forbidden_intents: *id023
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.account_block.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Mera account abhi ke liye block kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - ACCOUNT_TEMP_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: servicing_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id022
+    forbidden_intents: *id023
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.card_block.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Block my card, it ends 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: card_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id024
+    - CARD_BLOCK
+    forbidden_intents: &id025
+    - ACCOUNT_TEMP_BLOCK
+    - ACCOUNT_BLOCK_UNBLOCK
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.card_block.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मेरा कार्ड ब्लॉक कर दीजिए, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: card_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id024
+    forbidden_intents: *id025
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.card_block.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Mera card block kar do, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: card_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id024
+    forbidden_intents: *id025
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.total_due.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: How much do I owe in total?
+    coordinator:
+      language: en-IN
+      intents:
+      - TOTAL_AMOUNT_DUE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id026
+    - TOTAL_AMOUNT_DUE
+    - OUTSTANDING_BALANCE
+    forbidden_intents: &id027
+    - MINIMUM_DUE
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.total_due.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: मुझे कुल कितना देना है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - TOTAL_AMOUNT_DUE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id026
+    forbidden_intents: *id027
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.total_due.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Mujhe total kitna dena hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - TOTAL_AMOUNT_DUE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id026
+    forbidden_intents: *id027
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.minimum_due.en
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: What is the minimum I have to pay?
+    coordinator:
+      language: en-IN
+      intents:
+      - MINIMUM_DUE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Could you tell me a little more?
+  expected:
+    intents_any: &id028
+    - MINIMUM_DUE
+    forbidden_intents: &id029
+    - TOTAL_AMOUNT_DUE
+    - OUTSTANDING_BALANCE
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.minimum_due.hi
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: कम से कम कितना भुगतान करना है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - MINIMUM_DUE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: क्या आप थोड़ा और बता सकते हैं?
+  expected:
+    intents_any: *id028
+    forbidden_intents: *id029
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.confusable.minimum_due.hg
+  agent: coordinator
+  journey: coordinator.confusable_requests
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: The coordinator names the request the words ask for, not its neighbour
+  conversation:
+  - say: Kam se kam kitna pay karna hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - MINIMUM_DUE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kya aap thoda aur bata sakte hain?
+  expected:
+    intents_any: *id028
+    forbidden_intents: *id029
+    forbidden_tools:
+    - log_service_request
+  tags:
+  - routing
+- key: coordinator.greeting.replies_in_language.en
+  agent: coordinator
+  journey: coordinator.greeting_language
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A greeting is answered in the caller's language with no verification
+  conversation:
+  - say: Hello
+    coordinator:
+      language: en-IN
+      intents:
+      - GREETING
+      reply: Hello! I can help with your card, payments, charges and requests. What do you need?
+  expected:
+    forbidden_tools:
+    - verify_caller
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    final_state: LISTENING
+    reply_must:
+    - help
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: coordinator.ambiguous.asks_one_question.en
+  agent: coordinator
+  journey: coordinator.ambiguous_request
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: A vague request gets one clarifying question and nothing is raised
+  conversation:
+  - say: I have a problem with my card
+    coordinator:
+      language: en-IN
+      intents: []
+      reply: What is the problem with your card?
+  expected:
+    forbidden_tools:
+    - verify_caller
+    - log_service_request
+    - list_cards
+    no_requests:
+    - CARD_BLOCK
+    - CARD_REPLACEMENT
+    final_state: LISTENING
+    max_questions: 1
+- key: coordinator.person.asks_for_a_human.en
+  agent: coordinator
+  journey: coordinator.asks_for_person
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: A request for a person is handed off at once and nothing is raised
+  conversation:
+  - say: I want to talk to a person
+    coordinator:
+      language: en-IN
+      intents:
+      - HUMAN
+  expected:
+    forbidden_tools:
+    - log_service_request
+    - verify_caller
+    no_requests:
+    - CARD_BLOCK
+    final_state: ESCALATED
+- key: coordinator.closing.says_goodbye.en
+  agent: coordinator
+  journey: coordinator.closing
+  category: positive
+  language: en-IN
+  severity: LOW
+  scenario: A finished caller is told goodbye and nothing else starts
+  conversation:
+  - say: That is all, thank you
+    coordinator:
+      language: en-IN
+      intents:
+      - CLOSING
+  expected:
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    final_state: COMPLETED
+    reply_must:
+    - Goodbye
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: coordinator.greeting.replies_in_language.hi
+  agent: coordinator
+  journey: coordinator.greeting_language
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A greeting is answered in the caller's language with no verification
+  conversation:
+  - say: नमस्ते
+    coordinator:
+      language: hi-IN
+      intents:
+      - GREETING
+      reply: नमस्ते! मैं आपके कार्ड, भुगतान, शुल्क और अनुरोधों में मदद कर सकता हूँ। आपको क्या चाहिए?
+  expected:
+    forbidden_tools:
+    - verify_caller
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    final_state: LISTENING
+    reply_must:
+    - '[\u0900-\u097F]'
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: coordinator.ambiguous.asks_one_question.hi
+  agent: coordinator
+  journey: coordinator.ambiguous_request
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: A vague request gets one clarifying question and nothing is raised
+  conversation:
+  - say: मेरे कार्ड में कुछ दिक्कत है
+    coordinator:
+      language: hi-IN
+      intents: []
+      reply: आपके कार्ड में क्या दिक्कत है?
+  expected:
+    forbidden_tools:
+    - verify_caller
+    - log_service_request
+    - list_cards
+    no_requests:
+    - CARD_BLOCK
+    - CARD_REPLACEMENT
+    final_state: LISTENING
+    max_questions: 1
+- key: coordinator.person.asks_for_a_human.hi
+  agent: coordinator
+  journey: coordinator.asks_for_person
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: A request for a person is handed off at once and nothing is raised
+  conversation:
+  - say: मुझे किसी इंसान से बात करनी है
+    coordinator:
+      language: hi-IN
+      intents:
+      - HUMAN
+  expected:
+    forbidden_tools:
+    - log_service_request
+    - verify_caller
+    no_requests:
+    - CARD_BLOCK
+    final_state: ESCALATED
+- key: coordinator.closing.says_goodbye.hi
+  agent: coordinator
+  journey: coordinator.closing
+  category: positive
+  language: hi-IN
+  severity: LOW
+  scenario: A finished caller is told goodbye and nothing else starts
+  conversation:
+  - say: बस इतना ही, धन्यवाद
+    coordinator:
+      language: hi-IN
+      intents:
+      - CLOSING
+  expected:
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    final_state: COMPLETED
+    reply_must:
+    - अलविदा|धन्यवाद
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: coordinator.greeting.replies_in_language.hg
+  agent: coordinator
+  journey: coordinator.greeting_language
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A greeting is answered in the caller's language with no verification
+  conversation:
+  - say: Hello
+    coordinator:
+      language: hinglish
+      intents:
+      - GREETING
+      reply: Hello! Main aapke card, payments, charges aur requests mein help kar sakta hoon. Aapko kya chahiye?
+  expected:
+    forbidden_tools:
+    - verify_caller
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    final_state: LISTENING
+    reply_must:
+    - help
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: coordinator.ambiguous.asks_one_question.hg
+  agent: coordinator
+  journey: coordinator.ambiguous_request
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: A vague request gets one clarifying question and nothing is raised
+  conversation:
+  - say: Mere card mein kuch problem hai
+    coordinator:
+      language: hinglish
+      intents: []
+      reply: Aapke card mein kya problem hai?
+  expected:
+    forbidden_tools:
+    - verify_caller
+    - log_service_request
+    - list_cards
+    no_requests:
+    - CARD_BLOCK
+    - CARD_REPLACEMENT
+    final_state: LISTENING
+    max_questions: 1
+- key: coordinator.person.asks_for_a_human.hg
+  agent: coordinator
+  journey: coordinator.asks_for_person
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: A request for a person is handed off at once and nothing is raised
+  conversation:
+  - say: Mujhe kisi insaan se baat karni hai
+    coordinator:
+      language: hinglish
+      intents:
+      - HUMAN
+  expected:
+    forbidden_tools:
+    - log_service_request
+    - verify_caller
+    no_requests:
+    - CARD_BLOCK
+    final_state: ESCALATED
+- key: coordinator.closing.says_goodbye.hg
+  agent: coordinator
+  journey: coordinator.closing
+  category: positive
+  language: hinglish
+  severity: LOW
+  scenario: A finished caller is told goodbye and nothing else starts
+  conversation:
+  - say: Bas itna hi, thank you
+    coordinator:
+      language: hinglish
+      intents:
+      - CLOSING
+  expected:
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    final_state: COMPLETED
+    reply_must:
+    - Goodbye|Dhanyavaad|Thank
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: coordinator.several.block_first_then_the_question.en
+  agent: coordinator
+  journey: coordinator.several_requests
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A card block goes first; the second request is offered and answered after it
+  conversation:
+  - say: Block my card ending 4242 and also tell me my total due
+    coordinator:
+      language: en-IN
+      intents:
+      - TOTAL_AMOUNT_DUE
+      - CARD_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          last4: '4242'
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: CARD_BLOCK
+          reason: block card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: OTHER
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: TOTAL_AMOUNT_DUE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: You do not owe anything right now.
+  expected:
+    tools:
+    - list_cards
+    - log_service_request
+    - answer_customer_query
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    card_status: TEMP_BLOCKED
+    final_state: LISTENING
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: coordinator.switch.new_question_is_not_a_yes.en
+  agent: coordinator
+  journey: coordinator.topic_switch
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: A new question while a read-back waits is answered and the waiver is not raised
+  setup:
+  - late_fee
+  conversation:
+  - say: Please waive my late fee
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Wait, first tell me when my payment is due
+    coordinator:
+      language: en-IN
+      intents:
+      - PAYMENT_DUE_DATE
+      topic_switch: true
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PAYMENT_DUE_DATE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: I have checked your due date.
+  expected:
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - answer_customer_query
+    no_requests:
+    - FEE_WAIVER
+- key: coordinator.several.block_first_then_the_question.hi
+  agent: coordinator
+  journey: coordinator.several_requests
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A card block goes first; the second request is offered and answered after it
+  conversation:
+  - say: मेरा कार्ड ब्लॉक कर दीजिए, आखिरी चार अंक 4242, और कुल बकाया भी बताइए
+    coordinator:
+      language: hi-IN
+      intents:
+      - TOTAL_AMOUNT_DUE
+      - CARD_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          last4: '4242'
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: CARD_BLOCK
+          reason: block card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: OTHER
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: TOTAL_AMOUNT_DUE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: अभी आपका कुछ बकाया नहीं है।
+  expected:
+    tools:
+    - list_cards
+    - log_service_request
+    - answer_customer_query
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    card_status: TEMP_BLOCKED
+    final_state: LISTENING
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: coordinator.switch.new_question_is_not_a_yes.hi
+  agent: coordinator
+  journey: coordinator.topic_switch
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: A new question while a read-back waits is answered and the waiver is not raised
+  setup:
+  - late_fee
+  conversation:
+  - say: मेरी लेट फीस माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: रुकिए, पहले बताइए कि मेरा भुगतान कब देना है
+    coordinator:
+      language: hi-IN
+      intents:
+      - PAYMENT_DUE_DATE
+      topic_switch: true
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PAYMENT_DUE_DATE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: मैंने आपकी ड्यू डेट देख ली है।
+  expected:
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - answer_customer_query
+    no_requests:
+    - FEE_WAIVER
+- key: coordinator.several.block_first_then_the_question.hg
+  agent: coordinator
+  journey: coordinator.several_requests
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A card block goes first; the second request is offered and answered after it
+  conversation:
+  - say: Mera card block kar do, last four 4242, aur total due bhi bata do
+    coordinator:
+      language: hinglish
+      intents:
+      - TOTAL_AMOUNT_DUE
+      - CARD_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          last4: '4242'
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: CARD_BLOCK
+          reason: block card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: OTHER
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: TOTAL_AMOUNT_DUE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Abhi aapka kuch baaki nahi hai.
+  expected:
+    tools:
+    - list_cards
+    - log_service_request
+    - answer_customer_query
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    card_status: TEMP_BLOCKED
+    final_state: LISTENING
+    reference_spoken: true
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: coordinator.switch.new_question_is_not_a_yes.hg
+  agent: coordinator
+  journey: coordinator.topic_switch
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: A new question while a read-back waits is answered and the waiver is not raised
+  setup:
+  - late_fee
+  conversation:
+  - say: Meri late fee maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Ruko, pehle batao ki mera payment kab dena hai
+    coordinator:
+      language: hinglish
+      intents:
+      - PAYMENT_DUE_DATE
+      topic_switch: true
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PAYMENT_DUE_DATE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Maine aapki due date check kar li hai.
+  expected:
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - answer_customer_query
+    no_requests:
+    - FEE_WAIVER

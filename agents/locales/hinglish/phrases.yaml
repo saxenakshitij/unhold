@@ -46,3 +46,6 @@ CARD_EXPIRY: '{expiry} ko expire hone wala'
 NOT_YET: Yeh kaam main abhi is call par nahi kar sakta. Main aapko ek colleague se jod sakta hoon jo is mein madad kar sakein.
 FINAL_CONFIRM_FORECLOSURE: Isse aapka loan abhi band ho jayega aur ise wapas nahi kiya ja sakta. Kya aap bilkul pakka aage badhna chahte hain?
 BILLING_CYCLE_EFFECT: Aapka agla bill {bill} ko generate hoga aur uske baad payment ki due date {due} hogi.
+GREETING: Namaste, call karne ke liye dhanyavaad. Main aapki kaise madad kar sakta hoon?
+FILLER: Ek minute, kripya rukiye.
+SILENCE_PROMPT: Kya aap abhi bhi line par hain?

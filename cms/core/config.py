@@ -87,6 +87,17 @@ class Settings:
     #: A turn's lease outlives its deadline by this much before another worker may take over.
     harness_lease_grace_s: float = float(os.getenv("HARNESS_LEASE_GRACE_S", "10"))
 
+    #: The voice layer (W7). Speech-to-text: ``gemini`` | ``google`` | ``none``; empty means
+    #: gemini when a Gemini key exists, else none. Text-to-speech: ``google`` | ``none``.
+    voice_stt_provider: str = os.getenv("VOICE_STT_PROVIDER", "").strip().lower()
+    voice_tts_provider: str = os.getenv("VOICE_TTS_PROVIDER", "none").strip().lower() or "none"
+    #: A turn slower than this gets one spoken filler line.
+    voice_turn_filler_s: float = float(os.getenv("VOICE_TURN_FILLER_S", "1.5"))
+    #: Caller silent this long while the agent is idle: "Are you still there?"
+    voice_silence_prompt_s: float = float(os.getenv("VOICE_SILENCE_PROMPT_S", "8"))
+    #: Total silence after which the call is closed.
+    voice_silence_end_s: float = float(os.getenv("VOICE_SILENCE_END_S", "20"))
+
     #: How long a caller has to say yes to a read-back before it lapses.
     confirmation_ttl_seconds: int = _int("CMS_CONFIRMATION_TTL_SECONDS", 120)
 

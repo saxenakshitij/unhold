@@ -115,6 +115,31 @@ class TurnResult:
 
 
 @dataclass
+class TurnProbe:
+    """A window onto a turn in flight, for a caller that may want to cancel it (the voice layer
+    does when the caller barges in). It changes nothing in the turn.
+
+    A turn is safe to cancel until it starts a confirmed write or starts committing: past that
+    point cancelling would lose the report of a change the system already made (or is making in a
+    worker thread that cancelling cannot stop), so the caller must let it finish. The short
+    stretch while the turn lease is being taken is not cancellable either: a cancelled
+    acquisition could leave the lease held with nobody to release it."""
+    entered: bool = False            # run_turn has started
+    write_started: bool = False
+    committing: bool = False
+    #: the caller's own turn row (set once the lease is held and the utterance is stored)
+    turn_id: str | None = None
+
+    @property
+    def cancellable(self) -> bool:
+        if not self.entered:
+            return True
+        if self.turn_id is None:
+            return False
+        return not (self.write_started or self.committing)
+
+
+@dataclass
 class SpecialistResult:
     status: str                       # a SpecialistOut status, or UNCERTAIN / NO_TIME
     say: str = ""
@@ -213,9 +238,10 @@ def _snapshot(db, vs_id: str) -> dict[str, Any]:
 class _Turn:
     def __init__(self, engine: Engine, vs_id: str, account_id: str, message: str,
                  token: str, snap: dict[str, Any], turn_id: str, turn_seq: int,
-                 requested_language: str | None = None):
+                 requested_language: str | None = None, probe: TurnProbe | None = None):
         self.engine, self.vs_id, self.account_id, self.message = engine, vs_id, account_id, message
         self.requested_language = requested_language
+        self.probe = probe
         self.token, self.snap, self.turn_id, self.turn_seq = token, snap, turn_id, turn_seq
         self.deadline = Deadline(settings.harness_turn_deadline_s, reserve_s=settings.harness_reserve_s)
         self.started = time.monotonic()
@@ -830,6 +856,8 @@ class _Turn:
             self.reply_with(say("STILL_WORKING", mode), State.CONFIRMING)
             raise _Done()
         started = time.monotonic()
+        if self.probe is not None:
+            self.probe.write_started = True     # from here the turn must not be cancelled
         try:
             result = await asyncio.wait_for(
                 asyncio.to_thread(_call_tool, REGISTRY[tool].wrapped, ctx,
@@ -1281,13 +1309,16 @@ async def open_session(account_id: str, session_id: str | None = None, *,
 
 async def run_turn(account_id: str, message: str, *, session_id: str | None = None,
                    engine: Engine | None = None, language: str | None = None,
-                   channel: str = "CHAT") -> TurnResult:
+                   channel: str = "CHAT", probe: TurnProbe | None = None) -> TurnResult:
     """Run one caller utterance through the harness. Raises 409 TURN_IN_PROGRESS when
     another turn on the same call holds the lease.
 
     ``language``: a language code the caller asked for (it starts the guardrails' choice of
-    language; the words the caller used still win). ``channel`` names a new call's channel."""
+    language; the words the caller used still win). ``channel`` names a new call's channel.
+    ``probe`` (optional) reports how far the turn has got, so a caller can cancel it safely."""
     engine = engine or get_engine()
+    if probe is not None:
+        probe.entered = True
     vs_id = await _db(_ensure_session, account_id, session_id, channel)
     ttl = (settings.harness_turn_deadline_s + settings.harness_lease_grace_s)
     token, version = await asyncio.to_thread(lease.acquire, vs_id, ttl)
@@ -1296,8 +1327,10 @@ async def run_turn(account_id: str, message: str, *, session_id: str | None = No
         snap = await _db(_snapshot, vs_id)
         turn = await _db(lambda s: ConversationStore(s).append_turn(vs_id, "CUSTOMER", message))
         turn_id, seq = turn.turn_id, turn.sequence_no
+        if probe is not None:
+            probe.turn_id = turn_id
         t = _Turn(engine, vs_id, account_id, message, token, snap, turn_id, seq,
-                  requested_language=language)
+                  requested_language=language, probe=probe)
         await t.run()
         result = await _commit(t, version)
         committed = True
@@ -1308,6 +1341,8 @@ async def run_turn(account_id: str, message: str, *, session_id: str | None = No
 
 
 async def _commit(t: _Turn, expected_version: int) -> TurnResult:
+    if t.probe is not None:
+        t.probe.committing = True
     final = t.final_state or t.machine.rested
     if final not in RESTING:
         final = t.machine.rested

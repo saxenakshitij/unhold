@@ -47,3 +47,6 @@ CARD_EXPIRY: expiring {expiry}
 NOT_YET: I cannot do that on this call yet. I can connect you to a colleague who can help.
 FINAL_CONFIRM_FORECLOSURE: This will close your loan now and it cannot be undone. Are you absolutely sure you want to go ahead?
 BILLING_CYCLE_EFFECT: Your next bill will be generated on {bill} and the payment will then be due on {due}.
+GREETING: Hello, and thank you for calling. How can I help you today?
+FILLER: One moment please.
+SILENCE_PROMPT: Are you still there?

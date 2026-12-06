@@ -1,0 +1,54 @@
+code: INTEREST_CHARGE_EXPLANATION
+kind: query
+version: 1
+intent: 'Understand how interest or a late payment charge was worked out: the balance, rate, days, GST and the bill behind
+  it.'
+journeys:
+- query.fee_explained
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with INTEREST_CHARGE_EXPLANATION. Say last_interest_charged: interest_paise on average_balance_paise
+    at rate_pct_annual for days (from to to), with gst_paise. If interest_accruing_now is set say it is building up, not charged
+    yet.'
+- step: mind
+  do: For late_payment_charges say date, overdue_balance_paise, charge_paise, gst_paise. Use why for the reason. One period
+    at a time.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks to remove or reduce the interest or charge
+  then: explain
+  note: 'That is a waiver request, not a question: do not answer it here, say it can be requested and ask.'
+- when: the caller says the charge is wrong
+  then: explain
+  note: That is a complaint, not a question; say one can be raised. Never say the charge is right or wrong.
+- when: the charge could be waived
+  then: explain
+  note: Do not bring up a waiver yourself (PD-14).
+- when: the caller asks about the interest rate in general
+  then: explain
+  note: Use INTEREST_AND_APR_DETAILS instead.
+- when: last_interest_charged, interest_accruing_now and late_payment_charges are all empty
+  then: explain
+  note: Say plainly that no interest or late charge is on record (never invent one), then offer to connect a colleague.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: INTEREST_CHARGE_EXPLANATION
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

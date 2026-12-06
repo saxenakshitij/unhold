@@ -1,0 +1,52 @@
+code: CALL_VERIFICATION
+kind: query
+version: 1
+route_hint: asks if a call or message was really from the bank
+intent: Find out whether a call the customer got was really from the bank, and why the bank called.
+journeys:
+- query.bank_contact
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with CALL_VERIFICATION. Say whether called_recently is true. If so, say for each call (at
+    most two) its purpose and the day and month of called_at. If not, say no call from the bank is on record in the last window_days
+    days.
+- step: mind
+  do: 'Then say the safety line: the bank never asks for an OTP, PIN, CVV, password or full card number.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller says they gave an OTP, PIN or card details
+  then: hand_off
+  note: Say that matters, give no judgement on the call, and offer to connect a colleague at once.
+- when: no call is on record
+  then: explain
+  note: Say you cannot see a call from the bank in that time and not to share an OTP, PIN or card number if asked; never say
+    the caller was a fraud.
+- when: the caller wants to complain about the call
+  then: explain
+  note: 'That is a complaint, not a question: say one can be raised and ask.'
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: CALL_VERIFICATION
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

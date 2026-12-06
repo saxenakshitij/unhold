@@ -1,0 +1,48 @@
+code: CARD_LIST_AND_DETAILS
+kind: query
+version: 1
+intent: Know which cards are on the account, with their last four digits, type and status.
+journeys:
+- query.my_details
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with CARD_LIST_AND_DETAILS. Say count, then each card by last_four (digits one by one), network,
+    status in plain words and category or variant if the caller wants to tell them apart. Say expiry_date (month and year)
+    only if asked. Never read card_id.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks why one card does not work
+  then: explain
+  note: Use CARD_STATUS for that card instead.
+- when: the caller wants a card blocked or replaced
+  then: explain
+  note: 'That is a request, not a question: say it can be done and ask; do not start it here.'
+- when: a card is not in the list
+  then: explain
+  note: Say it is not on the account and offer a colleague.
+- when: count is 0
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: CARD_LIST_AND_DETAILS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

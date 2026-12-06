@@ -1,0 +1,48 @@
+code: COMMUNICATION_HISTORY
+kind: query
+version: 1
+intent: Know which statements, payment links and alerts the bank has sent, and whether they were delivered.
+journeys:
+- query.bank_contact
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with COMMUNICATION_HISTORY. Say count and at most three, newest first: channel, what it
+    was (subject or template in plain words), delivery_status and the sent_at date. Never read recipient: say it went to the
+    registered e-mail or number.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks for a statement or link to be sent again
+  then: explain
+  note: 'That is a request, not a question: say it can be done and ask; do not start it here.'
+- when: the caller asks whether the bank called them
+  then: explain
+  note: Use CALL_VERIFICATION instead.
+- when: delivery_status shows a failure
+  then: explain
+  note: Say it did not go through and offer to send it again; never guess why.
+- when: count is 0
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: COMMUNICATION_HISTORY
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

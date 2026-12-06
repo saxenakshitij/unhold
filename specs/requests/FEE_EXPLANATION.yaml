@@ -1,7 +1,7 @@
 code: FEE_EXPLANATION
 kind: query
-version: 1
-route_hint: why a named fee (late, annual, GST, interest) was added; removing it is FEE_WAIVER, wrong is a complaint
+version: 2
+route_hint: why a fee already charged was added; removing it is FEE_WAIVER, wrong is a complaint
 intent: 'Understand a fee or charge that was added: its type, amount, GST and date.'
 journeys:
 - query.fee_explained

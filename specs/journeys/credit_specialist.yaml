@@ -127,3 +127,20 @@ journeys:
     must: ["ask how many points when not said", "say plainly it cannot see the balance when asked"]
     must_not: ["quote a points balance or a rupee value it was not given", "promise cash or a bank transfer"]
     outcome: The points are used as a credit on the statement; the caller has the request number.
+
+  - id: credit.rewards_adjustment
+    title: Reward points I was promised have not come
+    said:
+      en: ["The 500 bonus points from the campaign never came, please add them", "I did not get my reward points for my last purchase"]
+      hi: ["कैंपेन के 500 बोनस पॉइंट नहीं आए, कृपया जोड़ दीजिए", "मुझे पिछली खरीदारी के रिवॉर्ड पॉइंट नहीं मिले"]
+      hinglish: ["Campaign ke 500 bonus points nahi aaye, please add kar do", "Mujhe pichli purchase ke reward points nahi mile"]
+    signals: ["points missing, points not credited, bonus points, campaign points, add my points", "the caller asks for points to be added, not to use them"]
+    codes: [REWARDS_ADJUSTMENT]
+    steps:
+      - verify the caller
+      - get how many points are missing and what they were for
+      - raise REWARDS_ADJUSTMENT; the system reads the points back, says it needs approval and asks for a yes
+    must: ["ask how many points when not said", "say it waits for a team's approval and give the real request number",
+           "say plainly it cannot promise the points will be added"]
+    must_not: ["say the points have been added", "promise approval", "quote a points balance it was not given"]
+    outcome: The request is raised and waiting for approval; the caller has the number and the expected time.

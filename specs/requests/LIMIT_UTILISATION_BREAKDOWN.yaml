@@ -1,0 +1,50 @@
+code: LIMIT_UTILISATION_BREAKDOWN
+kind: query
+version: 1
+intent: 'See how the credit limit is made up: what is used, what is held and what is open.'
+journeys:
+- query.limits_and_balances
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with LIMIT_UTILISATION_BREAKDOWN. Say total_paise, used_paise, total_holds_paise and open_to_buy_paise;
+    the kind of hold asked about (authorisation_hold_paise, dispute_hold_paise, emi_hold_paise, surplus_hold_paise).
+- step: mind
+  do: Say cash figures (cash_total_paise, cash_used_paise, cash_open_to_buy_paise) only if asked. Say only what was asked
+    for.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller wants only how much they can still spend
+  then: explain
+  note: Use AVAILABLE_LIMIT instead.
+- when: the caller wants a higher limit
+  then: explain
+  note: 'That is LIMIT_INCREASE, a request: say it can be asked for and ask; never say whether it would be approved.'
+- when: a hold is higher than expected
+  then: explain
+  note: Say what the result shows; never explain why it is held beyond its kind.
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: LIMIT_UTILISATION_BREAKDOWN
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

@@ -1,0 +1,49 @@
+code: UNBILLED_TRANSACTIONS
+kind: query
+version: 1
+intent: Hear the purchases and charges posted since the last statement that are not on a bill yet.
+journeys:
+- query.transactions
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with UNBILLED_TRANSACTIONS. transactions are newest first. Read at most three (amount_paise,
+    date, merchant_name; direction D is a charge, C a credit), say count and offer more or one specific item (PD-13). Skip
+    tax and fee lines unless asked.
+- step: mind
+  do: Never read ledger codes or ids.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks about one charge in detail
+  then: explain
+  note: Use TRANSACTION_DETAILS with its entry_id from this result.
+- when: the caller says a charge is not theirs
+  then: explain
+  note: 'That is a complaint, not a question: do not judge the charge, say one can be raised and ask.'
+- when: the caller wants only the amount not yet billed
+  then: explain
+  note: Use UNBILLED_OUTSTANDING instead.
+- when: count is 0
+  then: explain
+  note: Say plainly that nothing has posted since the last statement (the count is real). Do not offer other questions unprompted.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: UNBILLED_TRANSACTIONS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

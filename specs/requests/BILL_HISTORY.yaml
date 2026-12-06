@@ -1,0 +1,49 @@
+code: BILL_HISTORY
+kind: query
+version: 1
+intent: 'Hear about earlier monthly statements: their dates, totals and whether each was paid.'
+journeys:
+- query.history
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with BILL_HISTORY. bills are newest first. Say at most three: statement_date, total_amount_due_paise
+    and bill_status in plain words. Say how many more there are (count) and offer to read more or one month (as for transactions,
+    PD-13).'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller names a month
+  then: explain
+  note: Find that statement_date in the list and speak only that bill; if none matches, say it is not among the statements
+    on record and offer a colleague.
+- when: the caller asks for a copy or the pdf of a statement
+  then: explain
+  note: 'That is a request, not a question: say a copy can be e-mailed and ask; do not start it here.'
+- when: the caller wants only the latest statement
+  then: explain
+  note: Use LAST_BILLED_AMOUNT instead.
+- when: count is 0
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: BILL_HISTORY
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

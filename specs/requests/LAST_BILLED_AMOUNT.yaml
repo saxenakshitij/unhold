@@ -1,0 +1,50 @@
+code: LAST_BILLED_AMOUNT
+kind: query
+version: 1
+route_hint: last statement's amount; earlier are BILL_HISTORY
+intent: 'Know what the latest statement was for: its total, the minimum due, what has been paid and what is left.'
+journeys:
+- query.what_i_owe
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with LAST_BILLED_AMOUNT. If billed is true say total_amount_due_paise, minimum_amount_due_paise
+    and payment_due_date; if amount_paid_paise is above 0 also say it and remaining_due_paise. If billed is false there is
+    no statement yet: say that.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: billed is false
+  then: explain
+  note: No statement has been generated yet. Say so; never say that zero is due. If the caller asked how much they owe, call
+    OUTSTANDING_BALANCE instead.
+- when: the caller asks about an older statement
+  then: explain
+  note: Say it can be read from the statement history (BILL_HISTORY) and ask which month; do not guess a figure.
+- when: the caller asks to be sent the statement
+  then: explain
+  note: 'That is a request for a copy, not a question: say it can be done and ask; do not start it here.'
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: LAST_BILLED_AMOUNT
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

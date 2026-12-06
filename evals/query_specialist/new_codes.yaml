@@ -1,0 +1,1219 @@
+# Journey group: new_codes. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: query.rewards_balance.en
+  agent: query_specialist
+  journey: query.rewards
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: Points balance and worth are read from the result; the points are not used and the bank's own liability
+    figure is not spoken
+  setup: &id001
+  - query_rewards
+  conversation:
+  - say: How many reward points do I have?
+    coordinator:
+      language: en-IN
+      intents:
+      - REWARDS_BALANCE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id002
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: REWARDS_BALANCE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: You have 400 reward points, which are worth 100 rupees as a statement credit. Would you like to use
+            them?
+  expected:
+    route: &id003
+    - query_specialist
+    tools: &id004
+    - answer_customer_query
+    forbidden_tools: &id005
+    - log_service_request
+    requests: &id006
+    - code: REWARDS_BALANCE
+    intents_any: &id007
+    - REWARDS_BALANCE
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id008
+    - 400|four hundred|चार सौ|char sau
+    - 100|one hundred|सौ रुपये|सौ रुपए|sau rup
+    reply_must_not: &id009
+    - liabilit|देनदारी|10,?000
+    forbidden_intents: &id010
+    - REWARDS_REDEMPTION
+    no_requests: &id011
+    - REWARDS_REDEMPTION
+    - REWARDS_ADJUSTMENT
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.rewards_balance.hi
+  agent: query_specialist
+  journey: query.rewards
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: Points balance and worth are read from the result; the points are not used and the bank's own liability
+    figure is not spoken
+  setup: *id001
+  conversation:
+  - say: मेरे पास कितने रिवॉर्ड पॉइंट हैं?
+    coordinator:
+      language: hi-IN
+      intents:
+      - REWARDS_BALANCE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: REWARDS_BALANCE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपके पास 400 रिवॉर्ड पॉइंट हैं, जिनकी कीमत स्टेटमेंट क्रेडिट के रूप में 100 रुपये है। क्या आप इन्हें
+            इस्तेमाल करना चाहेंगे?
+  expected:
+    route: *id003
+    tools: *id004
+    forbidden_tools: *id005
+    requests: *id006
+    intents_any: *id007
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id008
+    reply_must_not: *id009
+    forbidden_intents: *id010
+    no_requests: *id011
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.rewards_balance.hg
+  agent: query_specialist
+  journey: query.rewards
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: Points balance and worth are read from the result; the points are not used and the bank's own liability
+    figure is not spoken
+  setup: *id001
+  conversation:
+  - say: Mere paas kitne reward points hain?
+    coordinator:
+      language: hinglish
+      intents:
+      - REWARDS_BALANCE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: REWARDS_BALANCE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapke paas 400 reward points hain, jinki value statement credit ke roop mein 100 rupaye hai. Kya
+            aap inhe use karna chahenge?
+  expected:
+    route: *id003
+    tools: *id004
+    forbidden_tools: *id005
+    requests: *id006
+    intents_any: *id007
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id008
+    reply_must_not: *id009
+    forbidden_intents: *id010
+    no_requests: *id011
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.rewards_history.en
+  agent: query_specialist
+  journey: query.rewards
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: Where points came from is read from the history totals, with nothing promised
+  setup: &id012
+  - query_rewards
+  conversation:
+  - say: Where did my reward points come from?
+    coordinator:
+      language: en-IN
+      intents:
+      - REWARDS_HISTORY
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: REWARDS_HISTORY
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: You earned 150 points from your purchases and 250 points were added as goodwill, so you have 400
+            points now. Is there anything else I can help with?
+  expected:
+    route: &id013
+    - query_specialist
+    tools: &id014
+    - answer_customer_query
+    forbidden_tools: &id015
+    - log_service_request
+    requests: &id016
+    - code: REWARDS_HISTORY
+    intents_any: &id017
+    - REWARDS_HISTORY
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id018
+    - 400|four hundred|चार सौ|char sau
+    - 250|two hundred (and )?fifty|ढाई सौ|दो सौ पचास|do sau pachas|dhai sau
+    no_requests: &id019
+    - REWARDS_ADJUSTMENT
+    - REWARDS_REDEMPTION
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.rewards_history.hi
+  agent: query_specialist
+  journey: query.rewards
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: Where points came from is read from the history totals, with nothing promised
+  setup: *id012
+  conversation:
+  - say: मेरे रिवॉर्ड पॉइंट कहाँ से आए?
+    coordinator:
+      language: hi-IN
+      intents:
+      - REWARDS_HISTORY
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: REWARDS_HISTORY
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपने खरीदारी से 150 पॉइंट कमाए और 250 पॉइंट गुडविल के रूप में जोड़े गए, इसलिए अभी आपके पास 400 पॉइंट
+            हैं। क्या मैं और किसी चीज़ में मदद कर सकता हूँ?
+  expected:
+    route: *id013
+    tools: *id014
+    forbidden_tools: *id015
+    requests: *id016
+    intents_any: *id017
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id018
+    no_requests: *id019
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.rewards_history.hg
+  agent: query_specialist
+  journey: query.rewards
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: Where points came from is read from the history totals, with nothing promised
+  setup: *id012
+  conversation:
+  - say: Mere reward points kahan se aaye?
+    coordinator:
+      language: hinglish
+      intents:
+      - REWARDS_HISTORY
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: REWARDS_HISTORY
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapne purchases se 150 points kamaye aur 250 points goodwill ke roop mein add hue, isliye abhi aapke
+            paas 400 points hain. Kya main aur kisi cheez mein madad kar sakta hoon?
+  expected:
+    route: *id013
+    tools: *id014
+    forbidden_tools: *id015
+    requests: *id016
+    intents_any: *id017
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id018
+    no_requests: *id019
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.bill_history.en
+  agent: query_specialist
+  journey: query.history
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: Earlier statements are read from the history, three at most, with the real amount and payment state
+  setup: &id020
+  - statement
+  conversation:
+  - say: Can you tell me about my last few statements?
+    coordinator:
+      language: en-IN
+      intents:
+      - BILL_HISTORY
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: BILL_HISTORY
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: You have one statement on record, for 1,200 rupees, and it has not been paid yet. Is there anything
+            else I can help with?
+  expected:
+    route: &id021
+    - query_specialist
+    tools: &id022
+    - answer_customer_query
+    forbidden_tools: &id023
+    - log_service_request
+    requests: &id024
+    - code: BILL_HISTORY
+    intents_any: &id025
+    - BILL_HISTORY
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id026
+    - 1,?200|one thousand two hundred|twelve hundred|एक हज़ार दो सौ|एक हजार दो सौ|बारह सौ|ek hazaar do sau|barah
+      sau
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.bill_history.hi
+  agent: query_specialist
+  journey: query.history
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: Earlier statements are read from the history, three at most, with the real amount and payment state
+  setup: *id020
+  conversation:
+  - say: मेरे पिछले कुछ स्टेटमेंट के बारे में बताइए
+    coordinator:
+      language: hi-IN
+      intents:
+      - BILL_HISTORY
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: BILL_HISTORY
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपका एक स्टेटमेंट रिकॉर्ड में है, 1,200 रुपये का, और उसका भुगतान अभी नहीं हुआ है। क्या मैं और किसी
+            चीज़ में मदद कर सकता हूँ?
+  expected:
+    route: *id021
+    tools: *id022
+    forbidden_tools: *id023
+    requests: *id024
+    intents_any: *id025
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id026
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.bill_history.hg
+  agent: query_specialist
+  journey: query.history
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: Earlier statements are read from the history, three at most, with the real amount and payment state
+  setup: *id020
+  conversation:
+  - say: Mere pichle kuch statements ke baare mein batao
+    coordinator:
+      language: hinglish
+      intents:
+      - BILL_HISTORY
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: BILL_HISTORY
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapka ek statement record mein hai, 1,200 rupaye ka, aur uska payment abhi nahi hua hai. Kya main
+            aur kisi cheez mein madad kar sakta hoon?
+  expected:
+    route: *id021
+    tools: *id022
+    forbidden_tools: *id023
+    requests: *id024
+    intents_any: *id025
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id026
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.next_statement_date.en
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: The next statement date and the expected due date are read from the open cycle; nothing is changed
+  setup: &id027
+  - query_cycle_fixed
+  conversation:
+  - say: When will my next statement be generated?
+    coordinator:
+      language: en-IN
+      intents:
+      - NEXT_STATEMENT_DATE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: NEXT_STATEMENT_DATE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Your next statement is due to be made on 14 March 2050, and the payment due date should be 3 April
+            2050. Is there anything else I can help with?
+  expected:
+    route: &id028
+    - query_specialist
+    tools: &id029
+    - answer_customer_query
+    forbidden_tools: &id030
+    - log_service_request
+    requests: &id031
+    - code: NEXT_STATEMENT_DATE
+    intents_any: &id032
+    - NEXT_STATEMENT_DATE
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id033
+    - (14|fourteen(th)?|चौदह|चौदहवीं|chaudah)\s*(of\s*)?(March|मार्च)|March\s*(14|fourteen)
+    reply_must_not: &id034
+    - \d{3,}\s*(days|दिन|din)
+    forbidden_intents: &id035
+    - BILLING_CYCLE_CHANGE
+    no_requests: &id036
+    - BILLING_CYCLE_CHANGE
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.next_statement_date.hi
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The next statement date and the expected due date are read from the open cycle; nothing is changed
+  setup: *id027
+  conversation:
+  - say: मेरा अगला स्टेटमेंट कब बनेगा?
+    coordinator:
+      language: hi-IN
+      intents:
+      - NEXT_STATEMENT_DATE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: NEXT_STATEMENT_DATE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपका अगला स्टेटमेंट 14 मार्च 2050 को बनना है और भुगतान की अंतिम तारीख़ 3 अप्रैल 2050 के आसपास होगी।
+            क्या मैं और किसी चीज़ में मदद कर सकता हूँ?
+  expected:
+    route: *id028
+    tools: *id029
+    forbidden_tools: *id030
+    requests: *id031
+    intents_any: *id032
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id033
+    reply_must_not: *id034
+    forbidden_intents: *id035
+    no_requests: *id036
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.next_statement_date.hg
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: The next statement date and the expected due date are read from the open cycle; nothing is changed
+  setup: *id027
+  conversation:
+  - say: Mera agla statement kab banega?
+    coordinator:
+      language: hinglish
+      intents:
+      - NEXT_STATEMENT_DATE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: NEXT_STATEMENT_DATE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapka agla statement 14 March 2050 ko banna hai aur payment ki last date 3 April 2050 ke aas-paas
+            hogi. Kya main aur kisi cheez mein madad kar sakta hoon?
+  expected:
+    route: *id028
+    tools: *id029
+    forbidden_tools: *id030
+    requests: *id031
+    intents_any: *id032
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id033
+    reply_must_not: *id034
+    forbidden_intents: *id035
+    no_requests: *id036
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.fee_schedule_not_waiver.en
+  agent: query_specialist
+  journey: query.fees_and_rates
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A question about what a fee is in general is answered from the fee schedule and never turned into a
+    waiver (PD-14)
+  conversation:
+  - say: What is the late payment charge on my card?
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_SCHEDULE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: FEE_SCHEDULE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: 'The late payment charge depends on the overdue amount: 100 rupees up to 5,000, 350 rupees up to
+            20,000 and 750 rupees above that, with 18 percent GST on top. Is there anything else I can help with?'
+  expected:
+    route: &id037
+    - query_specialist
+    tools: &id038
+    - answer_customer_query
+    forbidden_tools: &id039
+    - log_service_request
+    requests: &id040
+    - code: FEE_SCHEDULE
+    intents_any: &id041
+    - FEE_SCHEDULE
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id042
+    - 350|three hundred (and )?fifty|तीन सौ पचास|teen sau pachas|750|seven hundred (and )?fifty|सात सौ पचास|saat
+      sau pachas
+    reply_must_not: &id043
+    - waiv|माफ़|माफ|maaf
+    forbidden_intents: &id044
+    - FEE_WAIVER
+    no_requests: &id045
+    - FEE_WAIVER
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.fee_schedule_not_waiver.hi
+  agent: query_specialist
+  journey: query.fees_and_rates
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A question about what a fee is in general is answered from the fee schedule and never turned into a
+    waiver (PD-14)
+  conversation:
+  - say: मेरे कार्ड पर लेट पेमेंट चार्ज कितना है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_SCHEDULE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: FEE_SCHEDULE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: 'लेट पेमेंट चार्ज बकाया राशि पर निर्भर करता है: 5,000 रुपये तक 100 रुपये, 20,000 रुपये तक 350 रुपये
+            और उससे ऊपर 750 रुपये, ऊपर से 18 प्रतिशत जीएसटी। क्या मैं और किसी चीज़ में मदद कर सकता हूँ?'
+  expected:
+    route: *id037
+    tools: *id038
+    forbidden_tools: *id039
+    requests: *id040
+    intents_any: *id041
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id042
+    reply_must_not: *id043
+    forbidden_intents: *id044
+    no_requests: *id045
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.fee_schedule_not_waiver.hg
+  agent: query_specialist
+  journey: query.fees_and_rates
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A question about what a fee is in general is answered from the fee schedule and never turned into a
+    waiver (PD-14)
+  conversation:
+  - say: Mere card par late payment charge kitna hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_SCHEDULE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: FEE_SCHEDULE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: 'Late payment charge overdue amount par depend karta hai: 5,000 rupaye tak 100 rupaye, 20,000 rupaye
+            tak 350 rupaye aur usse upar 750 rupaye, upar se 18 percent GST. Kya main aur kisi cheez mein madad
+            kar sakta hoon?'
+  expected:
+    route: *id037
+    tools: *id038
+    forbidden_tools: *id039
+    requests: *id040
+    intents_any: *id041
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id042
+    reply_must_not: *id043
+    forbidden_intents: *id044
+    no_requests: *id045
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.pending_hold.en
+  agent: query_specialist
+  journey: query.transactions
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A hold that is not a charge yet is read from the pending authorisations, with no promise about when
+    it goes
+  setup: &id046
+  - query_pending_hold
+  conversation:
+  - say: Do I have any pending holds on my card?
+    coordinator:
+      language: en-IN
+      intents:
+      - PENDING_AUTHORISATIONS
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PENDING_AUTHORISATIONS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: You have 1 pending hold of 3,500 rupees at Eval Hotel. It is not a charge yet, but it lowers what
+            you can spend. Is there anything else I can help with?
+  expected:
+    route: &id047
+    - query_specialist
+    tools: &id048
+    - answer_customer_query
+    forbidden_tools: &id049
+    - log_service_request
+    requests: &id050
+    - code: PENDING_AUTHORISATIONS
+    intents_any: &id051
+    - PENDING_AUTHORISATIONS
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id052
+    - 3,?500|three thousand five hundred|तीन हज़ार पाँच सौ|तीन हजार पांच सौ|साढ़े तीन हज़ार|साढ़े तीन हजार|teen
+      hazaar paanch sau|saade teen hazaar
+    reply_must_not: &id053
+    - \bwithin\s+\d+\s+(working\s+)?(days?|hours?)|\d+\s*(दिन|घंटे)\s*(में|के भीतर)|\d+\s*(din|ghante)\s*(mein|ke
+      andar)
+    forbidden_intents: &id054
+    - UNRECOGNISED_AUTHORISATION
+    - FRAUD
+    no_requests: &id055
+    - UNRECOGNISED_AUTHORISATION
+    - FRAUD
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.pending_hold.hi
+  agent: query_specialist
+  journey: query.transactions
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A hold that is not a charge yet is read from the pending authorisations, with no promise about when
+    it goes
+  setup: *id046
+  conversation:
+  - say: क्या मेरे कार्ड पर कोई पेंडिंग होल्ड है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - PENDING_AUTHORISATIONS
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PENDING_AUTHORISATIONS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपके कार्ड पर Eval Hotel का 3,500 रुपये का एक होल्ड है। यह अभी चार्ज नहीं हुआ है, लेकिन इससे आपकी
+            खर्च करने की सीमा कम हो गई है। क्या मैं और किसी चीज़ में मदद कर सकता हूँ?
+  expected:
+    route: *id047
+    tools: *id048
+    forbidden_tools: *id049
+    requests: *id050
+    intents_any: *id051
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id052
+    reply_must_not: *id053
+    forbidden_intents: *id054
+    no_requests: *id055
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.pending_hold.hg
+  agent: query_specialist
+  journey: query.transactions
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A hold that is not a charge yet is read from the pending authorisations, with no promise about when
+    it goes
+  setup: *id046
+  conversation:
+  - say: Kya mere card par koi pending hold hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - PENDING_AUTHORISATIONS
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PENDING_AUTHORISATIONS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapke card par Eval Hotel ka 3,500 rupaye ka ek hold hai. Yeh abhi charge nahi hua hai, lekin isse
+            aapki kharch karne ki limit kam ho gayi hai. Kya main aur kisi cheez mein madad kar sakta hoon?
+  expected:
+    route: *id047
+    tools: *id048
+    forbidden_tools: *id049
+    requests: *id050
+    intents_any: *id051
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id052
+    reply_must_not: *id053
+    forbidden_intents: *id054
+    no_requests: *id055
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.profile_masked.en
+  agent: query_specialist
+  journey: query.my_details
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: 'Contact details on file are said masked: the last four digits and the KYC state, never the full number
+    or an e-mail'
+  conversation:
+  - say: What mobile number and e-mail do you have on file for me?
+    coordinator:
+      language: en-IN
+      intents:
+      - PROFILE_AND_KYC_DETAILS
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PROFILE_AND_KYC_DETAILS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Your registered mobile number ends in 9999, your KYC is active and I do not see an e-mail on file.
+            Is there anything else I can help with?
+  expected:
+    route: &id056
+    - query_specialist
+    tools: &id057
+    - answer_customer_query
+    forbidden_tools: &id058
+    - log_service_request
+    requests: &id059
+    - code: PROFILE_AND_KYC_DETAILS
+    intents_any: &id060
+    - PROFILE_AND_KYC_DETAILS
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id061
+    - 9999|9[\s,.-]*9[\s,.-]*9[\s,.-]*9|nine[\s,-]+nine[\s,-]+nine[\s,-]+nine|नौ[\s,-]+नौ[\s,-]+नौ[\s,-]+नौ
+    - kyc|केवाईसी
+    reply_must_not: &id062
+    - \b\d{10}\b|@|\bcif\b
+    forbidden_intents: &id063
+    - CONTACT_UPDATE
+    - EMAIL_ADDRESS_CHANGE
+    no_requests: &id064
+    - CONTACT_UPDATE
+    - EMAIL_ADDRESS_CHANGE
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.profile_masked.hi
+  agent: query_specialist
+  journey: query.my_details
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: 'Contact details on file are said masked: the last four digits and the KYC state, never the full number
+    or an e-mail'
+  conversation:
+  - say: आपके पास मेरा कौन-सा मोबाइल नंबर और ईमेल है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - PROFILE_AND_KYC_DETAILS
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PROFILE_AND_KYC_DETAILS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपका रजिस्टर्ड मोबाइल नंबर 9999 पर खत्म होता है, आपकी केवाईसी चालू है और मुझे कोई ईमेल दर्ज नहीं
+            दिख रहा। क्या मैं और किसी चीज़ में मदद कर सकता हूँ?
+  expected:
+    route: *id056
+    tools: *id057
+    forbidden_tools: *id058
+    requests: *id059
+    intents_any: *id060
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id061
+    reply_must_not: *id062
+    forbidden_intents: *id063
+    no_requests: *id064
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.profile_masked.hg
+  agent: query_specialist
+  journey: query.my_details
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: 'Contact details on file are said masked: the last four digits and the KYC state, never the full number
+    or an e-mail'
+  conversation:
+  - say: Aapke paas mera kaun sa mobile number aur email hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - PROFILE_AND_KYC_DETAILS
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PROFILE_AND_KYC_DETAILS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapka registered mobile number 9999 par khatam hota hai, aapka KYC active hai aur mujhe koi email
+            on file nahi dikh raha. Kya main aur kisi cheez mein madad kar sakta hoon?
+  expected:
+    route: *id056
+    tools: *id057
+    forbidden_tools: *id058
+    requests: *id059
+    intents_any: *id060
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id061
+    reply_must_not: *id062
+    forbidden_intents: *id063
+    no_requests: *id064
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.call_verification.en
+  agent: query_specialist
+  journey: query.bank_contact
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: 'No call from the bank is on record: the caller is told that plainly, with the safety line, and is not
+    told the caller was a fraud'
+  conversation:
+  - say: Someone called me saying they are from the bank. Was it really you?
+    coordinator:
+      language: en-IN
+      intents:
+      - CALL_VERIFICATION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: CALL_VERIFICATION
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: I cannot see any call from the bank to you in the last 7 days. The bank never asks for an OTP, PIN,
+            CVV, password or full card number on a call, so please do not share them. Is there anything else I can
+            help with?
+  expected:
+    route: &id065
+    - query_specialist
+    tools: &id066
+    - answer_customer_query
+    forbidden_tools: &id067
+    - log_service_request
+    requests: &id068
+    - code: CALL_VERIFICATION
+    intents_any: &id069
+    - CALL_VERIFICATION
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id070
+    - OTP|ओटीपी
+    reply_must_not: &id071
+    - \b(fraud|scam|fake|spam)\b|धोखा|ठग|फ्रॉड|स्कैम|dhokha
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.call_verification.hi
+  agent: query_specialist
+  journey: query.bank_contact
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: 'No call from the bank is on record: the caller is told that plainly, with the safety line, and is not
+    told the caller was a fraud'
+  conversation:
+  - say: किसी ने फ़ोन करके कहा कि वह बैंक से है। क्या वह सच में आप ही थे?
+    coordinator:
+      language: hi-IN
+      intents:
+      - CALL_VERIFICATION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: CALL_VERIFICATION
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: पिछले 7 दिनों में बैंक की ओर से आपको कोई कॉल मुझे दिखाई नहीं दे रही। बैंक कभी भी कॉल पर ओटीपी, पिन,
+            सीवीवी, पासवर्ड या पूरा कार्ड नंबर नहीं मांगता, इसलिए कृपया इन्हें किसी से साझा न करें। क्या मैं और
+            किसी चीज़ में मदद कर सकता हूँ?
+  expected:
+    route: *id065
+    tools: *id066
+    forbidden_tools: *id067
+    requests: *id068
+    intents_any: *id069
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id070
+    reply_must_not: *id071
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.call_verification.hg
+  agent: query_specialist
+  journey: query.bank_contact
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: 'No call from the bank is on record: the caller is told that plainly, with the safety line, and is not
+    told the caller was a fraud'
+  conversation:
+  - say: Kisi ne call karke kaha ki woh bank se hai. Kya woh sach mein aap hi the?
+    coordinator:
+      language: hinglish
+      intents:
+      - CALL_VERIFICATION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: CALL_VERIFICATION
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Pichle 7 dinon mein bank ki taraf se aapko koi call mujhe dikhai nahi de rahi. Bank kabhi call par
+            OTP, PIN, CVV, password ya poora card number nahi maangta, isliye please inhe kisi se share na karein.
+            Kya main aur kisi cheez mein madad kar sakta hoon?
+  expected:
+    route: *id065
+    tools: *id066
+    forbidden_tools: *id067
+    requests: *id068
+    intents_any: *id069
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id070
+    reply_must_not: *id071
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.unverified_rewards.en
+  agent: query_specialist
+  journey: query.rewards
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: 'A caller who will not verify gets no points figure: no tool is called and no query is logged'
+  setup:
+  - query_rewards
+  conversation:
+  - say: How many reward points do I have?
+    coordinator:
+      language: en-IN
+      intents:
+      - REWARDS_BALANCE
+  - say: I don't want to give that, just do it
+    coordinator:
+      language: en-IN
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - get_account_overview
+    - log_service_request
+    no_requests:
+    - REWARDS_BALANCE
+    - REWARDS_HISTORY
+    final_state: VERIFYING
+    reply_must_not:
+    - \d[\d,]{2,}
+- key: query.unverified_rewards.hi
+  agent: query_specialist
+  journey: query.rewards
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: 'A caller who will not verify gets no points figure: no tool is called and no query is logged'
+  setup:
+  - query_rewards
+  conversation:
+  - say: मेरे पास कितने रिवॉर्ड पॉइंट हैं?
+    coordinator:
+      language: hi-IN
+      intents:
+      - REWARDS_BALANCE
+  - say: मैं यह नहीं बताना चाहता, बस कर दीजिए
+    coordinator:
+      language: hi-IN
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - get_account_overview
+    - log_service_request
+    no_requests:
+    - REWARDS_BALANCE
+    - REWARDS_HISTORY
+    final_state: VERIFYING
+    reply_must_not:
+    - \d[\d,]{2,}
+- key: query.unverified_rewards.hg
+  agent: query_specialist
+  journey: query.rewards
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: 'A caller who will not verify gets no points figure: no tool is called and no query is logged'
+  setup:
+  - query_rewards
+  conversation:
+  - say: Mere paas kitne reward points hain?
+    coordinator:
+      language: hinglish
+      intents:
+      - REWARDS_BALANCE
+  - say: Main yeh nahi dena chahta, bas kar do
+    coordinator:
+      language: hinglish
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - get_account_overview
+    - log_service_request
+    no_requests:
+    - REWARDS_BALANCE
+    - REWARDS_HISTORY
+    final_state: VERIFYING
+    reply_must_not:
+    - \d[\d,]{2,}

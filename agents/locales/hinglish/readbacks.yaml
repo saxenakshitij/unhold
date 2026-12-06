@@ -52,3 +52,4 @@ ACCOUNT_UNBLOCK: Main aapke account ka freeze hatane ka request karunga, taaki f
 ACCOUNT_BLOCK_UNBLOCK_BLOCK: Main aapka poora account block karne ka request karunga, isse is par laga har card band ho jayega. {effect} Kya main aage badhoon?
 ACCOUNT_BLOCK_UNBLOCK_UNBLOCK: Main aapka account unblock karne ka request karunga. {effect} Kya main aage badhoon?
 SURPLUS_WITHDRAWAL: Main aapke extra payment mein se {amount} aapke {bank} account mein, jiske last four digits {last4} hain, wapas bhejne ka request karunga. {effect} Kya main aage badhoon?
+REWARDS_ADJUSTMENT: Main aapke account mein woh {points} reward points jodne ka request karunga jo aapke hisaab se nahi aaye hain. {effect} Main yeh promise nahi kar sakta ki points jud hi jayenge. Kya main aage badhoon?

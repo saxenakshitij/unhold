@@ -1,0 +1,49 @@
+code: SETTLEMENT_STATUS
+kind: query
+version: 1
+intent: 'Know where a settlement of overdue dues stands: the agreed amount, pay-by date and what is left.'
+journeys:
+- query.bank_contact
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with SETTLEMENT_STATUS. Say the newest settlement: status in plain words, settlement_paise
+    to pay, pay_by, paid_since_paise and left_to_pay_paise; waived_paise only if asked.'
+- step: mind
+  do: If only requests_awaiting_decision has items, say a request is waiting for a decision, never when or whether it will
+    be approved.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller wants to settle their dues
+  then: explain
+  note: 'That is ONE_TIME_SETTLEMENT, a request: say it can be asked for and ask; never promise a result or state a limit.'
+- when: the caller asks whether the settlement will be approved or reduced
+  then: explain
+  note: Say you cannot say; never promise an outcome.
+- when: the caller asks to pay the settlement
+  then: explain
+  note: 'That is PAYMENT_LINK, a request: say a link can be e-mailed and ask.'
+- when: settlements and requests_awaiting_decision are both empty
+  then: explain
+  note: Say there is no settlement on the account (the message in the result), then offer to connect a colleague.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: SETTLEMENT_STATUS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

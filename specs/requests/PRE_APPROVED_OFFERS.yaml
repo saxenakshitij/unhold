@@ -1,0 +1,49 @@
+code: PRE_APPROVED_OFFERS
+kind: query
+version: 1
+intent: Hear which pre-approved offers the bank has open for the customer, with their amount, terms and expiry.
+journeys:
+- query.bank_contact
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with PRE_APPROVED_OFFERS. Say count, then at most three open offers: label or headline,
+    amount_paise, tenure_months, rate_pct_annual and valid_until.'
+- step: mind
+  do: If on_hold is true or the message says there are none, say there is nothing to offer right now, with no reason. Never
+    push an offer.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks to take an offer
+  then: explain
+  note: Say you cannot start it from here and offer to connect a colleague; never say they are approved.
+- when: the caller asks why they have no offer
+  then: explain
+  note: Say you cannot see why and offer a colleague; never guess.
+- when: the caller asks for a higher limit
+  then: explain
+  note: 'That is LIMIT_INCREASE, a request: say it can be asked for and ask.'
+- when: count is 0
+  then: explain
+  note: Say there is no offer open right now (the message in the result), with no reason, and do not suggest one will come.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: PRE_APPROVED_OFFERS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

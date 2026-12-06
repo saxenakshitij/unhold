@@ -1,0 +1,55 @@
+code: REWARDS_HISTORY
+kind: query
+version: 1
+intent: Hear how reward points were earned, added, used or reversed, and the balance they add up to.
+journeys:
+- query.rewards
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with REWARDS_HISTORY. Say points_balance and the totals asked for (earned_points; adjusted_points,
+    added by the bank; redeemed_points; reversed_points). For single entries read at most three, newest first: EARN is earned,
+    ADJUSTMENT was added by the bank, then points.'
+- step: mind
+  do: Never read ids.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks why they earned few points
+  then: explain
+  note: Explain only from the entries (spend_paise and points) and policy.rules (earn_points_per_100_inr, excluded_channels).
+    Anything the result does not say goes to a colleague (PD-25), never a guess.
+- when: the caller wants only the balance
+  then: explain
+  note: Use REWARDS_BALANCE instead.
+- when: the caller says points are missing
+  then: explain
+  note: Say what the entries show. A missing-points request can be raised for review, offered as a question only. Never promise
+    points will be added.
+- when: offered is false
+  then: explain
+  note: Say the card has no rewards points.
+- when: entries is empty
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: REWARDS_HISTORY
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

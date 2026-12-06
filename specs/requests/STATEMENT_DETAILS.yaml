@@ -1,0 +1,50 @@
+code: STATEMENT_DETAILS
+kind: query
+version: 1
+route_hint: what a statement says (date, amounts); a copy or re-send of it is a different request
+intent: 'Know what a statement says: its date, total, minimum due and what was paid.'
+journeys:
+- query.what_i_owe
+- query.not_covered
+preconditions:
+  verification: required
+required:
+- field: bill_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which statement do you mean, the latest one?
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with STATEMENT_DETAILS. bill_id comes from an earlier TOTAL_AMOUNT_DUE or PAYMENT_DUE_DATE
+    result; call one of those first if you have none. Say statement_date, total, minimum and amount paid. Never read the
+    pdf url.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences.
+    Write amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status
+    DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller wants an older statement or a copy of it
+  then: explain
+  note: Only the latest statement is read here. Say so and offer a colleague for copies and older statements.
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: STATEMENT_DETAILS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

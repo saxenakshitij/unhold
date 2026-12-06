@@ -1,0 +1,44 @@
+code: DISPUTE_STATUS
+kind: query
+version: 1
+route_hint: progress of a dispute or chargeback already raised; raising a new one is a different request
+intent: Know the stage of a charge dispute or chargeback raised earlier.
+journeys:
+- query.request_status
+- query.not_covered
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with DISPUTE_STATUS. Say each dispute by stage, amount_paise and provisional_credit_paise.
+    count 0 means none on record. Never say how it will end.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences.
+    Write amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status
+    DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller wants to dispute a charge now
+  then: explain
+  note: That is a complaint, not a status; say it can be raised.
+- when: count is 0
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: DISPUTE_STATUS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

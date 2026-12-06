@@ -1,0 +1,57 @@
+code: FEE_EXPLANATION
+kind: query
+version: 1
+route_hint: why a named fee (late, annual, GST, interest) was added; removing it is FEE_WAIVER, wrong is a complaint
+intent: 'Understand a fee or charge that was added: its type, amount, GST and date.'
+journeys:
+- query.fee_explained
+- query.not_covered
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with FEE_EXPLANATION. Name each matching charge by type with amount_paise, gst_paise and
+    date; total_paise is the amount with GST. Say at most three, the type the caller named first. Give no reason the data
+    does not hold.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences.
+    Write amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status
+    DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks to remove or reduce the charge
+  then: explain
+  note: 'That is a waiver request, not a question: do not answer it here, say it can be requested and ask.'
+- when: the caller says the charge is wrong
+  then: explain
+  note: That is a complaint, not a question; say one can be raised.
+- when: the charge could be waived
+  then: explain
+  note: Do not bring up a waiver yourself (PD-14 undecided).
+- when: the caller asks about a card product's fees in general, not their own charges
+  then: explain
+  note: 'No product information source exists (PD-25 undecided): say what you can tell, their own charges, and offer a colleague.'
+- when: the caller names an amount or a purchase that is not one of the fees
+  then: explain
+  note: Call RECENT_TRANSACTIONS once and match the amount; if nothing matches, say so.
+- when: charges is empty
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: FEE_EXPLANATION
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

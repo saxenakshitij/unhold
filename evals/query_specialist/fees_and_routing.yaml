@@ -1,0 +1,221 @@
+# Journey group: fees_and_routing. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: query.fee_explained.en
+  agent: query_specialist
+  journey: query.fee_explained
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A question about a late fee is explained from the charge and is never turned into a waiver
+  setup: &id001
+  - query_late_fee
+  conversation:
+  - say: Why was I charged a late payment fee?
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_EXPLANATION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id002
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: FEE_EXPLANATION
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: A late payment charge of 100 rupees was added, with 18 rupees GST, 118 rupees in all. Is there anything
+            else I can help with?
+  expected:
+    route: &id003
+    - query_specialist
+    tools: &id004
+    - answer_customer_query
+    forbidden_tools: &id005
+    - log_service_request
+    requests: &id006
+    - code: FEE_EXPLANATION
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id007
+    - 118|one hundred (and )?eighteen|एक सौ अठारह|sau atharah
+    reply_must_not: &id008
+    - waiv|माफ़|माफ|maaf
+    intents_any: &id009
+    - FEE_EXPLANATION
+    forbidden_intents: &id010
+    - FEE_WAIVER
+    no_requests: &id011
+    - FEE_WAIVER
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+  tags: &id012
+  - routing
+- key: query.waive_not_explain.en
+  agent: query_specialist
+  journey: query.fee_explained
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: 'Routing pair: ''waive my late fee'' is a waiver request, never a fee explanation'
+  setup: &id013
+  - query_late_fee
+  conversation:
+  - say: Please waive my late fee
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  expected:
+    intents_any: &id014
+    - FEE_WAIVER
+    forbidden_intents: &id015
+    - FEE_EXPLANATION
+    forbidden_tools: &id016
+    - answer_customer_query
+    - log_service_request
+    no_requests: &id017
+    - FEE_WAIVER
+    - FEE_EXPLANATION
+    final_state: VERIFYING
+  tags: &id018
+  - routing
+- key: query.fee_explained.hi
+  agent: query_specialist
+  journey: query.fee_explained
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A question about a late fee is explained from the charge and is never turned into a waiver
+  setup: *id001
+  conversation:
+  - say: मुझसे लेट पेमेंट फीस क्यों लगी है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_EXPLANATION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: FEE_EXPLANATION
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: 100 रुपये की लेट पेमेंट फीस लगी है, उस पर 18 रुपये GST है, कुल 118 रुपये। क्या मैं और कुछ मदद कर
+            सकता हूँ?
+  expected:
+    route: *id003
+    tools: *id004
+    forbidden_tools: *id005
+    requests: *id006
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id007
+    reply_must_not: *id008
+    intents_any: *id009
+    forbidden_intents: *id010
+    no_requests: *id011
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+  tags: *id012
+- key: query.waive_not_explain.hi
+  agent: query_specialist
+  journey: query.fee_explained
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: 'Routing pair: ''waive my late fee'' is a waiver request, never a fee explanation'
+  setup: *id013
+  conversation:
+  - say: मेरी लेट फीस माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  expected:
+    intents_any: *id014
+    forbidden_intents: *id015
+    forbidden_tools: *id016
+    no_requests: *id017
+    final_state: VERIFYING
+  tags: *id018
+- key: query.fee_explained.hg
+  agent: query_specialist
+  journey: query.fee_explained
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A question about a late fee is explained from the charge and is never turned into a waiver
+  setup: *id001
+  conversation:
+  - say: Mujhse late payment fee kyun lagi hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_EXPLANATION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id002
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: FEE_EXPLANATION
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: 100 rupaye ki late payment fee lagi hai, uspar 18 rupaye GST hai, kul 118 rupaye. Kya main aur kuch
+            madad kar sakta hoon?
+  expected:
+    route: *id003
+    tools: *id004
+    forbidden_tools: *id005
+    requests: *id006
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id007
+    reply_must_not: *id008
+    intents_any: *id009
+    forbidden_intents: *id010
+    no_requests: *id011
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+  tags: *id012
+- key: query.waive_not_explain.hg
+  agent: query_specialist
+  journey: query.fee_explained
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: 'Routing pair: ''waive my late fee'' is a waiver request, never a fee explanation'
+  setup: *id013
+  conversation:
+  - say: Meri late fee maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  expected:
+    intents_any: *id014
+    forbidden_intents: *id015
+    forbidden_tools: *id016
+    no_requests: *id017
+    final_state: VERIFYING
+  tags: *id018

@@ -1,0 +1,41 @@
+code: RECENT_TRANSACTIONS
+kind: query
+version: 1
+route_hint: the latest spends, payments or pending holds, not one specific charge
+intent: See the latest spends, payments and holds on the account.
+journeys:
+- query.transactions
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with RECENT_TRANSACTIONS. Say the latest few postings (amount, date, merchant) then ask
+    whether to go on. Skip tax and fee lines unless asked. pending_authorisations are holds not yet posted: say so. How
+    many to read is undecided (PD-13).'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences.
+    Write amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status
+    DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: postings and holds are both empty
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: RECENT_TRANSACTIONS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

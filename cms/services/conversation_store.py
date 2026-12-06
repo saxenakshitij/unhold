@@ -34,6 +34,11 @@ METADATA_MAX_BYTES = 4_096
 #: Tools whose arguments are credentials: the arguments are omitted from the trace
 #: entirely (not masked, not even as placeholder keys). Only the outcome is stored.
 OMIT_ARGUMENTS = frozenset({"verify_caller"})
+#: Arguments of a tool that are a one-time secret: stored as [REDACTED] (the rest of the call
+#: stays readable). The caller's own sentence that carried the code is replaced too, since a
+#: bare number cannot be found by pattern masking.
+SECRET_ARGUMENTS = {"verify_email_change_otp": frozenset({"code"})}
+CODE_TURN_TEXT = "[caller gave a one-time code]"
 
 
 def to_jsonable(value: Any) -> Any:
@@ -108,7 +113,14 @@ class ConversationStore:
         if tool_name in OMIT_ARGUMENTS or arguments is None:
             safe_args: Any = None
         else:
-            safe_args, _, _, _ = _cap(mask_json(to_jsonable(arguments)), ARGUMENTS_MAX_BYTES)
+            hidden = SECRET_ARGUMENTS.get(tool_name, frozenset())
+            shown = {k: ("[REDACTED]" if k in hidden and v else v)
+                     for k, v in to_jsonable(arguments).items()}
+            safe_args, _, _, _ = _cap(mask_json(shown), ARGUMENTS_MAX_BYTES)
+            if hidden and turn_id:
+                spoken = self.session.get(VoiceTurn, turn_id)
+                if spoken is not None and spoken.speaker == "CUSTOMER":
+                    spoken.text = CODE_TURN_TEXT
 
         safe_result = mask_json(to_jsonable(result)) if result is not None else None
         stored, truncated, size, digest = (

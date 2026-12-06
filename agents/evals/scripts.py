@@ -2,8 +2,10 @@
 
 Placeholders in tool arguments are resolved when the call is made:
 ``${acc}`` the account id, ``${card_id}`` the persona's card, ``${id.NAME}`` an id a setup created (``world.ids``), ``${prev.0.cards.0.card_id}``
-a value from the specialist's earlier tool results. A mapping given as ``parameters_json``
-is serialised for the tool.
+a value from the specialist's earlier tool results in this answer, ``${last.TOOL.path}`` a value from
+the latest result of that tool anywhere on the call (``${last.send_email_change_otp.challenge_id}``:
+a later turn uses what an earlier turn's tool returned). A mapping given as ``parameters_json`` is
+serialised for the tool.
 """
 from __future__ import annotations
 
@@ -23,6 +25,26 @@ def _dig(value: Any, parts: list[str]) -> Any:
     return value
 
 
+def _last_result(world: EvalWorld, tool: str) -> Any:
+    """The stored result of the latest call of ``tool`` on this world's account."""
+    from sqlalchemy import select
+
+    from cms.core.db import session_scope
+    from cms.models import VoiceSession
+    from cms.models_agent import AgentToolCall
+
+    with session_scope() as db:
+        result = db.scalar(
+            select(AgentToolCall.result)
+            .join(VoiceSession, VoiceSession.voice_session_id == AgentToolCall.session_id)
+            .where(VoiceSession.account_id == world.account_id, AgentToolCall.tool_name == tool,
+                   AgentToolCall.status == "OK")
+            .order_by(AgentToolCall.started_at.desc(), AgentToolCall.tool_call_id.desc()).limit(1))
+    if result is None:
+        raise KeyError(f"no earlier result of {tool}")
+    return result
+
+
 def _resolve(value: Any, world: EvalWorld, prev: list[Any]) -> Any:
     if isinstance(value, str):
         full = _PLACEHOLDER.fullmatch(value)
@@ -34,6 +56,9 @@ def _resolve(value: Any, world: EvalWorld, prev: list[Any]) -> Any:
                 return world.card_id
             if token.startswith("prev."):
                 return _dig(prev, token[5:].split("."))
+            if token.startswith("last."):
+                tool, _, path = token[5:].partition(".")
+                return _dig(_last_result(world, tool), path.split("."))
             if token.startswith("id.") and token[3:] in world.ids:       # an id a setup created
                 return world.ids[token[3:]]
             raise KeyError(f"unknown placeholder ${{{token}}}")

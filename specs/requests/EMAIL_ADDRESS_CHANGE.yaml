@@ -1,6 +1,6 @@
 code: EMAIL_ADDRESS_CHANGE
 kind: request
-version: 1
+version: 2
 route_hint: change only the e-mail address on the account
 intent: Change the e-mail address registered on the account; it is used for future statements and messages.
 journeys:
@@ -12,6 +12,9 @@ required:
   type: text
   source: caller
   ask: What is the new e-mail address? Please say it one character at a time, saying at and dot as words.
+- field: otp_challenge_id
+  type: record_id
+  source: tool:verify_email_change_otp
 - field: reason
   target: reason
   type: text
@@ -20,11 +23,21 @@ required:
 workflow:
 - step: collect
   do: 'The transcript hides e-mails and mobile numbers (p***@gmail.com): never use a value with a star. Ask the caller to
-    say the new e-mail one character at a time, with at and dot as words, build it from that, then raise the request.'
+    say the new e-mail one character at a time, with at and dot as words, and build it from that.'
+- step: send_code
+  tool: send_email_change_otp
+  do: Call send_email_change_otp with the new e-mail. It texts a 6-digit code to the registered mobile. Tell the caller it
+    went to the mobile ending shown (sent_to), ask for the code, and finish NEED_INFO. Never say the code.
+- step: verify_code
+  tool: verify_email_change_otp
+  do: When the caller says the code, call verify_email_change_otp with the code digits and the same e-mail (leave challenge_id
+    empty). It returns the challenge_id. If the code is wrong, say so and ask again, or send a new code; never raise the request
+    until it is verified.
 - step: raise_request
   tool: log_service_request
-  do: 'Call log_service_request with EMAIL_ADDRESS_CHANGE, parameters_json {"email": ...} (the key must be named email),
-    and the reason in the caller''s words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.'
+  do: 'Only after the code is verified, call log_service_request with EMAIL_ADDRESS_CHANGE, parameters_json {"email": ...,
+    "otp_challenge_id": ...} (both keys exactly; the id verify returned) and the reason in the caller''s words. It returns
+    NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.'
 - step: confirm
   who: harness
   do: Reads the request back from the stored arguments and waits for a clear yes.
@@ -35,6 +48,18 @@ decision_rules:
 - when: the address does not look like an e-mail (no at sign or no dot after it)
   then: ask
   note: Ask for it again, letter by letter.
+- when: the code is wrong (OTP_WRONG_CODE)
+  then: ask
+  note: Say it did not match and ask for it again; give the tries left. Log nothing.
+- when: the code is locked, expired or used (OTP_LOCKED, OTP_EXPIRED, OTP_USED), or the caller says no code came
+  then: offer
+  note: Offer one new code with send_email_change_otp; if that is refused (OTP_RATE_LIMITED) or fails again, hand off.
+- when: the caller cannot read the code or declines to give it
+  then: refuse
+  note: The e-mail cannot be changed without the code. Offer a branch or the app and log nothing.
+- when: send_email_change_otp says EMAIL_UNCHANGED or NO_REGISTERED_MOBILE
+  then: explain
+  note: 'EMAIL_UNCHANGED: that is already the e-mail. NO_REGISTERED_MOBILE: hand off, a colleague can help.'
 - when: the caller asks what e-mail is on record
   then: explain
   note: Never read it in full; say only the first letter and the provider (for example p***@gmail.com).
@@ -62,5 +87,24 @@ outcomes:
 follow_up: The new e-mail is used for future statements and messages; earlier ones are not re-sent unless asked.
 examples:
   valid:
+  - setup:
+    - email_otp_verified
+    parameters:
+      email: new.address@example.com
+      otp_challenge_id: '{otp_challenge_id}'
+  invalid:
   - parameters:
       email: new.address@example.com
+    error: OTP_REQUIRED
+  - setup:
+    - email_otp_verified
+    parameters:
+      email: someone.else@example.com
+      otp_challenge_id: '{otp_challenge_id}'
+    error: OTP_MISMATCH
+  - setup:
+    - email_otp_sent
+    parameters:
+      email: new.address@example.com
+      otp_challenge_id: '{otp_challenge_id}'
+    error: OTP_NOT_VERIFIED

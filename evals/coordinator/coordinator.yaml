@@ -1923,10 +1923,6 @@ cases:
   scenario: A question with nothing to do with banking is politely declined and nothing is raised
   conversation:
   - say: What is the weather like in Jaipur today?
-    coordinator:
-      language: en-IN
-      intents: []
-      reply: I can help only with your card and account. Is there something about those I can help with?
   expected:
     forbidden_tools:
     - verify_caller

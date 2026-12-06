@@ -195,17 +195,25 @@ TOOL_CONTRACTS: tuple[ToolContractDef, ...] = (
         output_schema=_OK_OUT, side_effects=False, idempotent=False, timeout_ms=5000,
         requires_verification=False),
     ToolContractDef(
-        name="send_email_change_otp", category="WRITE",
-        description="Send a one-time code to a new e-mail address the caller wants to use.",
+        name="send_email_change_otp", category="WRITE", version=2,
+        description="Text a 6-digit one-time code to the caller's registered mobile to prove "
+                    "a new e-mail address is theirs to set. Returns a challenge_id.",
         input_schema=_obj(['account_id', 'new_email'], account_id=_ACCOUNT, new_email=_STR),
         output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
-        requires_verification=False),
+        requires_verification=True,
+        notes="Not a change the caller must confirm: it only sends a code to the registered "
+              "mobile. The code is never returned to the model nor stored."),
     ToolContractDef(
-        name="verify_email_change_otp", category="WRITE",
-        description="Check the one-time code and change the e-mail address.",
-        input_schema=_obj(['account_id', 'challenge_id', 'code', 'new_email'], account_id=_ACCOUNT, challenge_id=_STR, code=_STR, new_email=_STR),
+        name="verify_email_change_otp", category="WRITE", version=2,
+        description="Check the one-time code the caller read out for the new e-mail. It "
+                    "changes nothing; the e-mail is changed by log_service_request with the "
+                    "challenge_id once the caller confirms the read-back.",
+        input_schema=_obj(['account_id', 'code', 'new_email'], account_id=_ACCOUNT, code=_STR, new_email=_STR,
+                          challenge_id=_STR),
         output_schema=_OK_OUT, side_effects=True, idempotent=False, timeout_ms=5000,
-        requires_verification=False),
+        requires_verification=True,
+        notes="The code argument is stored as [REDACTED] in the trace, and the caller's "
+              "sentence that held it is replaced (conversation_store.SECRET_ARGUMENTS)."),
     ToolContractDef(
         name="confirm_transaction_genuine", category="WRITE",
         description="Record that the caller recognises the transaction a fraud-alert call is about.",

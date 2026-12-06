@@ -50,6 +50,17 @@ def mask_mobile(mobile: str | None) -> str:
     return f"******{digits[-4:]}" if len(digits) >= 4 else "registered mobile"
 
 
+def _new_code() -> str:
+    """A fresh 6-digit code. ``CMS_OTP_FIXED_CODE`` pins it, but only in a local or test
+    environment (the eval runs and tests use it so a scripted caller can say the code);
+    anywhere else the variable is ignored."""
+    fixed = os.getenv("CMS_OTP_FIXED_CODE", "")
+    if (settings.environment in ("local", "test") and len(fixed) == CODE_LENGTH
+            and fixed.isdigit()):
+        return fixed
+    return f"{secrets.randbelow(10 ** CODE_LENGTH):0{CODE_LENGTH}d}"
+
+
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
@@ -89,7 +100,7 @@ class OtpService:
                 OtpChallenge.purpose == PURPOSE_EMAIL_CHANGE,
                 OtpChallenge.status == "PENDING")):
             old.status = "EXPIRED"
-        code = f"{secrets.randbelow(10 ** CODE_LENGTH):0{CODE_LENGTH}d}"
+        code = _new_code()
         challenge_id = new("otp")
         challenge = OtpChallenge(
             challenge_id=challenge_id, account_id=account_id,
@@ -114,6 +125,30 @@ class OtpService:
             raise ValidationFailed("That code is not valid. Send a new one.",
                                    code="OTP_INVALID")
         return challenge
+
+    def latest_for_email(self, account_id: str, new_email: str) -> str | None:
+        """The newest e-mail-change challenge on this account that was sent for this e-mail.
+        A voice specialist answers the caller's code a turn after the code was sent and does not
+        see the earlier tool result, so it may not have the id; the code is still required."""
+        wanted = normalise_email(new_email)
+        found = [c for c in self.session.scalars(select(OtpChallenge).where(
+                     OtpChallenge.account_id == account_id,
+                     OtpChallenge.purpose == PURPOSE_EMAIL_CHANGE)
+                     .order_by(OtpChallenge.created_at.desc()))
+                 if hmac.compare_digest(c.target_hash, _digest(c.challenge_id, "target", wanted))]
+        # a code sent again replaces the older one, so prefer one still waiting or confirmed
+        live = [c for c in found if c.status in ("PENDING", "VERIFIED")]
+        chosen = (live or found or [None])[0]
+        return chosen.challenge_id if chosen else None
+
+    def resolve(self, account_id: str, challenge_id: str | None, new_email: str) -> str:
+        """The challenge to check a spoken code against: the id given when it is one of this
+        account's, else the newest sent for this e-mail (an id the model guessed or never had)."""
+        known = self.session.get(OtpChallenge, str(challenge_id or ""))
+        if (known and known.account_id == account_id
+                and known.purpose == PURPOSE_EMAIL_CHANGE):
+            return known.challenge_id
+        return self.latest_for_email(account_id, new_email) or str(challenge_id or "")
 
     def _check_open(self, challenge: OtpChallenge, new_email: str) -> None:
         if challenge.status == "USED":
@@ -160,9 +195,11 @@ class OtpService:
         self.session.flush()
         return {"verified": True, "challenge_id": challenge.challenge_id}
 
-    def consume_email_change(self, account_id: str, challenge_id: str | None,
-                             new_email: str, consumer: str | None = None) -> OtpChallenge:
-        """Use a verified challenge for the change it was issued for."""
+    def check_email_change(self, account_id: str, challenge_id: str | None,
+                           new_email: str) -> OtpChallenge:
+        """The checks of ``consume_email_change`` without using the challenge up: what a
+        dry run (``ServiceRequestService.validate``, the voice pre-flight and read-back)
+        needs, so that only the real request spends the code."""
         if not challenge_id:
             raise ValidationFailed(
                 "Changing the e-mail needs the code sent to the registered mobile",
@@ -172,6 +209,12 @@ class OtpService:
         if challenge.status != "VERIFIED":
             raise ValidationFailed("The code has not been confirmed yet",
                                    code="OTP_NOT_VERIFIED")
+        return challenge
+
+    def consume_email_change(self, account_id: str, challenge_id: str | None,
+                             new_email: str, consumer: str | None = None) -> OtpChallenge:
+        """Use a verified challenge for the change it was issued for."""
+        challenge = self.check_email_change(account_id, challenge_id, new_email)
         challenge.status = "USED"
         challenge.consumed_by = consumer
         self.session.flush()

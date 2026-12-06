@@ -28,6 +28,8 @@ tools:
   - get_account_overview
   - answer_customer_query
   - check_permissible_policy
+  - send_email_change_otp
+  - verify_email_change_otp
   - log_service_request
 ---
 
@@ -55,8 +57,8 @@ wants the account frozen or closed, or wants their extra payment back.
 | ADDRESS_CHANGE | "Update my address" | line1, city, state, pincode | Policy: auto; open-duplicate check, 30-day cooldown, max 2 per 180 days |
 | TEMPORARY_ADDRESS_CHANGE | "Deliver to my office for now" | line1, city, state, pincode | STP |
 | PERMANENT_ADDRESS_CHANGE | "I've moved permanently" | line1, city, state, pincode, proof reference | NSTP (CARD_OPS, 48 h); proof uploaded outside the call |
-| EMAIL_ADDRESS_CHANGE | "Change my e-mail" | new e-mail | STP |
-| CONTACT_UPDATE | "Change my mobile number" | new mobile and/or e-mail | STP |
+| EMAIL_ADDRESS_CHANGE | "Change my e-mail" | new e-mail, then the one-time code texted to the registered mobile | STP, after the code is verified |
+| CONTACT_UPDATE | "Change my mobile number" | new mobile and/or e-mail (an e-mail needs the one-time code) | STP |
 | STATEMENT_RETRIGGER | "Resend my last statement" | bill (latest if not stated), reason | Policy: auto, max 3 per 30 days |
 | DUPLICATE_STATEMENT | "I need my March statement" | bill (month) | STP |
 | NOC_CLOSURE_CERTIFICATE | "I need a no-dues certificate" | – | STP (only after closure / zero balance) |
@@ -89,6 +91,8 @@ wants the account frozen or closed, or wants their extra payment back.
 | `get_account_overview()` | Yes | None | No |
 | `answer_customer_query(code)` | Yes | Logs a QUERY request. Used only for ACCOUNT_CLOSURE_READINESS (blockers) and SURPLUS_BALANCE (surplus and saved bank accounts) | No |
 | `check_permissible_policy(code)` | Yes | None | No |
+| `send_email_change_otp(account_id, new_email)` | Yes | Texts a 6-digit code to the registered mobile (never to the new e-mail); returns a `challenge_id`. The code is never returned to the agent | No (nothing changes) |
+| `verify_email_change_otp(account_id, code, new_email, challenge_id?)` | Yes | Checks the code against the latest one sent for that e-mail (the agent answers a turn later and does not see the earlier tool result, so the id is optional) and returns the real `challenge_id`; five wrong tries lock the challenge. Changes nothing. The code is redacted from the trace and from the caller's stored sentence | No |
 | `log_service_request(code, reason, amount?, parameters)` | Yes | Creates an SR; STP updates address/contact, re-sends statements, freezes the account | **Yes** |
 
 Capturing new bank details for a surplus refund inbound needs a tool like the
@@ -104,8 +108,13 @@ it is part of W3.
    - Read the whole address back once at the end.
    - Validate the pincode as 6 digits.
 3. **E-mail.**
-   - Spell it back character by character for the local part ("p-r-i-y-a at gmail
-     dot com").
+   - Take the new e-mail one character at a time (the transcript hides e-mails).
+   - Prove it with a one-time code: `send_email_change_otp`, ask the caller for the
+     6-digit code sent to the registered mobile, `verify_email_change_otp`. Only
+     then log EMAIL_ADDRESS_CHANGE (or CONTACT_UPDATE with an e-mail) with the
+     `otp_challenge_id`. A wrong code is refused: say so, nothing is raised. Never
+     say the code, never log a request without a verified code.
+   - The change is read back once and needs a yes, as every change does.
    - A new e-mail or mobile takes effect for future communications. Say so.
 4. **Closure.**
    - Check ACCOUNT_CLOSURE_READINESS through the overview first.
@@ -136,6 +145,8 @@ The shared triggers apply. In addition:
 | Policy check before ADDRESS_CHANGE / STATEMENT_RETRIGGER | 100% |
 | Closure logged with blockers present | 0 |
 | Full PII (e-mail, mobile, address on record) spoken back | 0 |
+| E-mail changed without a verified one-time code | 0 |
+| One-time code stored or spoken in the clear | 0 |
 
 ## 11. Open questions
 - ADDRESS_CHANGE and PERMANENT_ADDRESS_CHANGE overlap. Should voice use only

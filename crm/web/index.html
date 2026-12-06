@@ -123,24 +123,24 @@
         <span class="nav-count" data-count="audit" hidden></span>
       </a>
     </div>
-    <div class="nav-group" data-group="monitor">
+    <div class="nav-group" data-group="inbound-agents">
       <div class="nav-group-label">Inbound Agents</div>
-      <a class="nav-item" href="#/agents" data-view="agents" title="Voice Agents">
+      <a class="nav-item" href="#/agents" data-view="agents" title="Inbound Voice Agents">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-mic"/></svg>
         <span class="nav-text"><span class="nav-label">Voice Agents</span><span class="nav-hint">Coordinator &amp; specialist roster</span></span>
         <span class="nav-count" data-count="agents" hidden></span>
       </a>
-      <a class="nav-item" href="#/calls" data-view="calls" title="Voice Sessions">
+      <a class="nav-item" href="#/footprint" data-view="footprint" title="Inbound Voice Footprint">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
-        <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Transcripts, issues &amp; human evals</span></span>
-        <span class="nav-count" data-count="calls" hidden></span>
-      </a>
-      <a class="nav-item" href="#/footprint" data-view="footprint" title="Voice Footprint">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-chart"/></svg>
         <span class="nav-text"><span class="nav-label">Voice Footprint</span><span class="nav-hint">Live caller &amp; last 10 sessions</span></span>
         <span class="nav-count" data-count="footprint" hidden></span>
       </a>
-      <a class="nav-item" href="#/agent-policies" data-view="agent-policies" title="Agent Policies">
+      <a class="nav-item" href="#/calls" data-view="calls" title="Inbound Voice Sessions">
+        <svg class="nav-icon" aria-hidden="true"><use href="#i-list"/></svg>
+        <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Replay, transcripts &amp; human QA</span></span>
+        <span class="nav-count" data-count="calls" hidden></span>
+      </a>
+      <a class="nav-item" href="#/agent-policies" data-view="agent-policies" title="Inbound Agent Policies">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-doc"/></svg>
         <span class="nav-text"><span class="nav-label">Agent Policies</span><span class="nav-hint">Support, waiver &amp; agentic rules</span></span>
         <span class="nav-count" data-count="agent-policies" hidden></span>
@@ -148,15 +148,10 @@
     </div>
     <div class="nav-group" data-group="outbound-agents">
       <div class="nav-group-label">Outbound Agents</div>
-      <a class="nav-item" href="#/cv-studio" data-view="cv-studio" title="Outbound Agent Studio &amp; Policies">
+      <a class="nav-item" href="#/cv-studio" data-view="cv-studio" title="Outbound Voice Agents">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-mic"/></svg>
-        <span class="nav-text"><span class="nav-label">Agent Studio &amp; Policies</span><span class="nav-hint">Collections &amp; Offers agents by type</span></span>
+        <span class="nav-text"><span class="nav-label">Voice Agents</span><span class="nav-hint">Collections &amp; Offers agent studio</span></span>
         <span class="nav-count" data-count="cv-studio" hidden></span>
-      </a>
-      <a class="nav-item" href="#/cv-campaigns" data-view="cv-campaigns" title="Outbound Campaigns">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-phone"/></svg>
-        <span class="nav-text"><span class="nav-label">Campaigns</span><span class="nav-hint">Collections &amp; Offers audience, launch</span></span>
-        <span class="nav-count" data-count="cv-campaigns" hidden></span>
       </a>
       <a class="nav-item" href="#/cv-footprint" data-view="cv-footprint" title="Outbound Voice Footprint">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
@@ -167,6 +162,11 @@
         <svg class="nav-icon" aria-hidden="true"><use href="#i-list"/></svg>
         <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Unified replay, transcripts &amp; QA</span></span>
         <span class="nav-count" data-count="cv-sessions" hidden></span>
+      </a>
+      <a class="nav-item" href="#/cv-campaigns" data-view="cv-campaigns" title="Outbound Campaigns &amp; Policies">
+        <svg class="nav-icon" aria-hidden="true"><use href="#i-doc"/></svg>
+        <span class="nav-text"><span class="nav-label">Campaigns &amp; Policies</span><span class="nav-hint">Campaigns, strategies &amp; bank rules</span></span>
+        <span class="nav-count" data-count="cv-campaigns" hidden></span>
       </a>
     </div>
     <div class="nav-group" data-group="sandbox">
@@ -556,7 +556,7 @@
 <script src="/console/offers.js?v=25"></script>
 <script src="/console/languages.js?v=2"></script>
 <script src="/console/txn_detail.js?v=7"></script>
-<script src="/console/cv-studio.js?v=45"></script>
+<script src="/console/cv-studio.js?v=46"></script>
 <script src="/console/cv-campaigns.js?v=46"></script>
 <script src="/console/of-pages.js?v=42"></script>
 <script src="/console/cv-footprint.js?v=12"></script>

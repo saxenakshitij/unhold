@@ -14,9 +14,18 @@ const cvPfx = () => (cvKind() === "OFFERS" ? "of" : "cv");
 const cvApi = () => `${CMS}/${cvPfx()}`;
 const cvBodyId = (screen) => `#${String(state.view || "").startsWith("of-") ? "of" : "cv"}-${screen}-body`;
 function syncOutboundSwitchers() {
+  const v = String(state.view || "cv-studio");
+  const suffix = v.replace(/^(cv|of)-/, "");
+  const p = state.access?.permissions;
+  const allowCv = !p || Boolean(p[`cv-${suffix}`]?.enabled);
+  const allowOf = !p || Boolean(p[`of-${suffix}`]?.enabled);
+  if (state.outboundKind === "COLLECTIONS" && !allowCv && allowOf) state.outboundKind = "OFFERS";
+  if (state.outboundKind === "OFFERS" && !allowOf && allowCv) state.outboundKind = "COLLECTIONS";
   const k = cvKind();
   document.querySelectorAll("[data-outbound-switcher] [data-outbound-kind]").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.outboundKind === k);
+    const kind = btn.dataset.outboundKind;
+    btn.hidden = (kind === "COLLECTIONS" && !allowCv) || (kind === "OFFERS" && !allowOf);
+    btn.classList.toggle("is-active", kind === k);
   });
 }
 document.addEventListener("click", (e) => {

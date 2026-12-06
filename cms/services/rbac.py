@@ -19,14 +19,13 @@ from cms.core.ids import new
 from cms.models import AccessRole, AccessTeam, AccessUser
 
 DASHBOARDS: list[dict[str, str]] = [
-    {"key": "work", "label": "Work", "description": "Home, Account 360, requests, approvals, collections, disputes and account blocks"},
-    {"key": "configure", "label": "Configure", "description": "Programs, policies, block code definitions and access control"},
-    {"key": "monitor", "label": "Monitor", "description": "Batch, audit trail, statement e-mails and the voice estate"},
-    {"key": "sandbox", "label": "Sandbox", "description": "Book simulator driven by the real EOD/SOD batch"},
-    {"key": "collections_voice", "label": "Collections Voice",
-     "description": "Collections voice agents, calling campaigns and their monitoring"},
-    {"key": "offer_calls", "label": "Offer Calls",
-     "description": "Product-offer voice agents, offer campaigns, intent capture and monitoring"},
+    {"key": "work", "label": "Work", "description": "Home, Account 360, Service Requests, Approvals, Collections, Disputes, Offers, and Account Blocks"},
+    {"key": "configure", "label": "Configure", "description": "Programs, Deterministic Policies, Access Control, Audit Trail, Block Codes, Batch & Statement E-mails"},
+    {"key": "inbound_agents", "label": "Inbound Agents",
+     "description": "Inbound Voice Agents, Voice Footprint, Voice Sessions, and Agent Policies"},
+    {"key": "outbound_agents", "label": "Outbound Agents",
+     "description": "Unified Outbound Voice Agents, Voice Footprint, Voice Sessions, and Campaigns & Policies (Collections & Offers)"},
+    {"key": "sandbox", "label": "Simulate", "description": "Book Simulator driven by the real EOD/SOD batch"},
 ]
 
 MODULES: list[dict[str, Any]] = [
@@ -170,7 +169,7 @@ MODULES: list[dict[str, Any]] = [
     },
     {
         "key": "batch",
-        "dashboard": "monitor",
+        "dashboard": "configure",
         "label": "Batch & Events",
         "description": "Day types, EOD / SOD job runs and the event outbox",
         "features": [
@@ -179,12 +178,12 @@ MODULES: list[dict[str, Any]] = [
         ],
     },
     {
-        "key": "audit", "dashboard": "monitor", "label": "Audit Trail",
+        "key": "audit", "dashboard": "configure", "label": "Audit Trail",
         "description": "Every mutation: who, what, on which account, when",
         "features": [{"key": "view_audit", "label": "View Audit Trail"}],
     },
     {
-        "key": "comms", "dashboard": "monitor", "label": "Statement E-mails",
+        "key": "comms", "dashboard": "configure", "label": "Statement E-mails",
         "description": "Statement e-mail delivery log",
         "features": [
             {"key": "view_comms", "label": "View Delivery Log"},
@@ -202,8 +201,8 @@ MODULES: list[dict[str, Any]] = [
         ],
     },
     {
-        "key": "cv-studio", "dashboard": "collections_voice", "label": "Agent Studio",
-        "description": "Create, configure, test and publish collections voice agents; bank settings",
+        "key": "cv-studio", "dashboard": "outbound_agents", "label": "Voice Agents (Collections)",
+        "description": "Create, configure, test and publish collections voice agents & bank settings",
         "features": [
             {"key": "view_agents", "label": "View Agents"},
             {"key": "edit_agents", "label": "Create, Edit, Test and Submit Agents"},
@@ -212,8 +211,20 @@ MODULES: list[dict[str, Any]] = [
         ],
     },
     {
-        "key": "cv-campaigns", "dashboard": "collections_voice", "label": "Campaigns",
-        "description": "Create, approve, launch, monitor, pause and stop calling campaigns",
+        "key": "cv-footprint", "dashboard": "outbound_agents", "label": "Voice Footprint (Collections)",
+        "description": "Place live internet calls or ring consumer app for collections campaigns",
+        "features": [{"key": "view_footprint", "label": "View Voice Footprint"},
+                     {"key": "place_calls", "label": "Start Calls"}],
+    },
+    {
+        "key": "cv-sessions", "dashboard": "outbound_agents", "label": "Voice Sessions (Collections)",
+        "description": "Collections campaign recordings, transcripts, outcomes, mood and human QA",
+        "features": [{"key": "view_sessions", "label": "View Sessions"},
+                     {"key": "evaluate_sessions", "label": "Rate Sessions (Human QA)"}],
+    },
+    {
+        "key": "cv-campaigns", "dashboard": "outbound_agents", "label": "Campaigns & Policies (Collections)",
+        "description": "Create, approve, launch, monitor, pause and stop collections campaigns",
         "features": [
             {"key": "view_campaigns", "label": "View Campaigns"},
             {"key": "edit_campaigns", "label": "Create, Edit and Submit Campaigns"},
@@ -222,20 +233,8 @@ MODULES: list[dict[str, Any]] = [
         ],
     },
     {
-        "key": "cv-footprint", "dashboard": "collections_voice", "label": "Voice Footprint",
-        "description": "Place simulated outbound calls with a campaign's collections agent",
-        "features": [{"key": "view_footprint", "label": "View Voice Footprint"},
-                     {"key": "place_calls", "label": "Start Calls"}],
-    },
-    {
-        "key": "cv-sessions", "dashboard": "collections_voice", "label": "Sessions",
-        "description": "Every campaign conversation: transcript, actions, outcome, mood and human QA",
-        "features": [{"key": "view_sessions", "label": "View Sessions"},
-                     {"key": "evaluate_sessions", "label": "Rate Sessions (Human QA)"}],
-    },
-    {
-        "key": "of-studio", "dashboard": "offer_calls", "label": "Agent Studio",
-        "description": "Create, configure, test and publish product-offer voice agents; offer setup",
+        "key": "of-studio", "dashboard": "outbound_agents", "label": "Voice Agents (Offers)",
+        "description": "Create, configure, test and publish product-offer voice agents & offer setup",
         "features": [
             {"key": "view_agents", "label": "View Agents"},
             {"key": "edit_agents", "label": "Create, Edit, Test and Submit Agents"},
@@ -244,7 +243,19 @@ MODULES: list[dict[str, Any]] = [
         ],
     },
     {
-        "key": "of-campaigns", "dashboard": "offer_calls", "label": "Campaigns",
+        "key": "of-footprint", "dashboard": "outbound_agents", "label": "Voice Footprint (Offers)",
+        "description": "Place live internet calls or ring consumer app for offer campaigns",
+        "features": [{"key": "view_footprint", "label": "View Voice Footprint"},
+                     {"key": "place_calls", "label": "Start Calls"}],
+    },
+    {
+        "key": "of-sessions", "dashboard": "outbound_agents", "label": "Voice Sessions (Offers)",
+        "description": "Offer campaign recordings, transcripts, intents, mood and human QA",
+        "features": [{"key": "view_sessions", "label": "View Sessions"},
+                     {"key": "evaluate_sessions", "label": "Rate Sessions (Human QA)"}],
+    },
+    {
+        "key": "of-campaigns", "dashboard": "outbound_agents", "label": "Campaigns & Policies (Offers)",
         "description": "Create, approve, launch, monitor, pause and stop product-offer campaigns",
         "features": [
             {"key": "view_campaigns", "label": "View Campaigns"},
@@ -254,35 +265,23 @@ MODULES: list[dict[str, Any]] = [
         ],
     },
     {
-        "key": "of-footprint", "dashboard": "offer_calls", "label": "Voice Footprint",
-        "description": "Place simulated outbound offer calls with a campaign's offer agent",
-        "features": [{"key": "view_footprint", "label": "View Voice Footprint"},
-                     {"key": "place_calls", "label": "Start Calls"}],
-    },
-    {
-        "key": "of-sessions", "dashboard": "offer_calls", "label": "Sessions",
-        "description": "Every offer conversation: transcript, actions, intent, mood and human QA",
-        "features": [{"key": "view_sessions", "label": "View Sessions"},
-                     {"key": "evaluate_sessions", "label": "Rate Sessions (Human QA)"}],
-    },
-    {
-        "key": "agents", "dashboard": "monitor", "label": "Voice Agents",
-        "description": "Voice agents, outbound campaigns and the ADK console",
+        "key": "agents", "dashboard": "inbound_agents", "label": "Voice Agents (Inbound)",
+        "description": "Inbound coordinator & specialist voice agent roster",
         "features": [{"key": "view_agents", "label": "View Agents"}],
     },
     {
-        "key": "calls", "dashboard": "monitor", "label": "Voice Sessions",
-        "description": "Calls, transcripts and the operations each produced",
-        "features": [{"key": "view_sessions", "label": "View Sessions"}],
-    },
-    {
-        "key": "footprint", "dashboard": "monitor", "label": "Voice Footprint",
-        "description": "Estate totals and daily trends",
+        "key": "footprint", "dashboard": "inbound_agents", "label": "Voice Footprint (Inbound)",
+        "description": "Inbound live caller studio, estate totals and daily trends",
         "features": [{"key": "view_footprint", "label": "View Footprint"}],
     },
     {
-        "key": "agent-policies", "dashboard": "monitor", "label": "Agent Policies",
-        "description": "Support policies and voice agent instructions tagged to deterministic policies",
+        "key": "calls", "dashboard": "inbound_agents", "label": "Voice Sessions (Inbound)",
+        "description": "Inbound call recordings, transcripts, tool actions and human QA",
+        "features": [{"key": "view_sessions", "label": "View Sessions"}],
+    },
+    {
+        "key": "agent-policies", "dashboard": "inbound_agents", "label": "Agent Policies (Inbound)",
+        "description": "Support, waiver, dispute and agentic rules attached to programs",
         "features": [
             {"key": "view_agent_policies", "label": "View Agent Policies"},
             {"key": "create_agent_policy", "label": "Maker: Draft Agent Policy"},

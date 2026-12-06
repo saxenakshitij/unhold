@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session
 
 from agents.harness import locale
 from cms.core import clock
+from cms.core.config import settings
 from cms.core.errors import IllegalState, NotFound
 from cms.core.pii import mask_json
 from cms.domain import request_specs
@@ -57,6 +58,35 @@ SECTION_ORDER = ("system", "persona", "objective", "guidelines", "guardrails", "
 SOURCES = ("CMS", "POLICY_ENGINE", "SESSION", "CONVERSATION", "MEMORY")
 AUTHORITATIVE_SOURCES = frozenset({"CMS", "POLICY_ENGINE", "SESSION"})
 MAX_ENTITIES_KEPT = 5
+
+
+#: A prompt line that starts with one of these marks is rendered only when caller verification is
+#: required (``[[VERIFY]]``) or not required (``[[NO_VERIFY]]``); the mark itself is never shown.
+VERIFY_MARK, NO_VERIFY_MARK = "[[VERIFY]] ", "[[NO_VERIFY]] "
+#: Appended to the coordinator's prompt when verification is off and its pinned text carries no
+#: ``[[NO_VERIFY]]`` line (a prompt published before the setting existed).
+NO_VERIFY_NOTICE = (
+    "The caller is already identified for this call by the system, so there is nothing to verify: "
+    "never ask for a date of birth, a father's name, card digits, mobile digits, a security question "
+    "or any other identification, and ignore such details if the caller volunteers them. This "
+    "overrides anything above about verifying the caller.")
+
+
+def render_verification(text: str, required: bool) -> str:
+    """The prompt text for this setting: lines marked for the other setting are left out."""
+    if VERIFY_MARK.strip() not in text and NO_VERIFY_MARK.strip() not in text:
+        return text
+    out: list[str] = []
+    for line in text.split("\n"):
+        if line.startswith(VERIFY_MARK):
+            if required:
+                out.append(line[len(VERIFY_MARK):])
+        elif line.startswith(NO_VERIFY_MARK):
+            if not required:
+                out.append(line[len(NO_VERIFY_MARK):])
+        else:
+            out.append(line)
+    return "\n".join(out)
 
 
 def language_mode(value: str | None) -> str:
@@ -334,8 +364,11 @@ def _spec_index(code: str, spec: request_specs.Spec | None) -> str:
 def assemble(session: Session, *, agent_code: str, account_id: str,
              session_id: str | None = None, language: str | None = None,
              task_ref: str | None = None, version_id: str | None = None,
-             as_of: date | None = None, now: datetime | None = None) -> AssembledPrompt:
+             as_of: date | None = None, now: datetime | None = None,
+             require_verification: bool | None = None) -> AssembledPrompt:
     now = now or datetime.now(timezone.utc)
+    required = settings.require_caller_verification if require_verification is None \
+        else require_verification
     as_of = as_of or clock.today()
 
     agent = session.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == agent_code))
@@ -362,6 +395,7 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
     pins = (version.config or {}).get("prompt_components") or {}
     parts: list[tuple[str, str]] = []
     manifest_components = []
+    marked_for_off = False          # the pinned text itself has lines for "verification not required"
     for ctype in SECTION_ORDER:
         langs = pins.get(ctype) or {}
         chosen_lang = mode if mode in langs else "*"
@@ -371,7 +405,8 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
                                code="COMPONENT_NOT_PINNED",
                                details={"agent_version_id": version.agent_version_id,
                                         "type": ctype})
-        parts.append((ctype, comp.content))
+        marked_for_off = marked_for_off or NO_VERIFY_MARK.strip() in comp.content
+        parts.append((ctype, render_verification(comp.content, required)))
         manifest_components.append({"type": ctype, "language": chosen_lang,
                                     "id": comp.prompt_component_id,
                                     "content_hash": comp.content_hash})
@@ -423,6 +458,8 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
                               "THE REQUESTS THIS TASK COULD BE (choose the one the caller asked for)",
                               "\n\n".join(request_specs.render_full(g) for g in group) if len(group) > 1
                               else request_specs.render_full(focus)))
+        if agent.kind == "coordinator" and not required and not marked_for_off:
+            built.append(("CALLER IDENTIFICATION", NO_VERIFY_NOTICE))
         built.append(("PROGRAM POLICIES", "\n".join(policy_block)))
         if routing:
             built.append(("REQUEST CODES", "Use only these codes in intents; the system picks "
@@ -468,6 +505,7 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
         "config_hash": version.config_hash, "language_mode": mode,
         "locale_pack": locale.pack_hash(mode),
         "program_id": account.program_id, "components": manifest_components,
+        "caller_verification": "required" if required else "not_required",
         "policies": [{"policy_id": i["policy"].policy_id, "policy_code": i["policy"].policy_code,
                       "version": i["policy"].policy_version,
                       "rules_hash": _sha(i["policy"].rules or {}), "reason": i["reason"]}

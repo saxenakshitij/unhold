@@ -255,11 +255,11 @@ def test_kba_randomized_security_verification_and_fallback(session, account, out
         CURRENT_LIVE_KBA_REQUIRED.reset(t4)
 
 
-def test_live_ws_by_mobile_number_without_account_selection(client, session, account):
+def test_live_ws_by_mobile_number_without_account_selection(client, voice_world, session, account):
     """Connecting to /unhold/live?caller_phone=... resolves the customer by mobile
-    number and starts the session with KBA verification required. Live voice is for the
-    outbound campaign agents: an inbound live call is the voice harness's, and is refused
-    until its voice layer exists."""
+    number and starts the session with KBA verification required (outbound agents). An inbound
+    live call is the Gemini Live relay over the voice harness: it starts, with no KBA of its own
+    (the harness decides what the caller is asked); a mode nobody knows is refused."""
     import pytest
     from starlette.websockets import WebSocketDisconnect
 
@@ -285,10 +285,21 @@ def test_live_ws_by_mobile_number_without_account_selection(client, session, acc
         assert sess["kba_required"] is True
         ws.send_json({"type": "close"})
 
-    # an inbound live call is not run on the legacy runtime
+    # an inbound live call starts on the relay, bound to the number's account, with no KBA
+    with client.websocket_connect(
+        f"/api/cms/v1/unhold/live?caller_phone={cust.customer_mobile_number}&actor=ops.one"
+    ) as ws:
+        sess = ws.receive_json()
+        assert sess["type"] == "session" and sess["mode"] == "INBOUND"
+        assert sess["account_id"] == acc.account_id and sess["kba_required"] is False
+        assert sess["caller_name"] == cust.customer_full_name
+        ws.send_json({"type": "close"})
+
+    # a mode nobody knows is refused
     with pytest.raises(WebSocketDisconnect) as exc:
         with client.websocket_connect(
             f"/api/cms/v1/unhold/live?caller_phone={cust.customer_mobile_number}&actor=ops.one"
+            "&mode=NO_SUCH_AGENT"
         ):
             pass
     assert exc.value.code == 4409

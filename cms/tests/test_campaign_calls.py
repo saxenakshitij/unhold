@@ -152,14 +152,15 @@ def test_voice_call_waits_for_the_live_bridge_to_open_the_conversation(client, s
 
 
 def test_live_kickoff_places_outbound_calls_and_resumes_typed_ones(client, session):
-    from agents.runtime import _ensure_voice_session, _live_kickoff
+    from agents.runtime import _ensure_voice_session, _live_kickoff, _relay_kickoff
 
     cid = _launched(client, session, n=1)
     call = client.post(f"{CV}/calls", headers=A, json={"campaign_id": cid}).json()
     assert "continues by voice" in _live_kickoff("CV_COLLECTIONS", call["session_id"], False)
     vs, _ = _ensure_voice_session(call["account_id"], session_id=None, mode="OF_OFFERS", channel="VOICE")
     assert "placing this outbound call" in _live_kickoff("OF_OFFERS", vs, False)
-    assert "ask how you can help" in _live_kickoff("INBOUND", vs, False)
+    # an inbound call opens through the relay: a greeting that asks for nothing
+    assert "Greet the caller" in _relay_kickoff(vs) and "security" not in _relay_kickoff(vs).lower()
 
 
 def test_offer_confirmation_cues_accept_specific_questions_only():

@@ -23,6 +23,7 @@ from agents.tools.context import (CURRENT_ACCOUNT_ID, CURRENT_AGENT_CODE, CURREN
                                   CURRENT_LIVE_KBA_REQUIRED, CURRENT_TURN_GUARD,
                                   CURRENT_VOICE_SESSION_ID)
 from agents.tools.registry import tool
+from cms.core.config import settings
 from cms.core.errors import ApiError
 
 
@@ -109,7 +110,10 @@ def init_kba_session(
     required: bool,
     verified: bool = False,
 ) -> dict[str, Any] | None:
-    """Initialize process-level KBA state for a live voice session (thread-safe across ADK tool threads)."""
+    """Initialize process-level KBA state for a live voice session (thread-safe across ADK tool threads).
+
+    With ``CMS_REQUIRE_CALLER_VERIFICATION=0`` no question is ever asked: the caller counts as verified."""
+    required = bool(required) and settings.require_caller_verification
     facts = _load_kba_facts(account_id)
     order = list(facts.keys())
     random.shuffle(order)
@@ -199,6 +203,8 @@ def _clear_kba_state(session_id: str | None) -> None:
 
 
 def _require_kba_verified(account_id: str | None = None) -> dict[str, Any] | None:
+    if not settings.require_caller_verification:
+        return None                     # nobody is asked to identify themselves
     sid = CURRENT_VOICE_SESSION_ID.get() or (_ACTIVE_KBA_BY_ACCOUNT.get(account_id or "") if account_id else None)
     st = _KBA_SESSIONS.get(sid) if sid else None
     if st is not None:
@@ -386,7 +392,7 @@ def get_caller_security_question(account_id: str) -> dict[str, Any]:
     denied = _other_account(account_id)
     if denied:
         return denied
-    if CURRENT_CALLER_VERIFIED.get():
+    if CURRENT_CALLER_VERIFIED.get() or not settings.require_caller_verification:
         return {"ok": True, "verified": True, "message": "Caller is already verified."}
     st = _ensure_kba_state(account_id)
     if st["verified"]:
@@ -423,6 +429,9 @@ def verify_caller_security_answer(
     denied = _other_account(account_id)
     if denied:
         return denied
+    if not settings.require_caller_verification:
+        CURRENT_CALLER_VERIFIED.set(True)
+        return {"ok": True, "verified": True, "message": "Caller is already verified."}
     st = _ensure_kba_state(account_id)
     if st["verified"] or CURRENT_CALLER_VERIFIED.get():
         st["verified"] = True

@@ -41,6 +41,8 @@ from cms.models_agent import AgentToolCall
 from cms.services.conversation_store import ConversationStore
 
 TOOL_NAME = "verify_caller"
+#: ``verification_method`` of a call that was never asked (``CMS_REQUIRE_CALLER_VERIFICATION=0``).
+NOT_REQUIRED = "NOT_REQUIRED"
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -96,6 +98,22 @@ class VerificationService:
         vs = self._voice_session(voice_session_id)
         return (vs.verified_at is not None and vs.verified_account_id == account_id
                 and vs.verification_locked_at is None)
+
+    def mark_not_required(self, voice_session_id: str, *, now: datetime | None = None) -> bool:
+        """``CMS_REQUIRE_CALLER_VERIFICATION=0``: nobody is asked to identify themselves, so the
+        call counts as verified, for the account it is bound to and no other, by the same
+        mechanism a passed check uses (so the checkpoint's gate needs no special case). Returns
+        True when it changed the session. A call already verified is left as it is."""
+        vs = self._voice_session(voice_session_id)
+        if (vs.verified_at is not None and vs.verified_account_id == vs.account_id
+                and vs.verification_locked_at is None):
+            return False
+        vs.verified_at = now or datetime.now(timezone.utc)
+        vs.verified_account_id = vs.account_id
+        vs.verification_method = NOT_REQUIRED
+        vs.verification_locked_at = None
+        self.session.flush()
+        return True
 
     def resume(self, voice_session_id: str, *, now: datetime | None = None) -> bool:
         """Called when a dropped call reconnects. Returns True if verification survived."""

@@ -4250,7 +4250,7 @@ async function renderAgents() {
         <button class="btn" type="submit">Send to ADK Agent</button>
         <button class="btn btn-secondary" type="button" data-harness-new-call="1">New call (voice harness)</button>
       </div>
-      <p class="hint full">The voice harness keeps one call going per account. It asks for any one of your date of birth, your father's name or the last four digits of your card, then routes the request, confirms before changing anything, and shows the state of the call.</p>
+      <p class="hint full">The voice harness keeps one call going per account, bound to the account chosen above. It routes the request, reads back and asks for your yes before changing anything, and shows the state of the call. It asks you to identify yourself (date of birth, father's name or card last four) only when caller verification is switched on (CMS_REQUIRE_CALLER_VERIFICATION, on by default; set it to 0 to never ask).</p>
     </form>
     <div id="adk-chat-output" style="margin-top:14px"></div>
     <div id="vh-root"></div>

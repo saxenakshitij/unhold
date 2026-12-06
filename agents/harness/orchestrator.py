@@ -207,6 +207,9 @@ def _snapshot(db, vs_id: str) -> dict[str, Any]:
     """Everything the turn needs, as plain data."""
     verification = VerificationService(db)
     verification.resume(vs_id)
+    if not settings.require_caller_verification:
+        # nobody is asked: the call is verified for its own account by the same mechanism
+        verification.mark_not_required(vs_id)
     confirmations = ConfirmationService(db)
     open_conf = confirmations.pending(vs_id)               # also expires stale rows
     if open_conf is None:

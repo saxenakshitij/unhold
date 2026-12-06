@@ -45,6 +45,8 @@ engineering matter, no product input needed).
 | PD-28 | Voice path: Gemini Live for inbound, or speech around the harness | Architecture | **P1** | **decided** |
 | PD-29 | General questions the coordinator answers from its own knowledge | Compliance | P2 | **decided** |
 | PD-30 | What to say when a billing-cycle change moves the open cycle | Workflow | P3 | **decided** |
+| PD-31 | Inbound voice on Gemini Live, with the harness behind it (supersedes the PD-28 decision) | Architecture | **P1** | **decided** |
+| PD-32 | No authentication for now: one setting, `CMS_REQUIRE_CALLER_VERIFICATION` | Risk | **P1** | **decided** |
 
 ---
 
@@ -217,6 +219,29 @@ as is. **Recommendation.** A. **Owner.** Compliance. **Decision.** The coordinat
 **Today.** `BILLING_CYCLE_CHANGE` moves the open cycle's end date; the old doc said the current cycle
 is unaffected, which is false. The agent no longer says that. **Question.** What is the approved
 wording? **Owner.** Product. **Decision.** Tell the caller the effects: the new bill generation date and the new payment due date. Applied (stated after the change from the record). _(decided 2026-12-06)_
+
+### PD-31 Inbound voice on Gemini Live, with the harness behind it
+**Today.** PD-28 chose speech around the harness. Gemini Live has a much better voice, many
+languages and natural barge-in. **Decision.** Use Gemini Live for inbound too, as a relay: a Live agent
+whose only job is conversation audio, with one tool, `harness_turn`, that runs the harness turn for the
+call's account and voice session with exactly what the caller said and returns the reply to speak.
+The harness stays the authority (verification setting, read-back and yes, exactly-once writes,
+guardrails, one account per call). The turn-by-turn voice path stays as the fallback. The record of
+the call is the harness's turns; the Live transcript is shown, not stored again (the audio is
+recorded). Applied: `agents/voice/live_relay.py`, `docs/voice.md`. Not yet verified with real audio.
+_(decided 2026-12-06)_
+
+### PD-32 No authentication for now
+**Decision.** Callers are never asked for a date of birth, father's name, card last four, a security
+question or any one-time identification (the one-time code for an e-mail change is not identification
+and stays). One setting, `CMS_REQUIRE_CALLER_VERIFICATION`: true by default in code (the secure
+default), set to 0 in the owner's local `.env`. When it is off the harness marks each call verified
+for its one account (method `NOT_REQUIRED`), the coordinator prompt does not mention verification,
+and the outbound live agents' security questions are skipped. The call stays bound to the ONE account
+chosen for it, every change is read back and needs the caller's yes, and care signals, guardrails and
+exactly-once writes are unchanged. **Risk noted (supersedes PD-02 while off):** nobody is
+authenticated, so whoever can open a call for an account can read it and change it after a yes.
+Not for production. _(decided 2026-12-06)_
 
 ---
 

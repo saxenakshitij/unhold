@@ -242,7 +242,7 @@
     const tf = document.getElementById("vs-transcript");
     const af = document.getElementById("vs-actions");
     if (tf) tf.innerHTML = `<div class="muted vs-empty">Dialling from ${_esc(callerPhone)} &amp; connecting to Gemini Live API…</div>`;
-    if (af) af.innerHTML = `<div class="muted vs-empty">Waiting for KBA security verification, agent tool calls &amp; created issues…</div>`;
+    if (af) af.innerHTML = `<div class="muted vs-empty">Waiting for agent tool calls &amp; created issues…</div>`;
 
     setStatus(`Dialling ${callerPhone}…`, "warn");
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -299,11 +299,12 @@
         updateButtons();
         const callerTag = msg.caller_name ? `${msg.caller_name} (${msg.caller_phone || callerPhone})` : callerPhone;
         const kbaTag = msg.kba_required ? " · KBA Security Pending" : "";
+        const inbound = msg.mode === "INBOUND";
         const label = msg.engine === "gemini_live"
           ? `LIVE · ${callerTag}${kbaTag}`
           : `Connected (Local Fallback · ${callerTag})`;
         setStatus(label, msg.engine === "gemini_live" ? "ok" : "warn");
-        appendTranscript("SYSTEM", `Incoming call from ${callerTag} · Session ${msg.session_id} (${msg.engine}${msg.model ? ` · ${msg.model}` : ""}).${msg.kba_required ? " Security question verification required before account access." : ""}`);
+        appendTranscript("SYSTEM", `Incoming call from ${callerTag} · Session ${msg.session_id} (${msg.engine}${msg.model ? ` · ${msg.model}` : ""}).${msg.kba_required ? " Security question verification required before account access." : ""}${inbound ? " Gemini Live voice with the specialist agents behind it." : ""}`);
       } else if (msg.type === "audio" && msg.data) {
         playPcm24kBase64(msg.data);
       } else if (msg.type === "interrupted") {
@@ -324,7 +325,12 @@
       } else if (msg.type === "text" && msg.text) {
         appendTranscript("AGENT", msg.text);
       } else if (msg.type === "tool") {
-        appendAction(msg.name, msg.result, msg.service_request_id, msg.sr_alias);
+        if (msg.name === "harness_turn" && msg.result) {
+          // inbound: the specialist agents' answer for the turn (the voice says it)
+          appendAction("harness_turn · " + (msg.result.state || ""), msg.result, msg.service_request_id, msg.sr_alias);
+        } else {
+          appendAction(msg.name, msg.result, msg.service_request_id, msg.sr_alias);
+        }
         if (msg.name === "verify_caller_security_answer" && msg.result && msg.result.verified) {
           setStatus(`LIVE · Verified (${studio.callerPhone || "Caller"})`, "ok");
         }
@@ -347,7 +353,7 @@
       // Keep a rejection or stream error visible instead of overwriting with "Call Ended".
       if (ev && ev.code === 4409) {
         studio.failed = true;
-        setStatus("Inbound calls run on the voice harness. Use the \"Voice call (harness)\" panel on the Voice Agents page (under Google ADK Multi-Agent Console) to speak to the inbound agent.", "warn");
+        setStatus("This call could not start: that agent mode is not available, or the call is open somewhere else.", "warn");
       }
       if (!studio.failed) {
         setStatus(studio.sessionId ? `Call Ended · Saved (${studio.sessionId})` : "Disconnected", "plain");
@@ -399,7 +405,7 @@
         <div class="card-head">
           <div>
             <h2>Live Gemini Voice Studio</h2>
-            <p class="hint">Dial in with a registered customer mobile number (no account selection needed). The agent authenticates the caller via a randomized security question before answering queries or processing requests.</p>
+            <p class="hint">Dial in with a registered customer mobile number (no account selection needed). Outbound agents may ask the security questions of the call (unless caller verification is switched off). An inbound call is spoken by Gemini Live while the coordinator and its specialists answer, with the read-back and the caller's yes before any change. The "Voice call (harness)" panel is the turn-by-turn alternative.</p>
           </div>
           <span id="vs-status" class="mono" style="font-size:11.5px;padding:4px 10px;border-radius:99px;background:var(--paper);color:var(--ink-soft);font-weight:600">Idle · Ready</span>
         </div>
@@ -410,7 +416,7 @@
           </div>
           <div class="field"><label>Agent Mode</label>
             <select id="vs-mode">
-              <option value="INBOUND">Inbound Support (use "Voice call (harness)" on the Voice Agents page)</option>
+              <option value="INBOUND">Inbound Support (Gemini Live voice + specialist agents)</option>
               <option value="OUTBOUND_PRE_DUE_REMINDER">Outbound Pre-Due Reminder</option>
               <option value="OUTBOUND_COLLECTIONS_OTS">Outbound Collections / OTS</option>
             </select></div>

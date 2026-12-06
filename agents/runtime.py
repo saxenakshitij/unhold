@@ -27,6 +27,7 @@ from agents.config import ADK_APP_NAME, ADK_LIVE_MODEL, ADK_TEXT_MODEL, has_gemi
 from agents.instructions import build_outbound_task_brief, build_program_policy_brief
 from agents import guardrails
 from agents.gateway import DEFAULT_GATEWAY
+from agents.harness.orchestrator import COORDINATOR
 from agents.outbound import risk_and_offers
 from agents.outbound import (build_collections_ots_agent, build_dispute_form_agent,
                              build_pre_due_reminder_agent, build_surplus_refund_agent)
@@ -47,8 +48,9 @@ from agents.tools import (
     log_service_request,
     record_promise_to_pay,
 )
+from cms.core.config import settings
 from cms.core.db import session_scope
-from cms.core.errors import IllegalState
+from cms.core.errors import ApiError, IllegalState
 from cms.core.ids import new
 from cms.core.pii import mask_text
 from cms.models import Account, OutboundCampaignTask, VoiceAction, VoiceAgent, VoiceSession, VoiceTurn
@@ -98,12 +100,24 @@ _AGENT_META = {
     ),
 }
 _AGENT_META.update(risk_and_offers.AGENT_META)
+#: Inbound voice on Gemini Live: the Live agent only relays (``agents.voice.live_relay``), the
+#: harness answers. The call's voice session is the harness's own, under the coordinator, so the
+#: dashboards credit the coordinator and its specialists.
+INBOUND_MODE = "INBOUND"
+_AGENT_META[INBOUND_MODE] = (
+    COORDINATOR,
+    "Inbound Coordinator",
+    "Inbound voice agent: the coordinator and its specialists behind a Gemini Live voice",
+    ["INBOUND"],
+)
 
 
 def _canonical_mode(mode: str | None) -> str:
     """Voice Studio sends OUTBOUND_PRE_DUE_REMINDER and OUTBOUND_COLLECTIONS_OTS; the roster knows
-    them as PRE_DUE_REMINDER and COLLECTIONS_OTS."""
+    them as PRE_DUE_REMINDER and COLLECTIONS_OTS. HARNESS_LIVE is another name for INBOUND."""
     m = (mode or "").upper()
+    if m == "HARNESS_LIVE":
+        return INBOUND_MODE
     if m not in _AGENT_META and m.startswith("OUTBOUND_") and m[len("OUTBOUND_"):] in _AGENT_META:
         return m[len("OUTBOUND_"):]
     return m
@@ -130,11 +144,22 @@ def _supported_languages() -> list[str]:
 _SUPPORTED_LANGUAGES = _supported_languages()
 
 
+def is_inbound_mode(mode: str | None) -> bool:
+    """An inbound call (the voice harness; on Gemini Live through the relay)."""
+    return _canonical_mode(mode) == INBOUND_MODE
+
+
 def _ensure_voice_agent(db, mode: str) -> VoiceAgent:
     if mode not in _AGENT_META:
         raise IllegalState(f"unknown agent mode {mode}", code="UNKNOWN_AGENT_MODE")
     code, name, persona, intents = _AGENT_META[mode]
     agent = db.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == code))
+    if mode == INBOUND_MODE:
+        # the coordinator is seeded from its agent sheet; it is never created or edited here
+        if agent is None:
+            raise IllegalState("the voice agents are not seeded; run make reset",
+                               code="AGENTS_NOT_SEEDED")
+        return agent
     if not agent:
         agent = VoiceAgent(
             voice_agent_id=new("voice_agent"),
@@ -161,6 +186,14 @@ def _ensure_voice_session(
     channel: str,
     task_id: str | None = None,
 ) -> tuple[str, str]:
+    if mode == INBOUND_MODE:
+        # the harness's own session (coordinator, INBOUND, state GREETING): what ``run_turn``
+        # opens for a new call, so it accepts the row and the dashboards credit the coordinator
+        from agents.harness import orchestrator as _orch
+
+        with session_scope() as db:
+            _ensure_voice_agent(db, mode)
+            return _orch._ensure_session(db, account_id, session_id, channel), COORDINATOR
     with session_scope() as db:
         agent = _ensure_voice_agent(db, mode)
         if session_id:
@@ -585,7 +618,7 @@ async def run_agent_turn(
     language already in use, then their saved preference.
     """
     mode_u = _canonical_mode(mode)
-    if mode_u not in _AGENT_META:
+    if mode_u not in _AGENT_META or mode_u == INBOUND_MODE:
         raise IllegalState("inbound calls run on the voice harness; this runtime serves the "
                            "outbound campaign agents only", code="USE_VOICE_HARNESS")
     vs_id, agent_code = await asyncio.to_thread(
@@ -702,13 +735,8 @@ async def run_agent_turn(
 
 
 def _live_kickoff(mode: str, vs_id: str, kba: bool) -> str:
-    """The first instruction of a live call: inbound answers, outbound places the call."""
-    if mode == "INBOUND":
-        return ("The call has just connected. Immediately greet the caller warmly in one short sentence "
-                "and ask the pre-selected first security question from your instructions right away."
-                if kba else
-                "The call has just connected. Immediately greet the caller warmly in one short sentence "
-                "and ask how you can help.")
+    """The first instruction of a live outbound call: the agent places the call. (An inbound
+    call opens through the relay, ``_relay_kickoff``.)"""
     with session_scope() as db:
         spoken = db.scalar(select(func.count()).select_from(VoiceTurn).where(
             VoiceTurn.session_id == vs_id, VoiceTurn.speaker.in_(("CUSTOMER", "AGENT"))))
@@ -719,6 +747,19 @@ def _live_kickoff(mode: str, vs_id: str, kba: bool) -> str:
     return ("You are placing this outbound call and the customer has just answered. Open the call exactly "
             "as your opening stage says: introduce yourself and the bank, say the call is recorded, and "
             "confirm you are speaking with the customer before sharing any details.")
+
+
+def _relay_kickoff(vs_id: str) -> str:
+    """The first instruction of an inbound call on the relay: greet (or, on a call that already has
+    turns, carry on) and listen. The greeting asks for nothing."""
+    with session_scope() as db:
+        spoken = db.scalar(select(func.count()).select_from(VoiceTurn).where(
+            VoiceTurn.session_id == vs_id, VoiceTurn.speaker.in_(("CUSTOMER", "AGENT"))))
+    if spoken:
+        return ("This call continues by voice from here. Do not introduce yourself again: say in one "
+                "short sentence that you are here and ask how you can help.")
+    return ("The call has just connected. Greet the caller now, in one short sentence as your "
+            "instructions say, and wait for them to speak.")
 
 
 async def run_live_voice_session(
@@ -733,28 +774,42 @@ async def run_live_voice_session(
     caller_name: str | None = None,
     language: str | None = None,
 ) -> None:
-    """Real-time voice bridge (Gemini Live) for the outbound campaign agents. Inbound live voice
-    returns with the W7 voice layer on the harness.
+    """Real-time voice bridge (Gemini Live).
+
+    The outbound campaign agents talk and act themselves. An INBOUND (or HARNESS_LIVE) call is
+    served by the relay: a Live agent that only speaks and listens, with one tool,
+    ``harness_turn``, which runs the call's harness turn (``agents.voice.live_relay``). The
+    harness stays the authority: ``caller_verified`` is not read for it. An unknown mode is
+    refused with close code 4409 before the socket is accepted.
 
     The call opens in ``language`` if given, else the customer's saved preference.
     """
     mode_u = _canonical_mode(mode)
-    if mode_u not in _AGENT_META:                  # inbound is the harness; refuse before accepting
-        await websocket.close(code=4409, reason="INBOUND_LIVE_RETIRED")
+    if mode_u not in _AGENT_META:                  # unknown mode: refuse before accepting
+        await websocket.close(code=4409, reason="UNKNOWN_AGENT_MODE")
         return
+    relay = mode_u == INBOUND_MODE
     await websocket.accept()
-    vs_id, agent_code = await asyncio.to_thread(
-        _ensure_voice_session,
-        account_id,
-        session_id=session_id,
-        mode=mode_u,
-        channel="VOICE",
-        task_id=task_id,
-    )
+    try:
+        vs_id, agent_code = await asyncio.to_thread(
+            _ensure_voice_session,
+            account_id,
+            session_id=session_id,
+            mode=mode_u,
+            channel="VOICE",
+            task_id=task_id,
+        )
+    except ApiError as exc:                        # e.g. this call is about a different account
+        await websocket.send_json({"type": "error", "code": exc.code, "message": exc.message})
+        await websocket.close(code=4409 if exc.code == "ACCOUNT_MISMATCH" else 4404)
+        return
+    # The outbound agents' security questions (KBA) are skipped when verification is not required;
+    # the relay has none (the harness decides whether the caller is asked anything).
+    kba_required = (not bool(caller_verified)) and settings.require_caller_verification and not relay
     tok_sid = CURRENT_VOICE_SESSION_ID.set(vs_id)
     tok_agent = CURRENT_AGENT_CODE.set(agent_code)
-    tok_ver = CURRENT_CALLER_VERIFIED.set(bool(caller_verified))
-    tok_kba = CURRENT_LIVE_KBA_REQUIRED.set(not bool(caller_verified))
+    tok_ver = CURRENT_CALLER_VERIFIED.set(bool(caller_verified) or not settings.require_caller_verification)
+    tok_kba = CURRENT_LIVE_KBA_REQUIRED.set(kba_required)
     tok_acc = CURRENT_ACCOUNT_ID.set(account_id)
     from cms.domain import languages as _languages
 
@@ -763,6 +818,10 @@ async def run_live_voice_session(
     speech = _languages.get(lang)
 
     try:
+        if relay:
+            from agents.voice.live_relay import RELAY_TOOL, TERMINAL_STATES, make_harness_turn_tool
+
+            relay_tool = make_harness_turn_tool(account_id, vs_id, language=language)
         if not has_gemini_api_key():
             await websocket.send_json({
                 "type": "session",
@@ -770,7 +829,9 @@ async def run_live_voice_session(
                 "account_id": account_id,
                 "caller_phone": caller_phone,
                 "caller_name": caller_name,
-                "kba_required": not bool(caller_verified),
+                "kba_required": kba_required,
+                "verification_required": settings.require_caller_verification,
+                "mode": mode_u,
                 "language": lang,
                 "engine": "local_fallback",
                 "notice": "Set GEMINI_API_KEY in .env to enable native Gemini Live audio streaming. Text messages over WebSocket still execute live CMS tools.",
@@ -779,7 +840,14 @@ async def run_live_voice_session(
                 raw = await websocket.receive_json()
                 if raw.get("type") == "close":
                     break
-                if raw.get("type") == "text" and raw.get("text"):
+                if raw.get("type") == "text" and raw.get("text") and relay:
+                    # no Live model without a key: typed text still runs the real harness turn
+                    res = await relay_tool(raw["text"])
+                    await websocket.send_json({"type": "text", "text": res["reply"]})
+                    await websocket.send_json({"type": "tool", "name": RELAY_TOOL, "result": res})
+                    if res["state"] in TERMINAL_STATES:
+                        break
+                elif raw.get("type") == "text" and raw.get("text"):
                     res = await run_agent_turn(
                         account_id,
                         raw["text"],
@@ -800,48 +868,54 @@ async def run_live_voice_session(
             "account_id": account_id,
             "caller_phone": caller_phone,
             "caller_name": caller_name,
-            "kba_required": not bool(caller_verified),
+            "kba_required": kba_required,
+            "verification_required": settings.require_caller_verification,
+            "mode": mode_u,
             "language": lang,
             "speech_code": speech.speech_code,
             "engine": "gemini_live",
             "model": ADK_LIVE_MODEL,
         })
-        agent = _build_agent(mode_u, live=True, task_id=task_id)
-        runner = Runner(agent=agent, app_name=ADK_APP_NAME, session_service=_SESSION_SERVICE)
+        from agents.config import build_live_speech_config, choose_voice_persona
 
-        def _preselect_kba():
-            from agents.tools import init_kba_session
-
-            return init_kba_session(
-                vs_id,
-                account_id,
-                required=not bool(caller_verified),
-                verified=bool(caller_verified),
-            )
-
-        policy_brief, task_brief, init_kba = await asyncio.gather(
-            asyncio.to_thread(build_program_policy_brief, account_id),
-            asyncio.to_thread(build_outbound_task_brief, task_id) if task_id else asyncio.sleep(0, result=""),
-            asyncio.to_thread(_preselect_kba),
-        )
-        from agents.config import (
-            build_live_speech_config,
-            choose_voice_persona,
-            persona_instruction_block,
-        )
         persona = choose_voice_persona()
         gender_word = "feminine" if persona.gender == "FEMALE" else "masculine"
-        live_state = {
-            "account_id": account_id,
-            "program_policy_brief": policy_brief,
-            "outbound_task_brief": task_brief,
-            "is_live_voice": True,
-            "language": lang,
-            "initial_kba_question": init_kba,
-            # The inbound persona block scripts a "thank you for calling" greeting, which an
-            # outbound agent placing the call must not use.
-            "voice_persona_brief": persona_instruction_block(persona) if mode_u == "INBOUND" else "",
-        }
+        if relay:
+            # the Live agent only speaks and listens; the harness (its one tool) answers
+            from agents.voice.live_relay import build_relay_agent
+
+            agent = build_relay_agent(account_id, vs_id, persona=persona, model=ADK_LIVE_MODEL,
+                                      language=language, opening_language=speech.label)
+            init_kba = None
+            live_state = {"account_id": account_id, "is_live_voice": True, "language": lang}
+        else:
+            agent = _build_agent(mode_u, live=True, task_id=task_id)
+
+            def _preselect_kba():
+                from agents.tools import init_kba_session
+
+                return init_kba_session(
+                    vs_id,
+                    account_id,
+                    required=not bool(caller_verified),
+                    verified=bool(caller_verified),
+                )
+
+            policy_brief, task_brief, init_kba = await asyncio.gather(
+                asyncio.to_thread(build_program_policy_brief, account_id),
+                asyncio.to_thread(build_outbound_task_brief, task_id) if task_id else asyncio.sleep(0, result=""),
+                asyncio.to_thread(_preselect_kba),
+            )
+            live_state = {
+                "account_id": account_id,
+                "program_policy_brief": policy_brief,
+                "outbound_task_brief": task_brief,
+                "is_live_voice": True,
+                "language": lang,
+                "initial_kba_question": init_kba,
+                "voice_persona_brief": "",
+            }
+        runner = Runner(agent=agent, app_name=ADK_APP_NAME, session_service=_SESSION_SERVICE)
         # A call that began as typed turns already has an agent session under this id:
         # continue it by voice instead of failing to create it again.
         existing = await _SESSION_SERVICE.get_session(
@@ -854,17 +928,8 @@ async def run_live_voice_session(
         active_queue: list[LiveRequestQueue] = [LiveRequestQueue()]
         # Proactively trigger an instant opening line so the other party hears the agent immediately
         # without waiting for VAD silence or an extra tool round-trip.
-        if mode_u == "INBOUND":
-            opening = (
-                f"The call has just connected. Immediately open with your name FIRST: "
-                f"'Hello, I'm {persona.name}, thank you for calling Sunrise Bank, how may I assist you?' "
-                f"(or its exact {gender_word} equivalent in the caller's language; NEVER say 'from Unhold') "
-                "and ask the pre-selected first security question from your instructions right away."
-                if init_kba
-                else f"The call has just connected. Immediately open with your name FIRST: "
-                f"'Hello, I'm {persona.name}, thank you for calling Sunrise Bank, how may I assist you?' "
-                f"(or its exact {gender_word} equivalent in the caller's language; NEVER say 'from Unhold')."
-            )
+        if relay:
+            opening = await asyncio.to_thread(_relay_kickoff, vs_id) + f" Your name on this call is {persona.name}."
         else:
             opening = (_live_kickoff(mode_u, vs_id, bool(init_kba))
                        + f" Your name on this call is {persona.name}.")
@@ -916,6 +981,11 @@ async def run_live_voice_session(
         writer_task = asyncio.create_task(_turn_writer())
 
         def _safe_turn(speaker: str, txt: str) -> None:
+            # An inbound call's record is the harness's own turns (the words relayed, the reply it
+            # asked to be said, with agent attribution): the Live transcript is shown to the
+            # console but not stored again.
+            if relay:
+                return
             if txt and txt.strip():
                 turn_queue.put_nowait((speaker, txt))
 
@@ -970,6 +1040,7 @@ async def run_live_voice_session(
             max_outer_reconnects = 6
             needs_reconnected_notice = False
             agent_hangup_requested = False
+            spoke_after_tool = False
             customer_turns = 0
             last_agent_turn_text = ""
 
@@ -1044,6 +1115,7 @@ async def run_live_voice_session(
 
                         out_tr = getattr(event, "output_transcription", None)
                         if out_tr and getattr(out_tr, "text", None):
+                            spoke_after_tool = spoke_after_tool or agent_hangup_requested
                             finished_out = bool(getattr(out_tr, "finished", False))
                             if finished_out and out_buf and out_tr.text.strip() == "".join(out_buf).strip():
                                 if not await _ws_send({
@@ -1074,6 +1146,7 @@ async def run_live_voice_session(
                         if event.content and event.content.parts:
                             for part in event.content.parts:
                                 if getattr(part, "inline_data", None) and part.inline_data.data:
+                                    spoke_after_tool = spoke_after_tool or agent_hangup_requested
                                     mime = part.inline_data.mime_type or "audio/pcm;rate=24000"
                                     recorder.append_pcm16(
                                         part.inline_data.data,
@@ -1093,6 +1166,14 @@ async def run_live_voice_session(
                                 if getattr(part, "function_response", None):
                                     fr = part.function_response
                                     resp_obj = fr.response if isinstance(fr.response, dict) else {"result": fr.response}
+                                    if relay:
+                                        if not await _ws_send({"type": "tool", "name": fr.name,
+                                                               "result": resp_obj}):
+                                            break
+                                        if resp_obj.get("state") in TERMINAL_STATES:
+                                            agent_hangup_requested = True   # once the reply is spoken
+                                            spoke_after_tool = False
+                                        continue
                                     sr_id = resp_obj.get("service_request_id")
                                     sr_alias = resp_obj.get("sr_alias") or (f"SR-{resp_obj['request_number']}" if resp_obj.get("request_number") else sr_id)
                                     if not await _ws_send({
@@ -1126,7 +1207,8 @@ async def run_live_voice_session(
                                     _safe_turn("AGENT", full_out)
                             if not await _ws_send({"type": "turn_complete"}):
                                 break
-                            if agent_hangup_requested or _is_closing_farewell(last_agent_turn_text):
+                            if ((agent_hangup_requested and (spoke_after_tool or not relay))
+                                    or _is_closing_farewell(last_agent_turn_text)):
                                 await _ws_send({"type": "agent_hangup", "reason": "COMPLETED"})
                                 # Brief pause so final audio frames flush cleanly before closing
                                 await asyncio.sleep(1.5)

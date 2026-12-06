@@ -31,6 +31,8 @@ def main() -> int:
     parser.add_argument("--verbose", action="store_true", help="print each conversation")
     args = parser.parse_args()
 
+    # the evals cover the verified path whatever the owner's .env says (a .env never overrides this)
+    os.environ["CMS_REQUIRE_CALLER_VERIFICATION"] = "1"
     if not args.in_place:
         os.environ["CMS_DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/eval.db"
     if args.engine == "fake":

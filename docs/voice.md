@@ -1,5 +1,12 @@
 # The voice layer (W7)
 
+There are two ways to speak to the inbound agent, and both run on the harness:
+
+1. **Turn by turn** (this layer's `/unhold/voice` socket, described below): speech-to-text in,
+   one harness turn, text-to-speech out. The fallback, and the one with server STT and TTS.
+2. **Gemini Live relay** (next section): a Gemini Live agent (native audio) does the talking and
+   listening, and the specialist agents answer behind it.
+
 Inbound calls run on the turn-based **voice harness**
 (`agents.harness.orchestrator.run_turn`). The voice layer wraps it: speech-to-text in, one
 harness turn, text-to-speech out. The harness is never bypassed: it owns verification, read-backs
@@ -13,6 +20,99 @@ browser speaker <──(text, or PCM16 24 kHz)── WebSocket <── [TTS] <�
 Code: `agents/voice/` (`provider.py` interfaces and provider choice, `gemini_stt.py`,
 `google_cloud.py`, `session.py` the per-call state machine), `cms/api/r_voice.py` the route,
 tests in `cms/tests/test_voice_ws.py`.
+
+## Inbound on Gemini Live: the relay
+
+`agents/voice/live_relay.py`, served by `run_live_voice_session` (`agents/runtime.py`) for mode
+`INBOUND` (alias `HARNESS_LIVE`) on the two live sockets `/api/cms/v1/unhold/live/{account_id}` and
+`/api/cms/v1/unhold/live?caller_phone=...` (the browser client is Voice Studio, "Inbound Support (Gemini
+Live voice + specialist agents)"). The consumer app's call support uses it too.
+
+```
+caller audio -> Gemini Live agent (ADK Runner.run_live, ADK_LIVE_MODEL, native audio, barge-in)
+                    | one tool:  harness_turn(message)      "exactly what the caller just said"
+                    v
+               run_turn(account, message, session_id=<the call's voice session>)   [the harness]
+                    | coordinator -> specialist -> checked tools, verification, read-back, yes
+                    v
+               {"reply", "state", "language", "confirmation_pending"}  -> the Live agent says the reply
+```
+
+* The Live agent's only job is conversation audio. Its instruction (English text, multilingual
+  behaviour) says: greet briefly, relay every request, question or answer (including yes or no to a
+  read-back) with the caller's own words in their own language and script, say the returned reply in
+  the caller's language keeping every number, amount, date, name and request number exactly, never
+  answer a banking question or say a request is done unless the reply says so, at most one short
+  filler while the tool runs, close politely on silence or goodbye, never mention the tool. The reply
+  may be `en-IN`, `hi-IN` or `hinglish` (the harness's own language modes); for another language
+  the agent says the same content in that language.
+* The harness stays the authority for everything: verification (see below), the read-back and the
+  caller's yes before every change, exactly-once writes, care and out-of-scope guardrails, and the
+  one account the call is bound to. The tool takes the caller's words and nothing else: the model
+  cannot choose the account or the session. `caller_verified` on the socket is not read for an
+  inbound call.
+* One turn at a time per call (the harness's turn lease). A `harness_turn` that finds the lease taken
+  returns "One moment please, I'm still working on your last request." (`busy: true`) and starts no
+  turn. The tool never raises: a harness failure is a short polite apology the agent speaks
+  (`error` is set). A turn that has begun a write is shielded from cancellation (a barge-in).
+* The call's voice session is the harness's own (`agent` `coordinator`, direction `INBOUND`, channel
+  `VOICE`), so the dashboards credit the coordinator and its specialists. `run_turn(session_id=...)`
+  accepts the row `_ensure_voice_session` opens (it is made by the harness's own `_ensure_session`).
+* **The record of the call is the harness's turns**: CUSTOMER is the words the Live agent relayed,
+  AGENT is the reply it was asked to say, masked at rest and attributed to the agent that answered.
+  The Live transcription (input and output) is streamed to the console but **not stored again as
+  turns** (that would put every exchange in the record twice); what was actually spoken is in the
+  call audio recording (`var/recordings`). The greeting, a filler, a goodbye spoken without a
+  harness turn, and any deviation of the voice from the reply are therefore only in the audio.
+* When a harness turn ends the call (`COMPLETED`, `ESCALATED`, `FAILED`) the runtime sends
+  `agent_hangup` once the reply has been spoken. Without `GEMINI_API_KEY` the socket falls back to
+  typed text: `{"type":"text"}` runs the same harness turn and the reply comes back as text.
+* Events to the console: the usual `session` (now with `mode` and `verification_required`), `audio`,
+  `input_transcript`, `output_transcript`, `interrupted`, `turn_complete`, and `tool` with
+  `name: "harness_turn"` and the tool result.
+
+Tests: `cms/tests/test_live_relay.py` (the tool, the agent, the runtime with a fake `run_live`),
+no network. By hand, `scripts/relay_text_check.py` runs the relay agent through the ADK Runner in
+**text mode** (`ADK_TEXT_MODEL`; the Live model cannot be driven by text) over the real harness and
+the real Gemini engine. Seen (verification off): in English, Hindi, Hinglish, Tamil and Marathi the
+model called `harness_turn` with the caller's words verbatim (every call), said the harness's reply
+faithfully (same facts, request numbers digit for digit once the instruction said so), translated it
+into Tamil and Marathi when the harness answered in English or Hindi, and the change needed the
+read-back and a second relay call with the yes. Weak spots seen: a text model joined a request
+number's digits into one numeral until the instruction forbade it; Hinglish callers are greeted in
+English; the harness answers a Tamil or Marathi caller in Hindi or English (it has three language
+modes), so those callers depend on the model translating. **Not tested in CI: real audio, the real Live model's tool calling and faithfulness,
+barge-in during a tool call, and the latency of a spoken round trip.**
+
+## Caller verification is a setting
+
+`CMS_REQUIRE_CALLER_VERIFICATION` (`cms/core/config.py`; `.env.example`). **Default true** in
+code: the secure default, the caller identifies with any one of date of birth, father's name or card
+last four (PD-02). **`CMS_REQUIRE_CALLER_VERIFICATION=0`** (set in the owner's local `.env`; `0`,
+`false`, `no`, `off`) means no authentication anywhere for now:
+
+* the harness never asks: at the start of every turn `_snapshot` marks an unverified call verified
+  for the call's own account (`verified_at`, `verified_account_id`, `verification_method =
+  NOT_REQUIRED`), so the checkpoint's verification gate passes by the same mechanism a passed check
+  uses; a call that lapses after a long silence is marked again, never asked. The fixed phrases
+  `ASK_VERIFY` and `VERIFY_RETRY` are then never used;
+* the coordinator prompt does not tell the model to collect verification: lines marked `[[VERIFY]]`
+  in `agents/prompts/coordinator/*.md` are rendered only when it is required, lines marked
+  `[[NO_VERIFY]]` only when it is not (`prompt_manager.render_verification`); a prompt published
+  before the setting existed (no marked lines) gets an explicit "never ask" section instead. The
+  prompt hash changes with the setting (the manifest records `caller_verification`). Prompts are
+  seeded from the files once: run `make reset` to publish the marked text to an existing database;
+* the outbound live agents' security questions (KBA: `CURRENT_LIVE_KBA_REQUIRED`,
+  `get_caller_security_question`, `verify_caller_security_answer`, `_require_kba_verified`,
+  `init_kba_session`) are skipped: the caller counts as verified.
+
+What does **not** change: the call is bound to the ONE account chosen for it (the harness and the
+checkpoint scope every tool to that account; an utterance naming another customer's account does not
+change it, and a session of one account is never adopted for another); the read-back and the yes
+before every change; care signals and guardrails; exactly-once writes. The one-time code for an
+e-mail change is not identification and stays. The tests set the variable to `1` in
+`cms/tests/conftest.py`, and `scripts/run_evals.py` forces it to `1`, so the verified path stays
+covered; the off mode has its own tests (`cms/tests/test_no_verification.py`).
 
 ## The WebSocket
 

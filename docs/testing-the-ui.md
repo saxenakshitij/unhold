@@ -26,12 +26,19 @@ identify with the date of birth or father's name, which never change). A live mo
 | See and release prompts and agent versions | **Agent Prompts** (`#/prompts`): components, versions, eval runs, activate and roll back (maker and checker are different people) |
 | Place an outbound call | **Account 360** -> pick the account -> Overview tab -> the outbound tabs (Unusual spend, Activation, Offers, Surplus refund, Dispute form, Collections, Pre-due) -> **Call now** |
 | Speak to the inbound agent | **Voice Agents** -> same card, panel **Voice call (harness)** (section 6). It uses the account and language picked in the card above it |
-| Live voice with a microphone (outbound agents) | **Voice Footprint** (`#/footprint`): Voice Studio. Pick an **outbound** mode. The inbound option is refused on purpose and points you to the panel above |
+| Live voice with a microphone | **Voice Footprint** (`#/footprint`): Voice Studio. **Inbound Support (Gemini Live voice + specialist agents)** is a Gemini Live voice that relays every request to the coordinator and its specialists (read-back and yes before any change); the outbound modes are the outbound agents. The **Voice call (harness)** panel above is the turn-by-turn alternative |
 | Requests the agents raised | **Service Requests**, **Approvals & Back Office** (approve as a second person) |
 
 ## 3. Customers to use
 
-Identify with **any one** of: date of birth, father's name, or the last four digits of a card.
+**Caller verification is a setting.** `CMS_REQUIRE_CALLER_VERIFICATION` is on in the code (the
+secure default) and the agent then asks the caller to identify with **any one** of: date of birth,
+father's name, or the last four digits of a card (the table below). With `CMS_REQUIRE_CALLER_VERIFICATION=0`
+in your local `.env`, **nobody is ever asked**: no date of birth, father's name, card digits or security
+question, on the harness or on the outbound live calls. The call is still bound to the one account
+you picked, and every change is still read back and waits for your yes. (The one-time code for an
+e-mail change is not identification and stays.) Scenarios 1 to 3 below assume the setting is on; with it
+off the answer or the read-back comes straight away, and scenario 3 has no verification step to try.
 
 | Customer | Date of birth | Father | Use for |
 |---|---|---|---|
@@ -71,9 +78,11 @@ with a different question (it must not treat that as a yes).
 - **Call now** on an account's outbound tab places a text call for that agent (fraud alert, card
   activation, offers, collections, pre-due, surplus refund, dispute form). These agents still run
   the way `main` ran them (legacy mode); they use the care checks and security questions from `main`.
-- **Voice Footprint -> Voice Studio** needs a microphone and a registered mobile; choose an
-  **outbound** mode.
-- The consumer app's "call support" now goes through the **harness** (the caller has to verify).
+- **Voice Footprint -> Voice Studio** needs a microphone and a registered mobile. **Inbound Support**
+  uses the Gemini Live voice with the specialist agents behind it (needs `GEMINI_API_KEY`; without a key it
+  falls back to typed text through the same harness turn); the outbound modes use the outbound agents.
+- The consumer app's "call support" goes through the Gemini Live relay and the **harness** (the caller
+  has to verify unless `CMS_REQUIRE_CALLER_VERIFICATION=0`).
 
 ## 6. Voice (speak to the inbound agent)
 

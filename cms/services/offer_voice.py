@@ -184,6 +184,7 @@ class OfferAudience:
                 "offer_id": o.offer_id, "account_id": a.account_id, "customer_id": cu.customer_id,
                 "account_number": a.account_number, "name": cu.customer_full_name,
                 "name_masked": mask_name(cu.customer_full_name), "mobile_masked": mask_mobile(cu.customer_mobile_number),
+                "mobile": cu.customer_mobile_number,
                 "account_status": a.account_status, "offer_status": STATUS_LABEL.get(o.status, o.status) if open_ or o.status not in OPEN else "EXPIRED",
                 "raw_status": o.status, "offer_expiry": o.valid_until.isoformat(), "offer_type": o.offer_type,
                 "language": "en-IN", "state": addr.customer_address_state if addr else None,
@@ -310,10 +311,10 @@ class OfferAudience:
             prio.get("sort") or "OFFER_AMOUNT", lambda r: r["amount_paise"])
         eligible.sort(key=key, reverse=desc)
         labels = {**O.MANDATORY_EXCLUSIONS, "INVALID_NUMBER": "Missing or invalid contact number"}
-        sample = [{"name_masked": r["name_masked"], "account_ref": f"…{str(r['account_number'])[-4:]}",
+        sample = [{"name": r["name"], "account_ref": f"…{str(r['account_number'])[-4:]}",
                    "product": O.OFFER_TYPES[r["offer_type"]], "offer_status": r["offer_status"].replace("_", " ").title(),
                    "offer_expiry": r["offer_expiry"], "amount_paise": r["amount_paise"],
-                   "language": r["language"], "mobile_masked": r["mobile_masked"],
+                   "language": r["language"], "mobile": r["mobile"],
                    "contact_status": "Valid · CMS registered mobile"} for r in eligible[:10]]
         return {
             "matched": matched, "eligible": len(eligible),
@@ -322,11 +323,11 @@ class OfferAudience:
             "invalid_contact": reasons["INVALID_NUMBER"], "duplicates": reasons["DUPLICATE"],
             "exclusion_breakdown": [{"code": k, "label": labels[k], "count": n} for k, n in reasons.items()],
             "sample": sample, "rows": eligible, "as_of": _now().isoformat(),
-            "sample_columns": [{"key": "name_masked", "label": "Customer"}, {"key": "account_ref", "label": "Account"},
+            "sample_columns": [{"key": "name", "label": "Customer"}, {"key": "account_ref", "label": "Account"},
                                {"key": "product", "label": "Product"}, {"key": "offer_status", "label": "Offer status"},
                                {"key": "offer_expiry", "label": "Expiry", "type": "date"},
                                {"key": "amount_paise", "label": "Offer amount", "type": "money"},
-                               {"key": "mobile_masked", "label": "Contact"}],
+                               {"key": "mobile", "label": "Contact"}],
         }
 
 
@@ -682,7 +683,7 @@ class OfferDialler(Dialler):
         self.session.add(att)
         self.session.commit()
         _close_session(self.session, session_id)
-        return {"attempt_id": att.attempt_id, "contact_id": ct.contact_id, "customer": snap.get("name_masked"),
+        return {"attempt_id": att.attempt_id, "contact_id": ct.contact_id, "customer": snap.get("name"),
                 "disposition": disposition,
                 "disposition_label": O.DISPOSITIONS.get(disposition, {}).get("label", disposition),
                 "next_action": O.NEXT_ACTIONS.get(next_action, next_action), "action_status": status_text,

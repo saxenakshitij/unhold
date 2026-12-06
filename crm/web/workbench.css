@@ -392,6 +392,8 @@ table.data.compact td, table.data.compact th { padding: 5px 8px; }
 .fp-camp-facts .k { display: block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 1px; }
 .fp-queue td { vertical-align: middle; }
 .fp-queue .fp-sub { font-size: 11.5px; margin-top: 2px; }
+/* A contact's full mobile on its own line above the account reference. */
+.fp-phone { display: block; white-space: nowrap; color: var(--ink-soft); }
 .fp-queue tr.is-blocked td { color: var(--ink-soft); background: var(--surface-subtle); }
 .fp-queue tr.is-current td { background: var(--brand-soft); }
 .fp-callbtns { justify-content: flex-end; flex-wrap: nowrap; }
@@ -451,3 +453,15 @@ tr.rec-row > td { background: var(--surface-subtle); padding: 10px 14px; }
 .fp-queue td strong { white-space: nowrap; }
 .cv-defaults { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-subtle); font-size: 13px; line-height: 1.45; }
 .cv-defaults .k { display: block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 1px; }
+
+/* Voice Footprint: a call rung to the customer's consumer app. */
+.fp-app-state { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 600; }
+.fp-app-state .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-faint); flex: none; }
+.fp-app-state.ringing .dot { background: var(--amber); }
+.fp-app-state.live .dot { background: var(--green); }
+@media (prefers-reduced-motion: no-preference) {
+  .fp-app-state.ringing .dot, .fp-app-state.live .dot { animation: fpPulse 1.2s ease-in-out infinite; }
+}
+@keyframes fpPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.fp-app p { margin: 0 0 8px; }
+.boot-note { margin: 12px 24px 0; }

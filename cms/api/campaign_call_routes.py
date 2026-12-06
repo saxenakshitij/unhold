@@ -17,6 +17,8 @@ class CallStart(BaseModel):
     campaign_id: str = Field(min_length=1, max_length=40)
     contact_id: str | None = Field(default=None, max_length=40)
     voice: bool = Field(default=False, description="Open the call by live voice (microphone) instead of typed turns")
+    ring_app: bool = Field(default=False, description="Ring the customer's consumer app; the customer picks up and "
+                                                       "talks to the agent there")
 
 
 class CallTurn(BaseModel):
@@ -25,7 +27,8 @@ class CallTurn(BaseModel):
 
 
 class CallEnd(BaseModel):
-    session_id: str = Field(min_length=1, max_length=40)
+    session_id: str | None = Field(default=None, max_length=40,
+                                   description="The conversation; optional for a call rung to the consumer app")
     disposition: str | None = Field(default=None, max_length=32,
                                     description="Only for a call that never became a conversation: NO_ANSWER, BUSY, "
                                                 "UNREACHABLE, REJECTED or WRONG_NUMBER")
@@ -50,12 +53,14 @@ def add_call_routes(router: APIRouter, kind: str) -> None:
 
     @router.post("/calls", status_code=201, summary="Start a simulated outbound call with the campaign's agent")
     def start_call(body: CallStart, session: Session = Depends(db), who: str = Depends(actor)):
-        result = CampaignCallService(session, kind).start(body.campaign_id, body.contact_id, who, voice=body.voice)
+        result = CampaignCallService(session, kind).start(body.campaign_id, body.contact_id, who, voice=body.voice,
+                                                          ring_app=body.ring_app)
         # The audit record keeps ids only; the transcript and customer details stay in the call.
         audit = run_operation(session, operation_type=f"{op}_OPERATOR_CALL_START", key=None,
                               payload={"campaign_id": body.campaign_id, "contact_id": result["contact"]["contact_id"]},
                               actor_name=who, account_id=result["account_id"],
-                              fn=lambda _: {"call_id": result["call_id"], "voice": body.voice})
+                              fn=lambda _: {"call_id": result["call_id"], "voice": body.voice,
+                                            "ring_app": body.ring_app})
         return {**result, "operation_id": audit["operation_id"]}
 
     @router.get("/calls/{call_id}", summary="A call with its transcript so far")

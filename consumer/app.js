@@ -147,6 +147,7 @@ function setChrome(show) {
 function renderLogin() {
   state.token = null; state.customer = null; state.accounts = []; state.account = null;
   if (typeof liveCall !== "undefined" && liveCall.active) liveCall.end(true);
+  if (typeof incoming !== "undefined") incoming.stop();
   setChrome(false);
   $("#screen").innerHTML = `
     <div class="login-wrap">
@@ -1479,9 +1480,16 @@ const liveCall = {
     this._flushPlayback();
   },
 
-  async start() {
+  /* opts (a call from the bank, picked up on the incoming-call screen):
+     { appCallId, wsPath, peer } — the campaign's agent talks first; hanging up ends the bank's call. */
+  async start(opts = {}) {
     if (this.active) { this.expand(); return; }
-    if (!state.token || !state.account) { toast("Sign in first to call support.", "error"); return; }
+    if (!state.token || (!state.account && !opts.wsPath)) { toast("Sign in first to call support.", "error"); return; }
+    this.appCallId = opts.appCallId || null;
+    this.remoteEnded = false;
+    const peer = opts.peer || "Unhold Support";
+    for (const id of ["#call-peer", "#call-pill-title"]) { const el = $(id); if (el) el.textContent = peer; }
+    const av = $("#call-avatar"); if (av) av.textContent = peer.charAt(0).toUpperCase();
 
     this.active = true;
     this.minimized = false;
@@ -1523,12 +1531,15 @@ const liveCall = {
     }, 1000);
 
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${proto}//${location.host}/api/app/v1/support/live?token=${encodeURIComponent(state.token)}&account_id=${encodeURIComponent(state.account.account_id)}`;
+    const wsUrl = opts.wsPath
+      ? `${proto}//${location.host}${opts.wsPath}?token=${encodeURIComponent(state.token)}`
+      : `${proto}//${location.host}/api/app/v1/support/live?token=${encodeURIComponent(state.token)}&account_id=${encodeURIComponent(state.account.account_id)}`;
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
 
     ws.onopen = async () => {
       this._setState("Connected · Listening");
+      if (this.appCallId) this._watchBankSide();
       clearInterval(this.pingId);
       this.pingId = setInterval(() => {
         if (this.ws && this.ws.readyState === WebSocket.OPEN) {
@@ -1629,10 +1640,28 @@ const liveCall = {
     this.ws.send(JSON.stringify({ type: "text", text }));
   },
 
+  /* A call from the bank can also be ended on the bank's side (the operator): notice it and hang up. */
+  _watchBankSide() {
+    clearInterval(this.watchId);
+    const id = this.appCallId;
+    this.watchId = setInterval(async () => {
+      if (!this.active || this.appCallId !== id) { clearInterval(this.watchId); return; }
+      const c = await api(`/calls/${encodeURIComponent(id)}`).catch(() => null);
+      if (c && c.status !== "ANSWERED" && this.active && this.appCallId === id) {
+        this.remoteEnded = true;
+        toast("The bank ended the call.");
+        this.end(true);
+      }
+    }, 3000);
+  },
+
   end(silent = false) {
     const wasActive = this.active;
+    const appCallId = this.appCallId;
+    const ws0 = this.ws;
     this.active = false;
     this.minimized = false;
+    clearInterval(this.watchId); this.watchId = null;
     clearInterval(this.timerId); this.timerId = null;
     clearInterval(this.pingId); this.pingId = null;
     clearTimeout(this.speakTimer);
@@ -1646,6 +1675,18 @@ const liveCall = {
     this._stopMic();
     this._syncUI();
     if (wasActive && !silent) toast("Call ended.");
+    if (appCallId) {
+      // Tell the bank once the conversation has closed, so its last words are on the record.
+      this.appCallId = null;
+      if (!this.remoteEnded) {
+        const hangUp = () => api(`/calls/${encodeURIComponent(appCallId)}/hangup`, { method: "POST" }).catch(() => {});
+        if (ws0 && ws0.readyState !== WebSocket.CLOSED) ws0.addEventListener("close", () => setTimeout(hangUp, 400), { once: true });
+        setTimeout(hangUp, 2500);       // the server ignores a second hang-up
+      }
+      for (const id of ["#call-peer", "#call-pill-title"]) { const el = $(id); if (el) el.textContent = "Unhold Support"; }
+      const av = $("#call-avatar"); if (av) av.textContent = "U";
+      return;
+    }
     if (state.route === "support") renderSupport();
   },
 };
@@ -1663,6 +1704,133 @@ $("#call-btn-end")?.addEventListener("click", () => liveCall.end(false));
 $("#call-pill-end")?.addEventListener("click", () => liveCall.end(false));
 $("#call-text-send")?.addEventListener("click", () => liveCall.sendText());
 $("#call-text-input")?.addEventListener("keydown", (e) => { if (e.key === "Enter") liveCall.sendText(); });
+
+/* ---------------- Incoming calls from the bank ----------------
+   A Collections or Offers campaign rung from the bank's Voice Footprint rings here.
+   The app asks every few seconds; a ringing call takes over the screen with Decline and
+   Pick up. Picking up opens the live call with the campaign's agent, which speaks first. */
+const incoming = {
+  pollId: null, countId: null, call: null, busy: false, tone: null, toneId: null,
+
+  start() {
+    clearInterval(this.pollId);
+    this.pollId = setInterval(() => this.check(), 3000);
+    this.check();
+  },
+
+  stop() {
+    clearInterval(this.pollId); this.pollId = null;
+    this.hide();
+  },
+
+  async check() {
+    if (!state.token || this.busy) return;
+    const d = await api("/calls/incoming").catch(() => null);
+    if (!d || !state.token || this.busy) return;
+    const c = d.call;
+    if (!c) {
+      if (this.call && this.call.status === "RINGING") toast("Missed call from Unhold Bank.");
+      this.hide();
+      return;
+    }
+    if (liveCall.active && liveCall.appCallId === c.app_call_id) return;
+    if (c.status === "RINGING" && liveCall.active) return;     // already on a support call
+    this.show(c);
+  },
+
+  show(c) {
+    const fresh = !this.call || this.call.app_call_id !== c.app_call_id || this.call.status !== c.status;
+    this.call = c;
+    const ringing = c.status === "RINGING";
+    $("#incoming-caller").textContent = c.caller || "Unhold Bank";
+    $("#incoming-purpose").textContent = ringing ? (c.purpose || "") : "You are on this call. Return to it, or hang up.";
+    $("#incoming-kind").textContent = ringing ? "Incoming voice call" : "Call in progress";
+    $("#incoming-pickup-lbl").textContent = ringing ? "Pick up" : "Return to call";
+    $("#incoming-decline-lbl").textContent = ringing ? "Decline" : "Hang up";
+    $("#incoming-pickup").disabled = $("#incoming-decline").disabled = false;
+    const el = $("#incoming-call");
+    const wasHidden = el.hidden;
+    el.hidden = false;
+    if (wasHidden || fresh) $("#incoming-pickup").focus();
+    clearInterval(this.countId);
+    if (ringing) {
+      let left = c.ring_seconds_left ?? 45;
+      const tick = () => { $("#incoming-count").textContent = left > 0 ? `Ringing · ${left}s` : "Ringing"; left -= 1; };
+      tick();
+      this.countId = setInterval(tick, 1000);
+      this.ring(true);
+    } else {
+      $("#incoming-count").textContent = "";
+      this.ring(false);
+    }
+  },
+
+  hide() {
+    clearInterval(this.countId); this.countId = null;
+    this.ring(false);
+    this.call = null;
+    const el = $("#incoming-call");
+    if (el) el.hidden = true;
+  },
+
+  /* A soft two-beat ring and a vibration, while the call is ringing. */
+  ring(on) {
+    clearInterval(this.toneId); this.toneId = null;
+    if (navigator.vibrate) navigator.vibrate(on ? [400, 200, 400] : 0);
+    if (!on) return;
+    const beep = () => {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        this.tone = this.tone || new AC();
+        if (this.tone.state === "suspended") this.tone.resume().catch(() => {});
+        const t0 = this.tone.currentTime;
+        [0, 0.35].forEach((dt) => {
+          const o = this.tone.createOscillator(), g = this.tone.createGain();
+          o.frequency.value = 440; o.connect(g); g.connect(this.tone.destination);
+          g.gain.setValueAtTime(0.0001, t0 + dt);
+          g.gain.exponentialRampToValueAtTime(0.12, t0 + dt + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.28);
+          o.start(t0 + dt); o.stop(t0 + dt + 0.3);
+        });
+      } catch (_) {}
+    };
+    beep();
+    this.toneId = setInterval(beep, 2400);
+  },
+
+  async pickUp() {
+    const c = this.call;
+    if (!c || this.busy) return;
+    this.busy = true;
+    $("#incoming-pickup").disabled = $("#incoming-decline").disabled = true;
+    try {
+      if (c.status === "RINGING") await api(`/calls/${encodeURIComponent(c.app_call_id)}/answer`, { method: "POST" });
+      this.hide();
+      await liveCall.start({ appCallId: c.app_call_id, peer: c.caller || "Unhold Bank",
+                             wsPath: `/api/app/v1/calls/${encodeURIComponent(c.app_call_id)}/live` });
+    } catch (err) {
+      toast(err.message || "The call could not be picked up.", "error");
+      this.hide();
+    } finally { this.busy = false; }
+  },
+
+  async decline() {
+    const c = this.call;
+    if (!c || this.busy) return;
+    this.busy = true;
+    $("#incoming-pickup").disabled = $("#incoming-decline").disabled = true;
+    try {
+      const path = c.status === "RINGING" ? "decline" : "hangup";
+      await api(`/calls/${encodeURIComponent(c.app_call_id)}/${path}`, { method: "POST" });
+      toast(path === "decline" ? "Call declined." : "Call ended.");
+    } catch (err) { toast(err.message || "Could not end the call.", "error"); }
+    this.hide();
+    this.busy = false;
+  },
+};
+
+$("#incoming-pickup")?.addEventListener("click", () => incoming.pickUp());
+$("#incoming-decline")?.addEventListener("click", () => incoming.decline());
 
 async function startCall() {
   try {
@@ -1789,6 +1957,7 @@ async function route() {
       }
     }
     if (!state.token) return renderLogin();
+    if (!incoming.pollId) incoming.start();      // calls from the bank ring on any screen
     if (!state.account) {
       setChrome(true);
       $("#screen").innerHTML = `<div class="empty">No account is open for you yet. Once one is, it will show here.</div>`;
@@ -1853,6 +2022,7 @@ document.addEventListener("change", (e) => {
 
 function signOut(message) {
   if (liveCall.active) liveCall.end(true);
+  incoming.stop();
   sessionStorage.removeItem("unhold.consumer.token");
   sessionStorage.removeItem("unhold.consumer.call");
   state.token = null; state.call = null;

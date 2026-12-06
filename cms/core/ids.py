@@ -93,6 +93,7 @@ PREFIXES = {
     "cv_campaign": "cvc",
     "cv_contact": "cvx",
     "cv_attempt": "cvt",
+    "cv_app_call": "apc",
     "cv_intent": "cvi",
     "cv_follow_up": "cvf",
     "cv_preference": "cvp",

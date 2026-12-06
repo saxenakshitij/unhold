@@ -63,7 +63,7 @@ async function renderCvSessions() {
               <td class="rec-col">${recCell(r)}</td>
               <td>${esc(r.agent_name || "—")}${r.language && !/^en/.test(r.language) ? ` <span class="lang-badge">${esc(typeof languageLabel === "function" ? languageLabel(r.language) : r.language)}</span>` : ""}</td>
               <td>${esc(r.campaign)}<div class="muted cvs-sub">${esc(cvsSource(r.source))} · attempt ${r.attempt_no}</div></td>
-              <td>${esc(r.customer || "—")}<div class="mono muted cvs-sub">${esc(r.account_ref || "")}</div></td>
+              <td>${esc(r.customer || "—")}<div class="mono muted cvs-sub">${r.mobile ? `<span class="fp-phone">${esc(r.mobile)}</span>` : ""}${esc(r.account_ref || "")}</div></td>
               <td class="cvs-outcome">${badge(r.disposition_label, cvsTone(r))}</td>
               <td>${mood === "—" ? "—" : badge(humanize(mood), moodTone)}${r.care_flag ? ` <span class="badge danger">${esc(humanize(r.care_flag))}</span>` : ""}</td>
               <td class="num">${r.agent_csat_score != null ? `<strong>${r.agent_csat_score}/5</strong>` : "—"}</td>

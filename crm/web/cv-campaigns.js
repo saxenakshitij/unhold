@@ -215,9 +215,9 @@ function cvPreviewHtml(pv) {
 }
 
 function cvSampleTable(pv) {
-  const cols = pv.sample_columns || [{ key: "name_masked", label: "Customer" }, { key: "account_ref", label: "Account" },
+  const cols = pv.sample_columns || [{ key: "name", label: "Customer" }, { key: "account_ref", label: "Account" },
     { key: "dpd", label: "DPD", type: "num" }, { key: "overdue_paise", label: "Overdue", type: "money" },
-    { key: "language", label: "Language", type: "lang" }, { key: "mobile_masked", label: "Contact number" }];
+    { key: "language", label: "Language", type: "lang" }, { key: "mobile", label: "Contact number" }];
   const cell = (s, c) => c.type === "money" ? money(s[c.key]) : c.type === "date" ? shortDate(s[c.key]) : c.type === "lang" ? esc(cvLabel(cv.cat.languages, s[c.key])) : esc(s[c.key] ?? "—");
   return `<div class="table-wrap"><table class="data"><thead><tr>${cols.map((c) => `<th class="${["money", "num"].includes(c.type) ? "num" : ""}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody>
     ${pv.sample.map((s) => `<tr>${cols.map((c) => `<td class="${["money", "num"].includes(c.type) ? "num" : c.key.includes("ref") || c.key.includes("mobile") ? "mono" : ""}" style="${c.key.includes("mobile") ? "font-size:11.5px" : ""}">${cell(s, c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;

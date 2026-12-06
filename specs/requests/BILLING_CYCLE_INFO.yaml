@@ -1,0 +1,39 @@
+code: BILLING_CYCLE_INFO
+kind: query
+version: 1
+intent: Know the dates of the current statement cycle and when the statement is generated.
+journeys:
+- query.what_i_owe
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with BILLING_CYCLE_INFO. Say period_start, period_end and statement_date as spoken dates.
+    interest_free_days and grace_days only if asked.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences.
+    Write amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status
+    DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: BILLING_CYCLE_INFO
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

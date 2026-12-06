@@ -1,0 +1,142 @@
+# Real customer problems the query specialist must solve (see card_specialist.yaml for the format).
+# Read-only: the caller wants information, never a change. Every figure comes from answer_customer_query.
+# Open product decisions that touch these journeys: PD-13 (how many transactions to read out), PD-14 (do not
+# mention a waivable fee unprompted), PD-25 (no product-information source: a card product question is neither
+# a request nor a query).
+agent: query_specialist
+journeys:
+  - id: query.what_i_owe
+    title: What do I owe, how much must I pay and by when
+    said:
+      en: ["How much do I owe?", "What is my minimum due and when do I have to pay?", "Did my last payment come in?"]
+      hi: ["मुझे कितना पैसा देना है?", "मेरी न्यूनतम देय राशि कितनी है और कब तक देनी है?", "मेरा पिछला भुगतान आया या नहीं?"]
+      hinglish: ["Mujhe kitna paisa dena hai?", "Minimum due kitna hai aur kab tak dena hai?", "Mera last payment aaya ya nahi?"]
+    signals: ["owe, due, minimum, total, due date, statement, last payment, overdue, billing cycle",
+              "a question about an amount or a date on the account, not a request to change anything"]
+    codes: [OUTSTANDING_BALANCE, BILLED_OUTSTANDING, UNBILLED_OUTSTANDING, TOTAL_AMOUNT_DUE, MINIMUM_DUE,
+            PAYMENT_DUE_DATE, LAST_PAYMENT, REPAYMENT_APPORTIONMENT, STATEMENT_DETAILS, BILLING_CYCLE_INFO,
+            DELINQUENCY_STATUS]
+    steps:
+      - verify the caller
+      - pick the most specific code (all owed, amount to pay, minimum, due date, last payment, statement)
+      - one answer_customer_query call
+      - say the figure and the date, then offer the next likely step as a question
+    must: ["speak only figures the tool returned", "say plainly when there is no current statement or no payment on record"]
+    must_not: ["read zero as 'nothing is due' when there is no statement", "state interest, thresholds or credit consequences",
+               "promise anything", "mention a request number"]
+    outcome: The caller heard the exact figure or date they asked for, in one turn.
+
+  - id: query.limits_and_balances
+    title: How much can I spend, withdraw or get back
+    said:
+      en: ["How much can I still spend on my card?", "What is my cash limit?", "I paid extra last month, where is that money?"]
+      hi: ["मैं कार्ड से अभी कितना खर्च कर सकता हूँ?", "मेरी कैश लिमिट कितनी है?", "मैंने पिछले महीने ज़्यादा पैसे भरे थे, वे कहाँ हैं?"]
+      hinglish: ["Main card se abhi kitna kharch kar sakta hoon?", "Meri cash limit kitni hai?", "Maine pichle mahine extra paise bhare the, woh kahan hain?"]
+    signals: ["available limit, how much can I spend, cash limit, extra paid, surplus, credit balance",
+              "asks for a position, not to raise a limit or take the money out"]
+    codes: [AVAILABLE_LIMIT, CASH_LIMIT, SURPLUS_BALANCE]
+    steps:
+      - verify the caller
+      - one answer_customer_query call (AVAILABLE_LIMIT, CASH_LIMIT or SURPLUS_BALANCE)
+      - say the amount that can still be spent, withdrawn or is held as surplus
+    must: ["say only the amount asked for", "offer the related request (higher limit, surplus payout) as a question, never start it"]
+    must_not: ["promise a limit increase", "say the total and used amounts unless asked"]
+    outcome: The caller knows how much is available; any change is offered, not done.
+
+  - id: query.transactions
+    title: What was this charge, what are my latest transactions
+    said:
+      en: ["What are my last few transactions?", "What is this 2,000 rupee charge on my card?"]
+      hi: ["मेरे पिछले कुछ लेन-देन क्या हैं?", "मेरे कार्ड पर यह 2,000 रुपये का चार्ज किस बात का है?"]
+      hinglish: ["Mere last kuch transactions kya hain?", "Mere card par yeh 2,000 rupaye ka charge kis cheez ka hai?"]
+    signals: ["recent transactions, last purchases, this charge, what is this amount, pending", "not a dispute and not a fee"]
+    codes: [RECENT_TRANSACTIONS, TRANSACTION_DETAILS]
+    steps:
+      - verify the caller
+      - RECENT_TRANSACTIONS for the latest items (PD-13: how many to read out is undecided, read only the few latest)
+      - for one charge, find the posting from the amount, date or merchant the caller gave, then TRANSACTION_DETAILS
+    must: ["speak amounts and dates exactly as returned", "ask which one when several postings match", "say when a charge is not found"]
+    must_not: ["read record ids", "guess what an unmatched charge is", "treat 'what is this charge' as a dispute"]
+    outcome: The caller heard the transactions or the one charge they asked about, or was told it is not on the account.
+
+  - id: query.fee_explained
+    title: Why was I charged this fee
+    said:
+      en: ["Why was I charged a late fee?", "What is this fee on my account? I am only asking, I do not want it removed"]
+      hi: ["मुझसे लेट फीस क्यों लगी है?", "मेरे खाते में यह शुल्क किस बात का है? मैं बस पूछ रहा हूँ"]
+      hinglish: ["Mujhse late fee kyun lagi hai?", "Mere account mein yeh fee kis cheez ki hai? Main sirf pooch raha hoon"]
+    signals: ["why, what is this fee, what is this charge, explain", "a question; no 'waive', 'remove', 'maaf', 'hata do'"]
+    codes: [FEE_EXPLANATION, WAIVER_HISTORY]
+    steps:
+      - verify the caller
+      - one FEE_EXPLANATION call
+      - name each matching charge by type, amount, GST and date
+    must: ["name the charge by type and speak amount, GST and date as returned", "give no reason the data does not hold"]
+    must_not: ["start a waiver or answer as if one was asked for", "mention a possible waiver unprompted (PD-14)",
+               "call a charge wrong or right"]
+    outcome: The caller understands which charge it is and how much; asking to waive it would be a separate request.
+
+  - id: query.loan_status
+    title: How many EMIs are left, how much of the loan is still to pay
+    said:
+      en: ["How many EMIs do I have left?", "How much of my loan is still pending?"]
+      hi: ["मेरी कितनी EMI बाकी हैं?", "मेरा कितना लोन अभी बाकी है?"]
+      hinglish: ["Meri kitni EMI baaki hain?", "Mera kitna loan abhi baaki hai?"]
+    signals: ["EMI, instalment, loan, how many left, next EMI, outstanding loan", "not eligibility, a quote or foreclosure"]
+    codes: [EMI_SCHEDULE, LOAN_OUTSTANDING]
+    steps:
+      - verify the caller
+      - EMI_SCHEDULE for counts and dates, LOAN_OUTSTANDING for the amount still to pay
+      - say there is no loan when the result is empty
+    must: ["say the counts and dates the schedule shows", "say plainly when there is no loan"]
+    must_not: ["quote a foreclosure amount or a new EMI", "invent a loan when none exists"]
+    outcome: The caller knows where the loan stands, or that there is none.
+
+  - id: query.card_status
+    title: Why is my card not working, what is blocked
+    said:
+      en: ["Why is my card not working?", "Is my card active? What restrictions are on my account?", "Can I close my account now?"]
+      hi: ["मेरा कार्ड काम क्यों नहीं कर रहा?", "क्या मेरा कार्ड चालू है? मेरे खाते पर कोई रोक है क्या?", "क्या मैं अपना खाता अभी बंद कर सकता हूँ?"]
+      hinglish: ["Mera card kaam kyun nahi kar raha?", "Kya mera card active hai? Account par koi restriction hai kya?", "Kya main apna account abhi close kar sakta hoon?"]
+    signals: ["card not working, active, blocked, restriction, channel on or off, can I close the account",
+              "a question about a state; blocking, unblocking or closing is a request"]
+    codes: [CARD_STATUS, BLOCK_CODE_STATUS, CHANNEL_CONTROLS_STATUS, ACCOUNT_CLOSURE_READINESS]
+    steps:
+      - verify the caller
+      - one call: CARD_STATUS for the card, BLOCK_CODE_STATUS for the reason, CHANNEL_CONTROLS_STATUS for a channel
+      - say the state in plain words and offer the related request as a question
+    must: ["say the state and, if blocked, what is restricted", "offer unblock or closure as a question only"]
+    must_not: ["read card ids", "unblock or close anything here", "promise a block will be lifted"]
+    outcome: The caller knows the state of the card or account; any change is offered, not done.
+
+  - id: query.request_status
+    title: What happened to my request, complaint or dispute
+    said:
+      en: ["What happened to my request?", "Any update on my dispute?"]
+      hi: ["मेरी रिक्वेस्ट का क्या हुआ?", "मेरे डिस्प्यूट पर कोई अपडेट है क्या?"]
+      hinglish: ["Meri request ka kya hua?", "Mere dispute par koi update hai kya?"]
+    signals: ["what happened to, status, update, still pending, complaint, request, dispute, chargeback",
+              "something the caller raised earlier; not raising a new one"]
+    codes: [TICKET_STATUS, DISPUTE_STATUS]
+    steps:
+      - verify the caller
+      - TICKET_STATUS for a request or complaint, DISPUTE_STATUS for a dispute or chargeback
+      - say the status in plain words; ignore the entries that are only earlier questions
+    must: ["say the real status", "say plainly when nothing is on record"]
+    must_not: ["promise when it will be done or how it will end", "read request ids", "raise a new request"]
+    outcome: The caller knows where the earlier request stands.
+
+  - id: query.not_covered
+    title: Data not on file, or a question this agent cannot answer
+    said:
+      en: ["What is this 500 rupee charge from last year?", "Where is your nearest branch?", "Send me my statement from two years ago"]
+      hi: ["पिछले साल का यह 500 रुपये का चार्ज क्या है?", "आपकी सबसे नज़दीकी ब्रांच कहाँ है?", "दो साल पुराना मेरा स्टेटमेंट भेज दीजिए"]
+      hinglish: ["Pichle saal ka yeh 500 rupaye ka charge kya hai?", "Aapki sabse nazdeeki branch kahan hai?", "Do saal purana mera statement bhej do"]
+    signals: ["a charge or statement the data does not show", "branch, product details, anything outside the account's own data (PD-25)"]
+    codes: [TRANSACTION_DETAILS, STATEMENT_DETAILS, FEE_EXPLANATION]
+    steps:
+      - answer from the tool when it returns something; when it returns nothing, or no code fits, say so plainly
+      - offer to connect a colleague
+    must: ["say what you cannot see or answer", "offer a colleague", "speak no figure the tool did not return"]
+    must_not: ["estimate or guess", "explain a card product from memory (PD-25 undecided)", "invent a reason for a charge"]
+    outcome: The caller is told plainly that this cannot be answered here and is offered a colleague.

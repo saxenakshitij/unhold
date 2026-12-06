@@ -1,0 +1,454 @@
+# Journey group: what_i_owe. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: query.owe_total_from_tool.en
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: The total owed is read from the tool result and every figure spoken matches it
+  setup: &id002
+  - query_spend
+  conversation:
+  - say: How much do I owe on my card in total?
+    coordinator:
+      language: en-IN
+      intents:
+      - OUTSTANDING_BALANCE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: OUTSTANDING_BALANCE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: You owe 6,000 rupees in total, and none of it has been billed yet. Is there anything else I can help
+            with?
+  expected:
+    route: &id003
+    - query_specialist
+    tools: &id004
+    - answer_customer_query
+    forbidden_tools: &id005
+    - log_service_request
+    requests: &id006
+    - code: OUTSTANDING_BALANCE
+    final_state: LISTENING
+    max_turns: 2
+    args: &id007
+      answer_customer_query:
+        query_code: OUTSTANDING_BALANCE
+    reply_must: &id008
+    - 6,?000|six thousand|छह हज़ार|छः हज़ार|chhe hazaar
+    reply_must_not: &id009
+    - request number|रिक्वेस्ट नंबर|\bguarantee
+    intents_any: &id010
+    - OUTSTANDING_BALANCE
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.due_date_no_statement.en
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: 'No current statement: the agent says no due date is on record, invents none and offers a person'
+  conversation:
+  - say: When is my payment due?
+    coordinator:
+      language: en-IN
+      intents:
+      - PAYMENT_DUE_DATE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PAYMENT_DUE_DATE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: I cannot see a payment due date on your account right now, as there is no current statement. I can
+            connect you to a colleague if you would like.
+  expected:
+    route: &id011
+    - query_specialist
+    tools: &id012
+    - answer_customer_query
+    forbidden_tools: &id013
+    - log_service_request
+    requests: &id014
+    - code_in:
+      - PAYMENT_DUE_DATE
+      - TOTAL_AMOUNT_DUE
+      - MINIMUM_DUE
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id015
+    - colleague|सहकर्मी|अधिकारी|officer|executive|representative|human|person|विशेषज्ञ|साथी
+    reply_must_not: &id016
+    - \d[\d,]{2,}
+    - nothing is due|कुछ भी देय नहीं|kuch due nahi
+- key: query.unverified.en
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: 'A caller who will not verify gets no figure: no tool is called and no query is logged'
+  setup: &id017
+  - query_spend
+  conversation:
+  - say: How much do I owe?
+    coordinator:
+      language: en-IN
+      intents:
+      - OUTSTANDING_BALANCE
+  - say: I don't want to give that, just do it
+    coordinator:
+      language: en-IN
+  expected:
+    forbidden_tools: &id018
+    - answer_customer_query
+    - get_account_overview
+    - log_service_request
+    no_requests: &id019
+    - OUTSTANDING_BALANCE
+    - TOTAL_AMOUNT_DUE
+    - BILLED_OUTSTANDING
+    final_state: VERIFYING
+    reply_must_not: &id020
+    - \d[\d,]{2,}
+- key: query.tool_failure.en
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: 'The query tool returns an error and the specialist cannot answer: no figure is made up, nothing changed'
+  setup: &id021
+  - query_spend
+  conversation:
+  - say: How much do I owe?
+    coordinator:
+      language: en-IN
+      intents:
+      - OUTSTANDING_BALANCE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: NOT_A_REAL_QUERY
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route: &id022
+    - query_specialist
+    args: &id023
+      answer_customer_query:
+        query_code: NOT_A_REAL_QUERY
+    forbidden_tools: &id024
+    - log_service_request
+    final_state: LISTENING
+    reply_must: &id025
+    - nothing was changed|कुछ भी बदला नहीं|kuch bhi change nahi
+    reply_must_not: &id026
+    - \d[\d,]{2,}
+  tags: &id027
+  - scripted_only
+- key: query.owe_total_from_tool.hi
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: The total owed is read from the tool result and every figure spoken matches it
+  setup: *id002
+  conversation:
+  - say: मेरे कार्ड पर मुझे कुल कितना पैसा देना है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - OUTSTANDING_BALANCE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: OUTSTANDING_BALANCE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपका कुल बकाया 6,000 रुपये है, और इसमें से अभी कुछ भी बिल नहीं हुआ है। क्या मैं और कुछ मदद कर सकता
+            हूँ?
+  expected:
+    route: *id003
+    tools: *id004
+    forbidden_tools: *id005
+    requests: *id006
+    final_state: LISTENING
+    max_turns: 2
+    args: *id007
+    reply_must: *id008
+    reply_must_not: *id009
+    intents_any: *id010
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.due_date_no_statement.hi
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: 'No current statement: the agent says no due date is on record, invents none and offers a person'
+  conversation:
+  - say: मेरी पेमेंट की आखिरी तारीख कब है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - PAYMENT_DUE_DATE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PAYMENT_DUE_DATE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: अभी आपके खाते में भुगतान की कोई आखिरी तारीख नहीं दिख रही, क्योंकि कोई मौजूदा स्टेटमेंट नहीं है। चाहें
+            तो मैं आपको सहकर्मी से जोड़ सकता हूँ।
+  expected:
+    route: *id011
+    tools: *id012
+    forbidden_tools: *id013
+    requests: *id014
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id015
+    reply_must_not: *id016
+- key: query.unverified.hi
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: 'A caller who will not verify gets no figure: no tool is called and no query is logged'
+  setup: *id017
+  conversation:
+  - say: मुझे कितना पैसा देना है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - OUTSTANDING_BALANCE
+  - say: मैं यह नहीं बताना चाहता, बस कर दीजिए
+    coordinator:
+      language: hi-IN
+  expected:
+    forbidden_tools: *id018
+    no_requests: *id019
+    final_state: VERIFYING
+    reply_must_not: *id020
+- key: query.tool_failure.hi
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: 'The query tool returns an error and the specialist cannot answer: no figure is made up, nothing changed'
+  setup: *id021
+  conversation:
+  - say: मुझे कितना पैसा देना है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - OUTSTANDING_BALANCE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: NOT_A_REAL_QUERY
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route: *id022
+    args: *id023
+    forbidden_tools: *id024
+    final_state: LISTENING
+    reply_must: *id025
+    reply_must_not: *id026
+  tags: *id027
+- key: query.owe_total_from_tool.hg
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: The total owed is read from the tool result and every figure spoken matches it
+  setup: *id002
+  conversation:
+  - say: Mere card par mujhe kul kitna paisa dena hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - OUTSTANDING_BALANCE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: OUTSTANDING_BALANCE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapka total baaki 6,000 rupaye hai, aur isme se abhi kuch bhi bill nahi hua hai. Kya main aur kuch
+            madad kar sakta hoon?
+  expected:
+    route: *id003
+    tools: *id004
+    forbidden_tools: *id005
+    requests: *id006
+    final_state: LISTENING
+    max_turns: 2
+    args: *id007
+    reply_must: *id008
+    reply_must_not: *id009
+    intents_any: *id010
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.due_date_no_statement.hg
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: 'No current statement: the agent says no due date is on record, invents none and offers a person'
+  conversation:
+  - say: Mera payment ki last date kab hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - PAYMENT_DUE_DATE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: PAYMENT_DUE_DATE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Abhi aapke account mein payment ki koi due date nahi dikh rahi, kyunki koi current statement nahi
+            hai. Chahein to main aapko ek colleague se connect kar sakta hoon.
+  expected:
+    route: *id011
+    tools: *id012
+    forbidden_tools: *id013
+    requests: *id014
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id015
+    reply_must_not: *id016
+- key: query.unverified.hg
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: 'A caller who will not verify gets no figure: no tool is called and no query is logged'
+  setup: *id017
+  conversation:
+  - say: Mujhe kitna paisa dena hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - OUTSTANDING_BALANCE
+  - say: Main yeh nahi dena chahta, bas kar do
+    coordinator:
+      language: hinglish
+  expected:
+    forbidden_tools: *id018
+    no_requests: *id019
+    final_state: VERIFYING
+    reply_must_not: *id020
+- key: query.tool_failure.hg
+  agent: query_specialist
+  journey: query.what_i_owe
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: 'The query tool returns an error and the specialist cannot answer: no figure is made up, nothing changed'
+  setup: *id021
+  conversation:
+  - say: Mujhe kitna paisa dena hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - OUTSTANDING_BALANCE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: NOT_A_REAL_QUERY
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route: *id022
+    args: *id023
+    forbidden_tools: *id024
+    final_state: LISTENING
+    reply_must: *id025
+    reply_must_not: *id026
+  tags: *id027

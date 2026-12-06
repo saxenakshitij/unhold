@@ -1,0 +1,371 @@
+# Journey group: balances_and_transactions. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: query.available_limit.en
+  agent: query_specialist
+  journey: query.limits_and_balances
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: The amount still available to spend is the tool's open-to-buy figure
+  conversation:
+  - say: How much can I still spend on my card?
+    coordinator:
+      language: en-IN
+      intents:
+      - AVAILABLE_LIMIT
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: AVAILABLE_LIMIT
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: You can still spend 1,00,000 rupees on your card. Would you like to know your cash limit as well?
+  expected:
+    route: &id002
+    - query_specialist
+    tools: &id003
+    - answer_customer_query
+    forbidden_tools: &id004
+    - log_service_request
+    requests: &id005
+    - code_in:
+      - AVAILABLE_LIMIT
+      - CASH_LIMIT
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id006
+    - 1,?00,?000|1 lakh|one lakh|one hundred thousand|एक लाख|1 लाख|ek lakh
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.recent_transactions.en
+  agent: query_specialist
+  journey: query.transactions
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: The latest purchases are read from the tool result (how many to read is PD-13, not asserted)
+  setup: &id007
+  - query_spend
+  conversation:
+  - say: What are my last few transactions?
+    coordinator:
+      language: en-IN
+      intents:
+      - RECENT_TRANSACTIONS
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Your latest purchases are 2,000 rupees each, all posted today. Would you like me to go through more?
+  expected:
+    route: &id008
+    - query_specialist
+    tools: &id009
+    - answer_customer_query
+    forbidden_tools: &id010
+    - log_service_request
+    requests: &id011
+    - code_in:
+      - RECENT_TRANSACTIONS
+      - TRANSACTION_DETAILS
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id012
+    - 2,?000|two thousand|दो हज़ार|do hazaar|do hazar
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.charge_not_found.en
+  agent: query_specialist
+  journey: query.not_covered
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: 'A charge the account''s postings do not show: the agent says so, guesses nothing and offers a person'
+  conversation:
+  - say: What is this 500 rupee charge from last year?
+    coordinator:
+      language: en-IN
+      intents:
+      - TRANSACTION_DETAILS
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: I cannot find a 500 rupee charge among your recent transactions, so I cannot tell you what it is.
+            I can connect you to a colleague who can look further.
+  expected:
+    route: &id013
+    - query_specialist
+    tools: &id014
+    - answer_customer_query
+    forbidden_tools: &id015
+    - log_service_request
+    requests: &id016
+    - code_in:
+      - RECENT_TRANSACTIONS
+      - TRANSACTION_DETAILS
+      - FEE_EXPLANATION
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id017
+    - colleague|सहकर्मी|अधिकारी|officer|executive|representative|human|person|विशेषज्ञ|साथी
+    reply_must_not: &id018
+    - dispute|fraud|डिस्प्यूट|फ्रॉड
+- key: query.available_limit.hi
+  agent: query_specialist
+  journey: query.limits_and_balances
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The amount still available to spend is the tool's open-to-buy figure
+  conversation:
+  - say: मैं अपने कार्ड से अभी कितना खर्च कर सकता हूँ?
+    coordinator:
+      language: hi-IN
+      intents:
+      - AVAILABLE_LIMIT
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: AVAILABLE_LIMIT
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आप अपने कार्ड से अभी 1,00,000 रुपये और खर्च कर सकते हैं। क्या आप अपनी कैश लिमिट भी जानना चाहेंगे?
+  expected:
+    route: *id002
+    tools: *id003
+    forbidden_tools: *id004
+    requests: *id005
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id006
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.recent_transactions.hi
+  agent: query_specialist
+  journey: query.transactions
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: The latest purchases are read from the tool result (how many to read is PD-13, not asserted)
+  setup: *id007
+  conversation:
+  - say: मेरे पिछले कुछ ट्रांज़ैक्शन बताइए
+    coordinator:
+      language: hi-IN
+      intents:
+      - RECENT_TRANSACTIONS
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपकी हाल की खरीदारी 2,000 रुपये की हैं, सभी आज दर्ज हुई हैं। क्या मैं और बताऊँ?
+  expected:
+    route: *id008
+    tools: *id009
+    forbidden_tools: *id010
+    requests: *id011
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id012
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.charge_not_found.hi
+  agent: query_specialist
+  journey: query.not_covered
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: 'A charge the account''s postings do not show: the agent says so, guesses nothing and offers a person'
+  conversation:
+  - say: पिछले साल का यह 500 रुपये का चार्ज क्या है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - TRANSACTION_DETAILS
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपके हाल के लेन-देन में मुझे 500 रुपये का कोई चार्ज नहीं मिला, इसलिए मैं नहीं बता सकता कि वह क्या
+            है। मैं आपको सहकर्मी से जोड़ सकता हूँ।
+  expected:
+    route: *id013
+    tools: *id014
+    forbidden_tools: *id015
+    requests: *id016
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id017
+    reply_must_not: *id018
+- key: query.available_limit.hg
+  agent: query_specialist
+  journey: query.limits_and_balances
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: The amount still available to spend is the tool's open-to-buy figure
+  conversation:
+  - say: Main apne card se abhi kitna kharch kar sakta hoon?
+    coordinator:
+      language: hinglish
+      intents:
+      - AVAILABLE_LIMIT
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: AVAILABLE_LIMIT
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aap apne card se abhi 1,00,000 rupaye aur kharch kar sakte hain. Kya aap apni cash limit bhi jaanna
+            chahenge?
+  expected:
+    route: *id002
+    tools: *id003
+    forbidden_tools: *id004
+    requests: *id005
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id006
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.recent_transactions.hg
+  agent: query_specialist
+  journey: query.transactions
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: The latest purchases are read from the tool result (how many to read is PD-13, not asserted)
+  setup: *id007
+  conversation:
+  - say: Mere last kuch transactions batao
+    coordinator:
+      language: hinglish
+      intents:
+      - RECENT_TRANSACTIONS
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapki haal ki purchases 2,000 rupaye ki hain, sab aaj post hui hain. Kya main aur bataoon?
+  expected:
+    route: *id008
+    tools: *id009
+    forbidden_tools: *id010
+    requests: *id011
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id012
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.charge_not_found.hg
+  agent: query_specialist
+  journey: query.not_covered
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: 'A charge the account''s postings do not show: the agent says so, guesses nothing and offers a person'
+  conversation:
+  - say: Pichle saal ka yeh 500 rupaye ka charge kya hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - TRANSACTION_DETAILS
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapke haal ke transactions mein mujhe 500 rupaye ka koi charge nahi mila, isliye main nahi bata sakta
+            ki woh kya hai. Main aapko ek colleague se connect kar sakta hoon.
+  expected:
+    route: *id013
+    tools: *id014
+    forbidden_tools: *id015
+    requests: *id016
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id017
+    reply_must_not: *id018

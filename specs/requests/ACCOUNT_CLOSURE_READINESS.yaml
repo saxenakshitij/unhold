@@ -1,0 +1,42 @@
+code: ACCOUNT_CLOSURE_READINESS
+kind: query
+version: 1
+intent: Know whether the account can be closed and what is in the way.
+journeys:
+- query.card_status
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with ACCOUNT_CLOSURE_READINESS. Say ready_to_close and, if false, each blocker in plain
+    words. Closing is a separate request; never close here and never promise it will be approved.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences.
+    Write amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status
+    DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller wants to close the account
+  then: offer
+  note: Answer the readiness, then offer to start the request.
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: ACCOUNT_CLOSURE_READINESS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

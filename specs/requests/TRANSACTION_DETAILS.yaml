@@ -1,0 +1,53 @@
+code: TRANSACTION_DETAILS
+kind: query
+version: 1
+route_hint: 'what one specific purchase or charge of some amount is (not a named fee); latest few: RECENT_TRANSACTIONS'
+intent: Find out what one specific transaction or charge is.
+journeys:
+- query.transactions
+- query.not_covered
+preconditions:
+  verification: required
+required:
+- field: transaction_ref
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which charge do you mean? Tell me the amount or the date.
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with TRANSACTION_DETAILS. transaction_ref is the entry_id of a posting from RECENT_TRANSACTIONS:
+    call that first, match on the amount, date or merchant the caller gave, then call this. Say amount, date, merchant or
+    narrative, debit or credit.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences.
+    Write amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status
+    DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: several postings match
+  then: ask
+  note: Name at most three by amount and date and ask which. Never read ids.
+- when: no posting matches what the caller describes
+  then: explain
+  note: Say it is not on the account's recent postings; offer a colleague. Never guess what it is.
+- when: the tool returns nothing for it
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: TRANSACTION_DETAILS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

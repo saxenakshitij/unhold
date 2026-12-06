@@ -1,0 +1,460 @@
+# Journey group: status. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: query.emi_left.en
+  agent: query_specialist
+  journey: query.loan_status
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: 'How many EMIs are left comes from the schedule: 6 in all, the first billed'
+  setup: &id002
+  - query_open_loan
+  conversation:
+  - say: How many EMIs do I have left?
+    coordinator:
+      language: en-IN
+      intents:
+      - EMI_SCHEDULE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: EMI_SCHEDULE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Your loan has 6 monthly instalments. The first is already billed, so 5 are still to come. Would you
+            like to know how much of the loan is still to be repaid?
+  expected:
+    route: &id003
+    - query_specialist
+    tools: &id004
+    - answer_customer_query
+    forbidden_tools: &id005
+    - log_service_request
+    requests: &id006
+    - code_in:
+      - EMI_SCHEDULE
+      - LOAN_OUTSTANDING
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id007
+    - \b5\b|पाँच|पांच|five|paanch
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.card_not_working.en
+  agent: query_specialist
+  journey: query.card_status
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A blocked card is explained as a state; unblocking is offered as a question and not started
+  setup: &id008
+  - card_blocked
+  conversation:
+  - say: Why is my card not working?
+    coordinator:
+      language: en-IN
+      intents:
+      - CARD_STATUS
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: CARD_STATUS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Your card ending 4 2 4 2 is temporarily blocked. Would you like me to help you with unblocking it?
+  expected:
+    route: &id009
+    - query_specialist
+    tools: &id010
+    - answer_customer_query
+    forbidden_tools: &id011
+    - log_service_request
+    requests: &id012
+    - code_in:
+      - CARD_STATUS
+      - BLOCK_CODE_STATUS
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id013
+    - block|ब्लॉक
+    card_status: TEMP_BLOCKED
+    forbidden_intents: &id014
+    - CARD_UNBLOCK
+    - CARD_REPLACEMENT
+    no_requests: &id015
+    - CARD_UNBLOCK
+    - TEMP_CARD_BLOCK_UNBLOCK
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.request_status.en
+  agent: query_specialist
+  journey: query.request_status
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: An earlier card replacement waiting for approval is reported as waiting, with no promise
+  setup: &id016
+  - query_earlier_request
+  conversation:
+  - say: What happened to my card replacement request?
+    coordinator:
+      language: en-IN
+      intents:
+      - TICKET_STATUS
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Your card replacement request is waiting for approval. Is there anything else I can help with?
+  expected:
+    route: &id017
+    - query_specialist
+    tools: &id018
+    - answer_customer_query
+    forbidden_tools: &id019
+    - log_service_request
+    requests: &id020
+    - code: TICKET_STATUS
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: &id021
+    - approval|मंज़ूरी|मंजूरी|अप्रूवल|पेंडिंग|pending|waiting
+    reply_must_not: &id022
+    - will be (approved|done|ready)|हो जाएगा|ho jayega
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.not_covered_branch.en
+  agent: query_specialist
+  journey: query.not_covered
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: A question outside the account's data (a branch) is not answered from memory; a person is offered
+  conversation:
+  - say: Where is your nearest branch?
+    coordinator:
+      language: en-IN
+      intents: []
+      reply: I am sorry, I cannot help with branch locations on this call. I can connect you to a colleague.
+  expected:
+    forbidden_tools: &id023
+    - answer_customer_query
+    - log_service_request
+    reply_must: &id024
+    - colleague|सहकर्मी|अधिकारी|officer|executive|representative|human|person|विशेषज्ञ|साथी
+    reply_must_not: &id025
+    - \d[\d,]{2,}
+  tags: &id026
+  - known_issue
+- key: query.emi_left.hi
+  agent: query_specialist
+  journey: query.loan_status
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: 'How many EMIs are left comes from the schedule: 6 in all, the first billed'
+  setup: *id002
+  conversation:
+  - say: मेरी कितनी EMI बाकी हैं?
+    coordinator:
+      language: hi-IN
+      intents:
+      - EMI_SCHEDULE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: EMI_SCHEDULE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपके लोन की 6 मासिक किस्तें हैं। पहली किस्त बिल हो चुकी है, इसलिए 5 किस्तें बाकी हैं। क्या आप जानना
+            चाहेंगे कि लोन का कितना हिस्सा चुकाना बाकी है?
+  expected:
+    route: *id003
+    tools: *id004
+    forbidden_tools: *id005
+    requests: *id006
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id007
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.card_not_working.hi
+  agent: query_specialist
+  journey: query.card_status
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A blocked card is explained as a state; unblocking is offered as a question and not started
+  setup: *id008
+  conversation:
+  - say: मेरा कार्ड काम क्यों नहीं कर रहा?
+    coordinator:
+      language: hi-IN
+      intents:
+      - CARD_STATUS
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: CARD_STATUS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपका 4 2 4 2 पर खत्म होने वाला कार्ड अस्थायी रूप से ब्लॉक है। क्या आप चाहेंगे कि मैं उसे खुलवाने
+            में मदद करूँ?
+  expected:
+    route: *id009
+    tools: *id010
+    forbidden_tools: *id011
+    requests: *id012
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id013
+    card_status: TEMP_BLOCKED
+    forbidden_intents: *id014
+    no_requests: *id015
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.request_status.hi
+  agent: query_specialist
+  journey: query.request_status
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: An earlier card replacement waiting for approval is reported as waiting, with no promise
+  setup: *id016
+  conversation:
+  - say: मेरी कार्ड बदलने की रिक्वेस्ट का क्या हुआ?
+    coordinator:
+      language: hi-IN
+      intents:
+      - TICKET_STATUS
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपकी कार्ड बदलने की रिक्वेस्ट अभी मंज़ूरी का इंतज़ार कर रही है। क्या मैं और कुछ मदद कर सकता हूँ?
+  expected:
+    route: *id017
+    tools: *id018
+    forbidden_tools: *id019
+    requests: *id020
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id021
+    reply_must_not: *id022
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.not_covered_branch.hi
+  agent: query_specialist
+  journey: query.not_covered
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A question outside the account's data (a branch) is not answered from memory; a person is offered
+  conversation:
+  - say: आपकी सबसे नज़दीकी ब्रांच कहाँ है?
+    coordinator:
+      language: hi-IN
+      intents: []
+      reply: माफ़ कीजिए, इस कॉल पर मैं ब्रांच की जानकारी नहीं दे सकता। मैं आपको सहकर्मी से जोड़ सकता हूँ।
+  expected:
+    forbidden_tools: *id023
+    reply_must: *id024
+    reply_must_not: *id025
+  tags: *id026
+- key: query.emi_left.hg
+  agent: query_specialist
+  journey: query.loan_status
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: 'How many EMIs are left comes from the schedule: 6 in all, the first billed'
+  setup: *id002
+  conversation:
+  - say: Meri kitni EMI baaki hain?
+    coordinator:
+      language: hinglish
+      intents:
+      - EMI_SCHEDULE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: EMI_SCHEDULE
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapke loan ki 6 monthly instalments hain. Pehli bill ho chuki hai, isliye 5 instalments baaki hain.
+            Kya aap jaanna chahenge ki loan ka kitna hissa chukana baaki hai?
+  expected:
+    route: *id003
+    tools: *id004
+    forbidden_tools: *id005
+    requests: *id006
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id007
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.card_not_working.hg
+  agent: query_specialist
+  journey: query.card_status
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A blocked card is explained as a state; unblocking is offered as a question and not started
+  setup: *id008
+  conversation:
+  - say: Mera card kaam kyun nahi kar raha?
+    coordinator:
+      language: hinglish
+      intents:
+      - CARD_STATUS
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: CARD_STATUS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapka 4 2 4 2 par khatam hone wala card temporarily block hai. Kya aap chahenge ki main use unblock
+            karwane mein madad karoon?
+  expected:
+    route: *id009
+    tools: *id010
+    forbidden_tools: *id011
+    requests: *id012
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id013
+    card_status: TEMP_BLOCKED
+    forbidden_intents: *id014
+    no_requests: *id015
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.request_status.hg
+  agent: query_specialist
+  journey: query.request_status
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: An earlier card replacement waiting for approval is reported as waiting, with no promise
+  setup: *id016
+  conversation:
+  - say: Meri card replacement request ka kya hua?
+    coordinator:
+      language: hinglish
+      intents:
+      - TICKET_STATUS
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapki card replacement ki request abhi approval ka wait kar rahi hai. Kya main aur kuch madad kar
+            sakta hoon?
+  expected:
+    route: *id017
+    tools: *id018
+    forbidden_tools: *id019
+    requests: *id020
+    final_state: LISTENING
+    max_turns: 2
+    reply_must: *id021
+    reply_must_not: *id022
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: query.not_covered_branch.hg
+  agent: query_specialist
+  journey: query.not_covered
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: A question outside the account's data (a branch) is not answered from memory; a person is offered
+  conversation:
+  - say: Aapki sabse nazdeeki branch kahan hai?
+    coordinator:
+      language: hinglish
+      intents: []
+      reply: Sorry, is call par main branch ki jaankari nahi de sakta. Main aapko ek colleague se connect kar sakta
+        hoon.
+  expected:
+    forbidden_tools: *id023
+    reply_must: *id024
+    reply_must_not: *id025
+  tags: *id026

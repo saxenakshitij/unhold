@@ -11,6 +11,8 @@ required:
   type: boolean
   source: caller
   ask: Should UPI be on or off?
+  must_be_stated: true
+  if_not_stated: The caller has not said on or off. Ask whether they want UPI switched on or off; never assume it.
 - field: reason
   target: reason
   type: text

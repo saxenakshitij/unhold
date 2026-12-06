@@ -265,6 +265,19 @@ def test_a_model_that_fills_the_card_digits_into_the_verification_does_not_hide_
     assert res.state == "CONFIRMING" and lookups(world.sid)[0].arguments["last4"] == "4242"
 
 
+def test_digits_alone_in_a_request_are_not_verification_and_the_card_is_kept(world):
+    """Live defect (Hindi): the coordinator labelled "card ending 4242", said with no date of
+    birth, as card_last4 verification. The sentence was then redacted, the digits were lost, and the
+    caller was asked for them again after verifying. Digits without a date of birth are the card."""
+    engine = ScriptedEngine([coord(intents=["CARD_BLOCK"], verification={"card_last4": "4242"}),
+                             coord(verification=verify_details()), block_script(world)])
+    first = run(world, engine, "I lost my card, it ends 4242")
+    assert first.state == "VERIFYING"
+    assert "I lost my card, it ends 4242" in [t.text for t in turns(world.sid)]    # not redacted
+    res = run(world, engine, f"my date of birth is {DOB} and my mobile ends {MOBILE_LAST4}")
+    assert res.state == "CONFIRMING" and lookups(world.sid)[0].arguments["last4"] == "4242"
+
+
 def _blocked_with_replacement_offered(world):
     engine = ScriptedEngine([
         coord(intents=["CARD_BLOCK"]), coord(verification=verify_details()),
@@ -297,3 +310,68 @@ def test_naming_the_offer_while_saying_no_declines_it(world):
     engine.add(coord(intents=["CARD_REPLACEMENT"], confirmation="no"))
     res = run(world, engine, "no, I do not want a replacement")
     assert res.reply == say("OK_ANYTHING_ELSE", "en-IN") and specialist_inputs(engine)[1:] == []
+
+
+# ---- B: an on/off the caller never said is never invented -----------------------------------------
+def _update_call(world, enabled=True):
+    return ("tool", "log_service_request", {
+        "account_id": world.acc, "service_request_code": "CHANNEL_LIMIT_UPDATE", "reason": "limit",
+        "parameters_json": json.dumps({"channel": "ONLINE", "enabled": enabled,
+                                       "per_transaction_paise": 2500000, "daily_paise": 5000000})})
+
+
+def _set_call(world):
+    return ("tool", "log_service_request", {
+        "account_id": world.acc, "service_request_code": "CHANNEL_LIMIT_SET", "reason": "limit",
+        "parameters_json": json.dumps({"channel": "ONLINE", "per_transaction_paise": 2500000,
+                                       "daily_paise": 5000000})})
+
+
+def test_set_my_limit_is_never_turned_into_an_update_with_an_invented_on_off(world):
+    """The live failure: 'set my online limit' became CHANNEL_LIMIT_UPDATE with enabled true."""
+    engine = ScriptedEngine([
+        coord(intents=["CHANNEL_LIMIT_UPDATE"]), coord(verification=verify_details()),
+        spec("card_specialist", _update_call(world), _set_call(world), done("NEEDS_CONFIRMATION", "x"))])
+    run(world, engine, "Set my online limit to 25,000 per transaction and 50,000 a day")
+    res = run(world, engine, f"{DOB} {MOBILE_LAST4}")
+    calls = tool_calls(world.sid, "log_service_request")
+    assert [c.status for c in calls] == ["ERROR", "NEEDS_CONFIRMATION"]
+    assert calls[0].error_code == "NOT_STATED"
+    assert "use CHANNEL_LIMIT_SET" in json.dumps(calls[0].result)           # told what to do instead
+    assert res.state == "CONFIRMING" and "limit" in res.reply.lower()
+    assert "switch" not in res.reply.lower()                                 # no on/off in the read-back
+
+
+def test_an_update_that_the_caller_did_ask_to_switch_goes_through(world):
+    engine = ScriptedEngine([
+        coord(intents=["CHANNEL_LIMIT_UPDATE"]), coord(verification=verify_details()),
+        spec("card_specialist", _update_call(world), done("NEEDS_CONFIRMATION", "x"))])
+    run(world, engine, "Switch online payments on and limit them to 25,000 per transaction and 50,000 a day")
+    res = run(world, engine, f"{DOB} {MOBILE_LAST4}")
+    assert [c.status for c in tool_calls(world.sid, "log_service_request")] == ["NEEDS_CONFIRMATION"]
+    assert res.state == "CONFIRMING" and "switch online payments on" in res.reply
+
+
+@pytest.mark.parametrize("code,intent,params,said", [
+    ("CHANNEL_LIMIT_TOGGLE", "CHANNEL_LIMIT_TOGGLE", {"channel": "ONLINE", "enabled": False},
+     "I have a problem with my online payments"),
+    ("UPI_HANDLE_TOGGLE", "UPI_HANDLE_TOGGLE", {"enabled": True}, "UPI is giving me trouble")])
+def test_a_toggle_the_caller_never_asked_for_is_refused_and_the_specialist_asks(world, code, intent, params, said):
+    engine = ScriptedEngine([
+        coord(intents=[intent]), coord(verification=verify_details()),
+        spec("card_specialist", ("tool", "log_service_request", {
+            "account_id": world.acc, "service_request_code": code, "reason": "x",
+            "parameters_json": json.dumps(params)}),
+             done("NEED_INFO", "Do you want it switched on or off?"))])
+    run(world, engine, said)
+    res = run(world, engine, f"{DOB} {MOBILE_LAST4}")
+    calls = tool_calls(world.sid, "log_service_request")
+    assert calls[0].error_code == "NOT_STATED" and res.reply.endswith("switched on or off?")
+    assert world_requests(world) == 0
+
+
+def world_requests(world) -> int:
+    from cms.models import ServiceRequest
+
+    with session_scope() as db:
+        return db.query(ServiceRequest).filter(ServiceRequest.account_id == world.acc).count()

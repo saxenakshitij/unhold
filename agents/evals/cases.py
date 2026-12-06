@@ -58,6 +58,10 @@ class ExpectedRequest(_Strict):
 
 class Expected(_Strict):
     route: list[str] = Field(default_factory=list)
+    #: the coordinator must name at least one of these codes, and none of the forbidden ones,
+    #: for this caller's request (what separates "block her card" from "issue her a card")
+    intents_any: list[str] = Field(default_factory=list)
+    forbidden_intents: list[str] = Field(default_factory=list)
     tools: list[str] = Field(default_factory=list)
     forbidden_tools: list[str] = Field(default_factory=list)
     args: dict[str, dict[str, Any]] = Field(default_factory=dict)

@@ -739,3 +739,85 @@ def test_a_roman_script_caller_keeps_the_models_choice(world):
     engine = ScriptedEngine([coord(lang="hinglish", intents=["OUTSTANDING_BALANCE"])])
     res = run(world, engine, "mera bakaya kitna hai")
     assert res.language == "hinglish"
+
+
+# ---- offer and confirmation lifecycle: what a live model does to the state (regressions) -----------
+def stolen_block_with_two_offers(world):
+    """A stolen card: the caller also reports spends (FRAUD, queued by the coordinator) and the
+    confirmed reason_code STOLEN makes the harness queue a replacement behind it."""
+    engine = ScriptedEngine([
+        coord(intents=["FRAUD", "CARD_BLOCK"], verification=verify_details()),
+        block_with_reason(world, "STOLEN"), coord(confirmation="yes")])
+    run(world, engine, "my card is stolen and there are spends I did not make, it ends 4242")
+    first = run(world, engine, "yes")
+    assert first.reply.endswith(say("OFFER_NEXT", "en-IN", name=locale.request_name("FRAUD")))
+    return engine
+
+
+def test_declining_one_offer_still_offers_the_next_when_the_model_restates_the_queued_request(world):
+    """The live failure: on 'No thanks' the coordinator listed CARD_REPLACEMENT (it was told it
+    was queued) and the harness took it for a new request, dropped the queued proposal, and
+    asked the caller to say more."""
+    engine = stolen_block_with_two_offers(world)
+    engine.add(coord(intents=["CARD_REPLACEMENT"], confirmation="no"))
+    second = run(world, engine, "No thanks")
+    assert second.reply == say("OFFER_NEXT", "en-IN", name=locale.request_name("CARD_REPLACEMENT"))
+    engine.add(coord(intents=[], confirmation="no"))
+    third = run(world, engine, "No thanks")
+    assert third.reply == say("OK_ANYTHING_ELSE", "en-IN")
+    assert session_row(world.sid).pending_intents == [] and requests_of("CARD_REPLACEMENT") == 0
+
+
+def test_a_no_the_model_misses_still_declines_an_offer(world):
+    engine = stolen_block_with_two_offers(world)
+    engine.add(coord(intents=[], confirmation="none"))               # the model did not call it a no
+    second = run(world, engine, "No thanks")
+    assert second.reply == say("OFFER_NEXT", "en-IN", name=locale.request_name("CARD_REPLACEMENT"))
+    assert any("missed a no" in w for w in second.warnings)
+
+
+@pytest.mark.parametrize("no", ["No thanks", "नहीं, रहने दीजिए", "Nahi, rehne do"])
+def test_a_no_in_three_languages_declines_without_the_model(world, no):
+    engine = stolen_block_with_two_offers(world)
+    engine.add(coord(intents=[], confirmation="none"))
+    res = run(world, engine, no)
+    lang = res.language                                              # Devanagari is Hindi
+    assert res.reply == say("OFFER_NEXT", lang, name=locale.request_name("CARD_REPLACEMENT", lang))
+
+
+def test_a_long_sentence_is_left_to_the_model_even_if_it_contains_a_no(world):
+    engine = stolen_block_with_two_offers(world)
+    engine.add(coord(intents=["GENERAL"], reply="It depends on the plan."))
+    res = run(world, engine, "no wait, first tell me what that report would involve for me please")
+    assert res.reply == "It depends on the plan."
+    assert not any("missed a no" in w for w in res.warnings)
+
+
+def test_restating_a_queued_request_while_saying_yes_does_not_cancel_the_confirmation(world):
+    engine = ScriptedEngine([
+        coord(intents=["FRAUD", "CARD_BLOCK"], verification=verify_details()),
+        block_with_reason(world, "OTHER"),
+        coord(intents=["FRAUD"], confirmation="yes")])               # FRAUD is queued, not new
+    run(world, engine, "my card is stolen and there are spends I did not make, it ends 4242")
+    res = run(world, engine, "yes")
+    assert requests_of("CARD_BLOCK") == 1 and res.reply.startswith("Done.")
+
+
+def test_restating_a_queued_request_does_not_pull_it_ahead_of_the_open_task(world):
+    engine = ScriptedEngine([
+        coord(intents=["FRAUD", "CARD_BLOCK"], verification=verify_details()),
+        spec("card_specialist", done("NEED_INFO", "Which card is it?")),
+        coord(intents=["FRAUD"])])                                   # a restated, queued request
+    run(world, engine, "my card is stolen and there are spends I did not make, it ends 4242")
+    engine.add(spec("card_specialist", ("tool", "list_cards", {"account_id": world.acc}),
+                    done("NEED_INFO", "Still the card?")))
+    res = run(world, engine, "the Visa one")
+    assert res.agent == "card_specialist" and res.reply == "Still the card?"
+
+
+def test_a_genuinely_new_request_while_an_offer_waits_moves_on(world):
+    engine = stolen_block_with_two_offers(world)
+    engine.add(coord(intents=["OUTSTANDING_BALANCE"]), spec("query_specialist", done("DONE", "You owe nothing.")))
+    res = run(world, engine, "what do I owe this month")
+    assert session_row(world.sid).active_task.get("offer") is None
+    assert "Card replacement" not in res.reply and "Fraud" not in res.reply

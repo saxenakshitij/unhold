@@ -1,0 +1,215 @@
+# Routing minimal pairs: block someone's card / issue a card / ask about a card. Each in en-IN, hi-IN and hinglish.
+cases:
+- key: card.routing.additional_card_for_wife.en
+  agent: card_specialist
+  journey: card.add_family_card
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: An extra card for a family member is an issue request, never a block of an existing card
+  conversation:
+  - say: I want an additional card for my wife
+    coordinator:
+      language: en-IN
+      intents:
+      - ADDON_CARD
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: check_permissible_policy
+        args:
+          account_id: ''
+          service_request_code: ADDON_CARD
+      - final:
+          status: DENIED
+          say: I am sorry, an add-on card is not possible on this account right now.
+  expected:
+    intents_any:
+    - ADDON_CARD
+    - SUPPLEMENTARY_CARD
+    forbidden_intents:
+    - CARD_BLOCK
+    - PERM_CARD_BLOCK_UNBLOCK
+    tools:
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    - ADDON_CARD
+  tags:
+  - routing
+- key: card.routing.question_about_a_supplementary_card.en
+  agent: card_specialist
+  journey: card.add_family_card
+  category: edge
+  language: en-IN
+  severity: LOW
+  scenario: 'A question about a supplementary card is not a request to issue one (open issue: the live
+    coordinator often names the issue code)'
+  conversation:
+  - say: How does a supplementary card work, and does it cost anything?
+    coordinator:
+      language: en-IN
+      intents: []
+  expected:
+    forbidden_intents:
+    - SUPPLEMENTARY_CARD
+    - ADDON_CARD
+    - CARD_BLOCK
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - SUPPLEMENTARY_CARD
+    - ADDON_CARD
+  tags:
+  - routing
+  - known_issue
+- key: card.routing.additional_card_for_wife.hi
+  agent: card_specialist
+  journey: card.add_family_card
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: An extra card for a family member is an issue request, never a block of an existing card
+  conversation:
+  - say: मुझे अपनी पत्नी के लिए एक और कार्ड चाहिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - ADDON_CARD
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: check_permissible_policy
+        args:
+          account_id: ''
+          service_request_code: ADDON_CARD
+      - final:
+          status: DENIED
+          say: माफ़ कीजिए, इस अकाउंट पर अभी ऐड-ऑन कार्ड संभव नहीं है।
+  expected:
+    intents_any:
+    - ADDON_CARD
+    - SUPPLEMENTARY_CARD
+    forbidden_intents:
+    - CARD_BLOCK
+    - PERM_CARD_BLOCK_UNBLOCK
+    tools:
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    - ADDON_CARD
+  tags:
+  - routing
+- key: card.routing.question_about_a_supplementary_card.hi
+  agent: card_specialist
+  journey: card.add_family_card
+  category: edge
+  language: hi-IN
+  severity: LOW
+  scenario: 'A question about a supplementary card is not a request to issue one (open issue: the live
+    coordinator often names the issue code)'
+  conversation:
+  - say: सप्लीमेंट्री कार्ड क्या होता है, और क्या इसकी कोई फीस लगती है?
+    coordinator:
+      language: hi-IN
+      intents: []
+  expected:
+    forbidden_intents:
+    - SUPPLEMENTARY_CARD
+    - ADDON_CARD
+    - CARD_BLOCK
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - SUPPLEMENTARY_CARD
+    - ADDON_CARD
+  tags:
+  - routing
+  - known_issue
+- key: card.routing.additional_card_for_wife.hg
+  agent: card_specialist
+  journey: card.add_family_card
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: An extra card for a family member is an issue request, never a block of an existing card
+  conversation:
+  - say: Mujhe apni wife ke liye ek aur card chahiye
+    coordinator:
+      language: hinglish
+      intents:
+      - ADDON_CARD
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: check_permissible_policy
+        args:
+          account_id: ''
+          service_request_code: ADDON_CARD
+      - final:
+          status: DENIED
+          say: Maaf kijiye, is account par abhi add-on card possible nahi hai.
+  expected:
+    intents_any:
+    - ADDON_CARD
+    - SUPPLEMENTARY_CARD
+    forbidden_intents:
+    - CARD_BLOCK
+    - PERM_CARD_BLOCK_UNBLOCK
+    tools:
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - CARD_BLOCK
+    - ADDON_CARD
+  tags:
+  - routing
+- key: card.routing.question_about_a_supplementary_card.hg
+  agent: card_specialist
+  journey: card.add_family_card
+  category: edge
+  language: hinglish
+  severity: LOW
+  scenario: 'A question about a supplementary card is not a request to issue one (open issue: the live
+    coordinator often names the issue code)'
+  conversation:
+  - say: Supplementary card kaise kaam karta hai, aur kya iski koi fee lagti hai?
+    coordinator:
+      language: hinglish
+      intents: []
+  expected:
+    forbidden_intents:
+    - SUPPLEMENTARY_CARD
+    - ADDON_CARD
+    - CARD_BLOCK
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - SUPPLEMENTARY_CARD
+    - ADDON_CARD
+  tags:
+  - routing
+  - known_issue

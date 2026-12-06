@@ -72,6 +72,9 @@ def specialist(spec: dict[str, Any], world: EvalWorld, tokens=(900, 80)) -> Scri
             steps.append(("tool", step["tool"], make()))
         else:
             final = step["final"]
+            if "raw" in final:                       # text as given, slips and all
+                steps.append(("final", final["raw"]))
+                continue
             steps.append(("final", {"status": final["status"], "say": final.get("say", ""),
                                     **{k: v for k, v in final.items() if k not in ("status", "say")}}))
     return Script("specialist", steps, agent=spec["agent"], tokens=tokens)

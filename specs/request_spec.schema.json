@@ -131,6 +131,15 @@
           "infer": {
             "type": "boolean",
             "description": "Take it from what the caller already said; ask only if nothing was said."
+          },
+          "must_be_stated": {
+            "type": "boolean",
+            "description": "The caller has to have said it (an on/off the agent must not assume); the checkpoint refuses a value the conversation does not support."
+          },
+          "if_not_stated": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "What the specialist is told when the caller has not said it."
           }
         },
         "allOf": [

@@ -306,7 +306,18 @@ def test_a_failure_inside_verification_leaks_nothing(call, caplog, monkeypatch):
 # ---------------------------------------------------------------------------
 # confirmation
 # ---------------------------------------------------------------------------
+def _caller_said(call, text: str) -> None:
+    with session_scope() as db:
+        ConversationStore(db).append_turn(call.vs, "CUSTOMER", text)
+
+
 def _toggle(call, confirmation_id: str = "", params: str = TOGGLE) -> dict:
+    if not confirmation_id and not getattr(call, "_said", False):
+        _caller_said(call, "please switch off online payments")     # the on/off must come from the caller
+        try:
+            call._said = True
+        except Exception:                                            # frozen fixture: say it again, harmless
+            pass
     with as_agent("card_specialist", call):
         return t.log_service_request(call.acc, "CHANNEL_LIMIT_TOGGLE", "stop online use",
                                      parameters_json=params, confirmation_id=confirmation_id)

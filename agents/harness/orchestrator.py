@@ -31,7 +31,7 @@ from sqlalchemy import select
 from agents.harness import (contracts, context as ctxmod, lease, locale, memory, readback,
                             reconcile)
 from agents.harness.deadline import Deadline
-from agents.harness.lexicon import looks_affirmative
+from agents.harness.lexicon import looks_affirmative, looks_negative
 from agents.harness.llm import (Engine, ModelFailed, ModelResult, adk_tools, cost_usd_micros,
                                 get_engine, run_model)
 from agents.harness.phrases import say
@@ -269,7 +269,8 @@ class _Turn:
     # -- model calls (one shared deadline) ----------------------------------------------
     async def _model(self, *, role: str, agent: str, instruction: str, user_text: str,
                      own_limit: float, minimum: float, tools: list | None = None,
-                     json_mode: bool = False, retries: int = 1) -> ModelResult | None:
+                     json_mode: bool = False, output_schema: Any = None,
+                     retries: int = 1) -> ModelResult | None:
         """One call, retried once on a transient failure only if time remains. The overall
         deadline beats the retry policy."""
         attempts = 0
@@ -281,7 +282,8 @@ class _Turn:
             try:
                 return await run_model(self.engine, role=role, agent_code=agent,
                                        instruction=instruction, user_text=user_text, tools=tools,
-                                       timeout_s=self.deadline.budget(own_limit), json_mode=json_mode)
+                                       timeout_s=self.deadline.budget(own_limit), json_mode=json_mode,
+                                       output_schema=output_schema)
             except ModelFailed as exc:
                 self.warnings.append(f"{role}: {exc}")
                 if not exc.transient or attempts > retries:
@@ -319,7 +321,8 @@ class _Turn:
             result = await self._model(role="coordinator", agent=COORDINATOR,
                                        instruction=prompt.text + hint, user_text=user_text,
                                        own_limit=settings.harness_coordinator_timeout_s,
-                                       minimum=1.5, json_mode=True, retries=1)
+                                       minimum=1.5, json_mode=True,
+                                       output_schema=contracts.CoordinatorOut, retries=1)
             if result is None:
                 self._span("coordinator", "COORDINATOR", None, status="ERROR",
                            version_id=prompt.agent_version_id, prompt_hash=prompt.prompt_hash)
@@ -329,7 +332,7 @@ class _Turn:
             except contracts.ContractError as exc:
                 self._span("coordinator", "COORDINATOR", result, status="BAD_OUTPUT",
                            version_id=prompt.agent_version_id, prompt_hash=prompt.prompt_hash,
-                           meta={"error": str(exc)})
+                           meta={"error": str(exc), "raw": mask_text(result.text)[:600]})
                 if attempt == 0 and self.deadline.can_start(RETRY_MIN_S):
                     hint = ("\n\nYour last answer was not valid. Answer with ONE JSON object "
                             "matching the contract, nothing else.")
@@ -337,7 +340,10 @@ class _Turn:
                 return None
             # never keep what the caller spoke for verification
             spoken = out.verification
-            if spoken and (spoken.dob or spoken.card_last4 or spoken.mobile_last4):
+            # Verification needs the date of birth. Four digits alone, in a request ("my card
+            # ending 4242"), are the card the caller means: keep the sentence, and the digits as a
+            # lookup key (a live model labelled them card_last4 and the card was lost to redaction)
+            if spoken and spoken.dob:
                 self.redact_customer_turn = True
                 # only digits actually in this sentence: a model may fill card_last4 from an
                 # earlier turn, and that must not hide the card the caller named before
@@ -517,7 +523,8 @@ class _Turn:
                 result = await self._model(role="specialist", agent=agent,
                                            instruction=prompt.text + hint, user_text=user_text,
                                            own_limit=settings.harness_specialist_timeout_s,
-                                           minimum=SPECIALIST_MIN_S, tools=tools, retries=0)
+                                           minimum=SPECIALIST_MIN_S, tools=tools,
+                                           output_schema=contracts.SpecialistOut, retries=0)
             in_flight = await _db(lambda s: s.scalars(select(AgentToolCall).where(
                 AgentToolCall.session_id == self.vs_id, AgentToolCall.turn_id == self.turn_id,
                 AgentToolCall.status == "IN_PROGRESS")).all())
@@ -543,7 +550,8 @@ class _Turn:
                 last_error = str(exc)
                 self._span(f"specialist:{agent}", "SPECIALIST", result, status="BAD_OUTPUT",
                            version_id=prompt.agent_version_id, prompt_hash=prompt.prompt_hash,
-                           policy_ids=prompt.policy_ids, meta={"error": last_error})
+                           policy_ids=prompt.policy_ids,
+                           meta={"error": last_error, "raw": mask_text(result.text)[:600]})
                 # retried only because no write happened in the failed attempt (checked above)
                 if attempt == 0 and self.deadline.can_start(SPECIALIST_MIN_S):
                     hint = ("\n\nYour last answer was not valid JSON for the contract. Answer "
@@ -872,6 +880,19 @@ class _Turn:
         account_intents = [i for i in coord.intents if i.code in BY_CODE]
         task = self.active.get("task")
         conf = self.snap["conf"]
+        offer = self.active.get("offer")
+        # A model often lists again what is already in hand: the open task, the offer, or a
+        # request queued behind it (the context tells it what is queued). Only a code the
+        # conversation does not know yet is something the caller newly asked for.
+        known = ({q["code"] for q in self.queue} | ({offer["code"]} if offer else set())
+                 | ({task["code"]} if task else set()))
+        fresh = [i for i in account_intents if i.code not in known]
+        # (only for an offer: an unclear answer to a read-back is asked again, which is safe too)
+        if (offer and not conf and coord.confirmation != "no" and not fresh
+                and looks_negative(self.message) and not looks_affirmative(self.message)):
+            # declining an offer changes nothing, so a plain no can be acted on without the model
+            self.warnings.append("coordinator missed a no that the words contain")
+            coord = coord.model_copy(update={"confirmation": "no"})
 
         if "HUMAN" in codes:
             await self.escalate("the caller asked for a human", "HANDOFF")
@@ -881,8 +902,7 @@ class _Turn:
         self._merge_queue([i for i in coord.intents if not (task and i.code == task["code"])])
         prefix = "" if self.verified else await self.try_verify(coord)
 
-        switched = coord.topic_switch or bool(
-            account_intents and task and task["code"] not in [i.code for i in account_intents])
+        switched = coord.topic_switch or bool(fresh and task)
 
         if conf:
             if not switched:
@@ -912,17 +932,16 @@ class _Turn:
         if "CLOSING" in codes and not account_intents:
             return await self.close_call(coord)
 
-        offer = self.active.get("offer")
         if offer:
             self.active["offer"] = None              # an offer is answered or let go, once
             named = {i.code for i in account_intents}
-            # a model often answers an offer by restating it as an intent (with or without a yes)
-            accepted = ((named == {offer["code"]} and coord.confirmation != "no")
-                        or (not named and coord.confirmation == "yes"))
+            # accepted: a yes, or naming the offer, with nothing new asked for
+            accepted = not fresh and coord.confirmation != "no" and (
+                coord.confirmation == "yes" or offer["code"] in named)
             if accepted:
                 self.queue = [i for i in self.queue if i["code"] != offer["code"]]
                 self.queue.insert(0, {k: v for k, v in offer.items() if k in ("code", "summary", "card")})
-            elif coord.confirmation == "no" and named <= {offer["code"]}:
+            elif coord.confirmation == "no" and not fresh:
                 self.queue = [i for i in self.queue if i["code"] != offer["code"]]
                 self.move(State.RESPONDING)
                 if self.queue:                       # something else is waiting: offer that next
@@ -937,7 +956,7 @@ class _Turn:
                 self.queue = [i for i in self.queue if "after" not in i]
 
         sticky = bool(task and task.get("status") == "NEED_INFO" and not switched
-                      and (not account_intents or task["code"] in [i.code for i in account_intents]))
+                      and (not fresh or task["code"] in [i.code for i in account_intents]))
         if task and switched and not sticky:
             self._park_task()
             task = None

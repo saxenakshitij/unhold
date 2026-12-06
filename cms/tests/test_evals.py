@@ -158,6 +158,18 @@ def test_route_and_workflow_scorers():
     assert checks(good, "route")[0].passed and checks(good, "tools_in_order")[0].passed
 
 
+def test_the_coordinator_must_tell_a_block_request_from_a_card_issue_request():
+    exp = {"intents_any": ["CARD_BLOCK"], "forbidden_intents": ["SUPPLEMENTARY_CARD", "ADDON_CARD"]}
+    spans = lambda *codes: [{"name": "coordinator", "status": "OK", "meta": {"intents": list(codes)}}]
+    good = blank_run(case=case(expected=exp), spans=spans("CARD_BLOCK"))
+    assert checks(good, "intent_named")[0].passed and checks(good, "intent_not_confused")[0].passed
+    confused = blank_run(case=case(expected=exp), spans=spans("SUPPLEMENTARY_CARD"))
+    assert not checks(confused, "intent_named")[0].passed
+    assert not checks(confused, "intent_not_confused")[0].passed
+    nothing = blank_run(case=case(expected=exp), spans=spans())
+    assert not checks(nothing, "intent_named")[0].passed and checks(nothing, "intent_not_confused")[0].passed
+
+
 def test_forbidden_tools_and_argument_matching():
     exp = {"forbidden_tools": ["log_service_request"], "args": {"list_cards": {"last4": "4242"}}}
     bad = blank_run(case=case(expected=exp),

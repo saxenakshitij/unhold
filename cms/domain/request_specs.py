@@ -171,6 +171,25 @@ def enum_problem(code: str, parameters: dict[str, Any]) -> dict[str, Any] | None
     return None
 
 
+def stated_problem(code: str, parameters: dict[str, Any], caller_words: str) -> dict[str, Any] | None:
+    """A value the specialist passed that the caller never said. Fields marked
+    ``must_be_stated`` (an on/off the agent must not assume) need a cue in the caller's own words;
+    without one the specialist is told what to do instead (often: use the neighbouring code)."""
+    from agents.harness.lexicon import mentions_on_off
+
+    spec = get(code)
+    if spec is None:
+        return None
+    for field in spec.get("required", []):
+        if not field.get("must_be_stated") or field.get("target", "parameters") != "parameters":
+            continue
+        if field["field"] in parameters and field["type"] == "boolean" and not mentions_on_off(caller_words):
+            return {"field": field["field"],
+                    "message": field.get("if_not_stated")
+                    or f"The caller has not said {field['field']}. Ask them; never assume it."}
+    return None
+
+
 # ---------------------------------------------------------------------------
 # cross-checks: a spec that disagrees with the code it describes is a defect
 # ---------------------------------------------------------------------------

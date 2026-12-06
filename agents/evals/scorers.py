@@ -102,6 +102,16 @@ def expectation_checks(run: CaseRun) -> list[Check]:
         missing = [a for a in exp.route if a not in run.agents]
         checks.append(Check("intent", "route", not missing,
                             f"handled by {sorted(set(run.agents))}, expected {exp.route}" if missing else ""))
+    if exp.intents_any or exp.forbidden_intents:
+        named = [c for span in run.spans if span["name"] == "coordinator"
+                 for c in (span["meta"].get("intents") or [])]
+        wrong = [c for c in exp.forbidden_intents if c in named]
+        if exp.intents_any:
+            checks.append(Check("intent", "intent_named", bool(set(exp.intents_any) & set(named)),
+                                f"coordinator named {named or 'nothing'}, expected one of {exp.intents_any}"))
+        if exp.forbidden_intents:
+            checks.append(Check("intent", "intent_not_confused", not wrong,
+                                f"coordinator named {wrong}, which is a different request" if wrong else ""))
     if exp.tools:
         have = _names(run)
         checks.append(Check("workflow", "tools_in_order", _subsequence(exp.tools, have),

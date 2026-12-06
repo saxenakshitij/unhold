@@ -24,6 +24,9 @@ required:
   type: boolean
   source: caller
   ask: Should it be on or off?
+  must_be_stated: true
+  if_not_stated: The caller has not said on or off. Ask whether they want the channel switched on or off; never
+    assume it.
 - field: reason
   target: reason
   type: text

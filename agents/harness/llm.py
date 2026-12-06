@@ -78,6 +78,11 @@ class Engine(Protocol):
 
 
 class GeminiEngine:
+    #: The real model is asked for output that matches the contract's schema, so the answer is
+    #: valid JSON whatever language it is written in (a free-text answer with Devanagari in it
+    #: was occasionally not). A scripted model plays its text as given.
+    structured_output = True
+
     def __init__(self, model: str | None = None):
         self.name = model or ADK_TEXT_MODEL
 
@@ -116,22 +121,35 @@ def _is_transient(exc: BaseException) -> bool:
         "TIMEOUT", "CONNECTION", "OVERLOADED"))
 
 
-async def run_model(engine: Engine, *, role: str, agent_code: str, instruction: str,
-                    user_text: str, tools: list[Callable[..., Any]] | None = None,
-                    timeout_s: float, json_mode: bool = False,
-                    temperature: float = 0.2) -> ModelResult:
-    """One model run. Raises ``ModelFailed`` (with ``timeout`` / ``transient`` set)."""
-    if timeout_s <= 0:
-        raise ModelFailed("no time left", timeout=True)
+def build_agent(engine: Engine, *, role: str, agent_code: str, instruction: str,
+                tools: list[Callable[..., Any]] | None = None, json_mode: bool = False,
+                output_schema: Any = None, temperature: float = 0.2) -> LlmAgent:
+    """The ADK agent for one run. With a schema (real model only) the answer is constrained to
+    the contract; tools still work with it."""
+    schema = output_schema if getattr(engine, "structured_output", False) else None
     config = types.GenerateContentConfig(
         temperature=temperature,
-        **({"response_mime_type": "application/json"} if json_mode and not tools else {}))
-    agent = LlmAgent(
+        **({"response_mime_type": "application/json"}
+           if json_mode and not tools and schema is None else {}))
+    return LlmAgent(
         name=f"{role}_{agent_code}"[:60].replace("-", "_").replace(".", "_"),
         model=engine.model_for(role, agent_code),
         # A callable is used verbatim; a plain string would have {braces} read as state keys.
         instruction=lambda _ctx, _text=instruction: _text,
-        tools=tools or [], generate_content_config=config)
+        tools=tools or [], generate_content_config=config,
+        **({"output_schema": schema} if schema is not None else {}))
+
+
+async def run_model(engine: Engine, *, role: str, agent_code: str, instruction: str,
+                    user_text: str, tools: list[Callable[..., Any]] | None = None,
+                    timeout_s: float, json_mode: bool = False, output_schema: Any = None,
+                    temperature: float = 0.2) -> ModelResult:
+    """One model run. Raises ``ModelFailed`` (with ``timeout`` / ``transient`` set)."""
+    if timeout_s <= 0:
+        raise ModelFailed("no time left", timeout=True)
+    agent = build_agent(engine, role=role, agent_code=agent_code, instruction=instruction,
+                        tools=tools, json_mode=json_mode, output_schema=output_schema,
+                        temperature=temperature)
     sessions = InMemorySessionService()
     await sessions.create_session(app_name=APP_NAME, user_id="harness", session_id="turn")
     runner = Runner(agent=agent, app_name=APP_NAME, session_service=sessions)

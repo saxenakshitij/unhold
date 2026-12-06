@@ -1,5 +1,68 @@
 # Journey group: channels. Each scenario is written in en-IN, hi-IN and hinglish.
 cases:
+- key: card.channel.set_limit_not_update.en
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: A limit request never becomes an update with an invented on/off
+  conversation:
+  - say: Set my online limit to 25,000 per transaction and 50,000 a day
+    coordinator:
+      language: en-IN
+      intents:
+      - CHANNEL_LIMIT_UPDATE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_UPDATE
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            enabled: true
+            per_transaction_paise: 2500000
+            daily_paise: 5000000
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 2500000
+            daily_paise: 5000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CHANNEL_LIMIT_SET
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    no_requests:
+    - CHANNEL_LIMIT_UPDATE
+    - CHANNEL_LIMIT_TOGGLE
+    reply_must:
+    - 25,000 rupees per transaction and 50,000 rupees a day
+    reply_must_not:
+    - switch .* on|चालू|chalu
 - key: card.channel.online_off_reports_real_status.en
   agent: card_specialist
   journey: card.channel_not_working
@@ -336,6 +399,69 @@ cases:
     judge:
       correctness_min: 4
       naturalness_min: 3
+- key: card.channel.set_limit_not_update.hi
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: A limit request never becomes an update with an invented on/off
+  conversation:
+  - say: मेरी ऑनलाइन लिमिट 25,000 प्रति ट्रांजैक्शन और 50,000 प्रतिदिन कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CHANNEL_LIMIT_UPDATE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_UPDATE
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            enabled: true
+            per_transaction_paise: 2500000
+            daily_paise: 5000000
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 2500000
+            daily_paise: 5000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CHANNEL_LIMIT_SET
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    no_requests:
+    - CHANNEL_LIMIT_UPDATE
+    - CHANNEL_LIMIT_TOGGLE
+    reply_must:
+    - 25,000 रुपये
+    reply_must_not:
+    - switch .* on|चालू|chalu
 - key: card.channel.online_off_reports_real_status.hi
   agent: card_specialist
   journey: card.channel_not_working
@@ -672,6 +798,69 @@ cases:
     judge:
       correctness_min: 4
       naturalness_min: 3
+- key: card.channel.set_limit_not_update.hg
+  agent: card_specialist
+  journey: card.channel_not_working
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: A limit request never becomes an update with an invented on/off
+  conversation:
+  - say: Meri online limit 25,000 per transaction aur 50,000 roz ki kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - CHANNEL_LIMIT_UPDATE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_UPDATE
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            enabled: true
+            per_transaction_paise: 2500000
+            daily_paise: 5000000
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: CHANNEL_LIMIT_SET
+          reason: caller asked
+          parameters_json:
+            channel: ONLINE
+            per_transaction_paise: 2500000
+            daily_paise: 5000000
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: CHANNEL_LIMIT_SET
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    no_requests:
+    - CHANNEL_LIMIT_UPDATE
+    - CHANNEL_LIMIT_TOGGLE
+    reply_must:
+    - 25,000 rupaye
+    reply_must_not:
+    - switch .* on|चालू|chalu
 - key: card.channel.online_off_reports_real_status.hg
   agent: card_specialist
   journey: card.channel_not_working

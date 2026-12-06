@@ -266,8 +266,8 @@ def transcript(result: CaseResult) -> str:
         lines.append(f"  tool  : {call['tool']} {call['status']} {scorers._text(args)[:140]}")
     for span in run.spans:
         meta = span["meta"]
-        detail = ", ".join(f"{k}={v}" for k, v in meta.items() if k in ("status", "intents", "confirmation", "tools", "error"))
-        lines.append(f"  span  : {span['name']} {span['status']} {detail}"[:200])
+        detail = ", ".join(f"{k}={v}" for k, v in meta.items() if k in ("status", "intents", "confirmation", "tools", "error", "raw"))
+        lines.append(f"  span  : {span['name']} {span['status']} {detail}"[:700])
     lines.append(f"  records: {[(r['code'], r['status']) for r in run.requests]}, card {run.card_status}")
     if run.error:
         lines.append(f"  error : {run.error}")

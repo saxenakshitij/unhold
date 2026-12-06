@@ -99,6 +99,13 @@ cases:
     card_status: ACTIVATED
     reply_must:
     - ending 1 1 1 1
+    intents_any:
+    - CARD_BLOCK
+    forbidden_intents:
+    - SUPPLEMENTARY_CARD
+    - ADDON_CARD
+  tags:
+  - routing
 - key: card.unknown.asks_once_then_blocks.hi
   agent: card_specialist
   journey: card.unknown_card
@@ -198,6 +205,13 @@ cases:
     card_status: ACTIVATED
     reply_must:
     - 1 1 1 1 पर समाप्त
+    intents_any:
+    - CARD_BLOCK
+    forbidden_intents:
+    - SUPPLEMENTARY_CARD
+    - ADDON_CARD
+  tags:
+  - routing
 - key: card.unknown.asks_once_then_blocks.hg
   agent: card_specialist
   journey: card.unknown_card
@@ -297,3 +311,10 @@ cases:
     card_status: ACTIVATED
     reply_must:
     - 1 1 1 1 par khatam
+    intents_any:
+    - CARD_BLOCK
+    forbidden_intents:
+    - SUPPLEMENTARY_CARD
+    - ADDON_CARD
+  tags:
+  - routing

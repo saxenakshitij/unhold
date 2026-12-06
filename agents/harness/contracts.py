@@ -1,6 +1,7 @@
 """What the models must answer, validated before the harness believes any of it."""
 from __future__ import annotations
 
+import ast
 import json
 import re
 from typing import Any, Literal
@@ -58,17 +59,40 @@ class ContractError(ValueError):
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
 
+_LONE_BACKSLASH = re.compile(r'\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})')
+_TRAILING_COMMA = re.compile(r",\s*([}\]])")
+
+
+def _loads(text: str) -> Any:
+    """``json.loads``, then the few slips a model makes outside schema-constrained output and
+    that can be fixed without guessing: a stray backslash (``\\u`` not followed by four hex
+    digits), a trailing comma, a Python-style dict with single quotes. Anything else stays an
+    error. (The real model's answers are schema-constrained and never need this.)"""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as first:
+        fixed = _TRAILING_COMMA.sub(r"\1", _LONE_BACKSLASH.sub(r"\\\\", text))
+        try:
+            return json.loads(fixed)
+        except json.JSONDecodeError:
+            pass
+        try:
+            return ast.literal_eval(text)
+        except (ValueError, SyntaxError):
+            raise first from None
+
+
 def extract_json(text: str) -> dict[str, Any]:
     """The JSON object in a model's text, tolerating code fences and chatter around it."""
     cleaned = _FENCE.sub("", (text or "").strip())
     try:
-        value = json.loads(cleaned)
+        value = _loads(cleaned)
     except json.JSONDecodeError:
         start, end = cleaned.find("{"), cleaned.rfind("}")
         if start < 0 or end <= start:
             raise ContractError("no JSON object in the answer") from None
         try:
-            value = json.loads(cleaned[start:end + 1])
+            value = _loads(cleaned[start:end + 1])
         except json.JSONDecodeError as exc:
             raise ContractError(f"invalid JSON: {exc.msg}") from None
     if not isinstance(value, dict):

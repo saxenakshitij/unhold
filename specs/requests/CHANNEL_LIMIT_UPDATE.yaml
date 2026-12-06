@@ -25,6 +25,9 @@ required:
   type: boolean
   source: caller
   ask: Should it be on or off?
+  must_be_stated: true
+  if_not_stated: The caller has not said whether the channel should be on or off. If they only asked for new limits,
+    use CHANNEL_LIMIT_SET instead; otherwise ask whether it should be on or off. Never assume it.
 - field: per_transaction_paise
   type: paise
   source: caller

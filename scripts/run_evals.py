@@ -25,6 +25,7 @@ def main() -> int:
     parser.add_argument("--engine", choices=("fake", "live"), default="fake")
     parser.add_argument("--agent")
     parser.add_argument("--case", help="run one case key")
+    parser.add_argument("--language", help="run only the cases in this language, e.g. hi-IN")
     parser.add_argument("--in-place", action="store_true")
     parser.add_argument("--no-judge", action="store_true")
     parser.add_argument("--verbose", action="store_true", help="print each conversation")
@@ -55,6 +56,8 @@ def main() -> int:
     selected = case_files.load_cases(agent=args.agent)
     if args.case:
         selected = [c for c in selected if c.key == args.case]
+    if args.language:
+        selected = [c for c in selected if c.language == args.language]
     if not selected:
         print("no cases selected", file=sys.stderr)
         return 2

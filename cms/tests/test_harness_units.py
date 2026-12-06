@@ -384,3 +384,82 @@ def test_ok_without_a_completed_operation_is_uncertain(call):
 def test_lookup_is_by_key_not_only_by_trace_id(call):
     _attempt(call, "ERROR", error="TRACE_UNAVAILABLE")
     assert _check(call, tool_call_id="tcl_that_no_longer_exists").kind == reconcile.FAILED_RETRY
+
+
+# ---- structured output: valid JSON whatever the language ------------------------------------------
+def test_the_real_model_is_asked_for_schema_constrained_output_even_with_tools():
+    from agents.harness import contracts
+    from agents.harness.llm import GeminiEngine, build_agent
+
+    def a_tool(x: str) -> dict:
+        """A tool."""
+        return {}
+
+    agent = build_agent(GeminiEngine(), role="specialist", agent_code="card_specialist",
+                        instruction="x", tools=[a_tool], output_schema=contracts.SpecialistOut)
+    assert agent.output_schema is contracts.SpecialistOut and agent.tools
+    assert agent.generate_content_config.response_mime_type is None      # the schema carries it
+    coordinator = build_agent(GeminiEngine(), role="coordinator", agent_code="coordinator",
+                              instruction="x", json_mode=True, output_schema=contracts.CoordinatorOut)
+    assert coordinator.output_schema is contracts.CoordinatorOut
+
+
+def test_a_scripted_model_plays_its_text_as_given_and_json_mode_stays_mime_only():
+    from agents.harness import contracts
+    from agents.harness.llm import ScriptedEngine, build_agent
+
+    scripted = build_agent(ScriptedEngine(), role="coordinator", agent_code="coordinator",
+                           instruction="x", json_mode=True, output_schema=contracts.CoordinatorOut)
+    assert scripted.output_schema is None
+    assert scripted.generate_content_config.response_mime_type == "application/json"
+
+
+@pytest.mark.parametrize("text", [
+    '{"status": "DONE", "say": "ठीक है, हो गया",}',                          # trailing comma
+    "{'status': 'DONE', 'say': 'ठीक है', 'entities': {'ok': True}}",          # single quotes
+    '{"status": "DONE", "say": "कार्ड \\u 4242 का"}',                         # a stray \\u
+    'Here you go:\n```json\n{"status": "DONE", "say": "ठीक है"}\n```\nDone.',   # fence and chatter
+])
+def test_the_few_json_slips_that_can_be_fixed_without_guessing_are_fixed(text):
+    out = contracts.parse(contracts.SpecialistOut, text)
+    assert out.status == "DONE" and out.say
+
+
+@pytest.mark.parametrize("text", ['{"status": "DONE", "say": "he said "no" "}', "no json at all",
+                                  '{"status": "WINNING", "say": "x"}', "[1, 2]"])
+def test_anything_else_stays_an_error_rather_than_being_guessed(text):
+    with pytest.raises(contracts.ContractError):
+        contracts.parse(contracts.SpecialistOut, text)
+
+
+def test_a_short_no_is_recognised_in_three_languages_and_a_long_sentence_is_not():
+    from agents.harness.lexicon import looks_affirmative, looks_negative
+
+    for no in ("no", "No thanks", "nope", "not now", "nahi", "Nahi, rehne do", "नहीं", "नहीं, रहने दीजिए"):
+        assert looks_negative(no), no
+    for other in ("yes please", "haan kar do", "what does it cost", "nothing", "know", "I know that",
+                  "no wait, first tell me what that would involve for me please"):
+        assert not looks_negative(other), other
+    assert looks_negative("no") and not looks_affirmative("no")
+
+
+@pytest.mark.parametrize("text", [
+    "Switch off online payments", "please turn UPI on", "enable international usage",
+    "Please switch card machine payments back on", "keep it off for now",
+    "online payments band kar do", "UPI on kar do", "Card machine payments dobara on kar do",
+    "ऑनलाइन पेमेंट बंद कर दीजिए", "मेरे कार्ड पर यूपीआई चालू कर दीजिए", "ऑन कर दीजिए"])
+def test_an_on_or_off_the_caller_said_is_recognised(text):
+    from agents.harness.lexicon import mentions_on_off
+
+    assert mentions_on_off(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "Set my online limit to 25,000 per transaction and 50,000 a day",
+    "my limit on online payments is too low", "I want to change my limit",
+    "मेरी ऑनलाइन लिमिट 25,000 प्रति ट्रांजैक्शन कर दीजिए",
+    "Meri online limit 25,000 per transaction aur 50,000 roz ki kar do", ""])
+def test_a_request_about_limits_is_not_an_on_or_off(text):
+    from agents.harness.lexicon import mentions_on_off
+
+    assert not mentions_on_off(text), text

@@ -54,6 +54,24 @@ def _error(exc: ApiError) -> dict[str, Any]:
     return out
 
 
+def _caller_words(limit: int = 10) -> str:
+    """What the caller has said on this call (their recent utterances, as stored: masked, and
+    with the verification sentence already replaced)."""
+    from sqlalchemy import select
+
+    from cms.core.db import session_scope
+    from cms.models import VoiceTurn
+
+    session_id = current_context().session_id
+    if not session_id:
+        return ""
+    with session_scope() as db:
+        rows = db.scalars(select(VoiceTurn.text).where(
+            VoiceTurn.session_id == session_id, VoiceTurn.speaker == "CUSTOMER")
+            .order_by(VoiceTurn.sequence_no.desc()).limit(limit))
+        return " ".join(reversed(list(rows)))
+
+
 def _precheck_request(args: dict[str, Any]) -> dict[str, Any] | None:
     params, err = parse_json_params(args.get("parameters_json") or "")
     if err:
@@ -66,9 +84,13 @@ def _precheck_request(args: dict[str, Any]) -> dict[str, Any] | None:
     except ApiError as exc:
         return _error(exc)
     # then the choices the spec makes the specialist state (so a refusal names the card first)
-    missing = request_specs.enum_problem(str(args["service_request_code"]).upper(), params or {})
+    code = str(args["service_request_code"]).upper()
+    missing = request_specs.enum_problem(code, params or {})
     if missing:
         return {"ok": False, "logged": False, "error": "FIELD_REQUIRED", **missing}
+    unsaid = request_specs.stated_problem(code, params or {}, _caller_words())
+    if unsaid:
+        return {"ok": False, "logged": False, "error": "NOT_STATED", **unsaid}
     return None
 
 

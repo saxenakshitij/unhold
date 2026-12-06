@@ -1,5 +1,57 @@
 # Journey group: pause_or_mistake. Each scenario is written in en-IN, hi-IN and hinglish.
 cases:
+- key: card.pause.answer_with_json_slips.en
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: A specialist answer with a trailing comma or single quotes is still used
+  conversation:
+  - say: Please pause my card for a few days, it ends 4242
+    coordinator:
+      language: en-IN
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: pause
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: BLOCK
+      - final:
+          raw: '{''status'': ''NEEDS_CONFIRMATION'', ''say'': ''ठीक है, कार्ड रोकने से पहले पुष्टि चाहिए।'', ''entities'':
+            {},}'
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: TEMP_CARD_BLOCK_UNBLOCK
+      count: 1
+      status_in:
+      - RESOLVED
+    card_status: TEMP_BLOCKED
+    reply_must:
+    - pause
 - key: card.pause.temporary_block.en
   agent: card_specialist
   journey: card.pause_or_mistake
@@ -216,6 +268,58 @@ cases:
     judge:
       correctness_min: 4
       naturalness_min: 3
+- key: card.pause.answer_with_json_slips.hi
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A specialist answer with a trailing comma or single quotes is still used
+  conversation:
+  - say: कुछ दिन के लिए मेरा कार्ड रोक दीजिए, आखिरी चार अंक 4242
+    coordinator:
+      language: hi-IN
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: pause
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: BLOCK
+      - final:
+          raw: '{''status'': ''NEEDS_CONFIRMATION'', ''say'': ''ठीक है, कार्ड रोकने से पहले पुष्टि चाहिए।'', ''entities'':
+            {},}'
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: TEMP_CARD_BLOCK_UNBLOCK
+      count: 1
+      status_in:
+      - RESOLVED
+    card_status: TEMP_BLOCKED
+    reply_must:
+    - रोक दूँगा
 - key: card.pause.temporary_block.hi
   agent: card_specialist
   journey: card.pause_or_mistake
@@ -432,6 +536,58 @@ cases:
     judge:
       correctness_min: 4
       naturalness_min: 3
+- key: card.pause.answer_with_json_slips.hg
+  agent: card_specialist
+  journey: card.pause_or_mistake
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: A specialist answer with a trailing comma or single quotes is still used
+  conversation:
+  - say: Kuch din ke liye mera card pause kar do, last four 4242
+    coordinator:
+      language: hinglish
+      intents:
+      - TEMP_CARD_BLOCK_UNBLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          account_id: ${acc}
+          last4: '4242'
+      - tool: log_service_request
+        args:
+          account_id: ${acc}
+          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          reason: pause
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            action: BLOCK
+      - final:
+          raw: '{''status'': ''NEEDS_CONFIRMATION'', ''say'': ''ठीक है, कार्ड रोकने से पहले पुष्टि चाहिए।'', ''entities'':
+            {},}'
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    requests:
+    - code: TEMP_CARD_BLOCK_UNBLOCK
+      count: 1
+      status_in:
+      - RESOLVED
+    card_status: TEMP_BLOCKED
+    reply_must:
+    - pause
 - key: card.pause.temporary_block.hg
   agent: card_specialist
   journey: card.pause_or_mistake

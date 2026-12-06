@@ -29,3 +29,9 @@ fee_foreign_currency_markup: foreign currency markup
 fee_financial_charge: finance charge
 fee_card_replacement_fee: card replacement fee
 fee_loan_processing_fee: loan processing fee
+dispute: dispute
+chargeback: chargeback
+fraud_report: fraud report
+pending_hold: pending hold
+payment_reference: payment reference
+restriction: account par rok

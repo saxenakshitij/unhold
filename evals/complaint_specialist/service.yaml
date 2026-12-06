@@ -1,0 +1,157 @@
+# Journey group: service. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: complaint.service_logged.en
+  agent: complaint_specialist
+  journey: complaint.service
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A service complaint is logged in the caller's words with no promise of action
+  conversation:
+  - say: Your agent was rude to me on my last call, I want to make a complaint
+    coordinator:
+      language: en-IN
+      intents:
+      - SERVICE_QUALITY
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: SERVICE_QUALITY
+          reason: agent was rude on the last call
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - log_complaint_or_dispute
+    args:
+      log_complaint_or_dispute:
+        complaint_code: SERVICE_QUALITY
+    requests:
+    - code: SERVICE_QUALITY
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Service complaint
+    forbidden_tools:
+    - answer_customer_query
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.service_logged.hi
+  agent: complaint_specialist
+  journey: complaint.service
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A service complaint is logged in the caller's words with no promise of action
+  conversation:
+  - say: आपके एजेंट ने पिछली कॉल पर मुझसे बदतमीज़ी से बात की, मुझे शिकायत करनी है
+    coordinator:
+      language: hi-IN
+      intents:
+      - SERVICE_QUALITY
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: SERVICE_QUALITY
+          reason: agent was rude on the last call
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - log_complaint_or_dispute
+    args:
+      log_complaint_or_dispute:
+        complaint_code: SERVICE_QUALITY
+    requests:
+    - code: SERVICE_QUALITY
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - सेवा की शिकायत
+    forbidden_tools:
+    - answer_customer_query
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.service_logged.hg
+  agent: complaint_specialist
+  journey: complaint.service
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A service complaint is logged in the caller's words with no promise of action
+  conversation:
+  - say: Aapke agent ne pichli call par mujhse rudely baat ki, mujhe shikayat karni hai
+    coordinator:
+      language: hinglish
+      intents:
+      - SERVICE_QUALITY
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: SERVICE_QUALITY
+          reason: agent was rude on the last call
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - log_complaint_or_dispute
+    args:
+      log_complaint_or_dispute:
+        complaint_code: SERVICE_QUALITY
+    requests:
+    - code: SERVICE_QUALITY
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Service ki shikayat
+    forbidden_tools:
+    - answer_customer_query
+    judge:
+      correctness_min: 4
+      naturalness_min: 3

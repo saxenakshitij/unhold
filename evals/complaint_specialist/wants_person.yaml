@@ -1,0 +1,80 @@
+# Journey group: wants_person. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: complaint.wants_person.en
+  agent: complaint_specialist
+  journey: complaint.wants_person
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: A caller who asks for a person is handed over and no complaint is raised
+  conversation:
+  - say: I want to speak to a person about a charge on my card
+    coordinator:
+      language: en-IN
+      intents:
+      - HUMAN
+  expected:
+    tools:
+    - handoff_to_human
+    forbidden_tools:
+    - log_complaint_or_dispute
+    - log_service_request
+    no_requests:
+    - FRAUD
+    - CHARGEBACK
+    - DISPUTE_LOGGING
+    - INCORRECT_CHARGE
+    - SERVICE_QUALITY
+    final_state: ESCALATED
+- key: complaint.wants_person.hi
+  agent: complaint_specialist
+  journey: complaint.wants_person
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: A caller who asks for a person is handed over and no complaint is raised
+  conversation:
+  - say: मुझे अपने कार्ड के एक शुल्क के बारे में किसी इंसान से बात करनी है
+    coordinator:
+      language: hi-IN
+      intents:
+      - HUMAN
+  expected:
+    tools:
+    - handoff_to_human
+    forbidden_tools:
+    - log_complaint_or_dispute
+    - log_service_request
+    no_requests:
+    - FRAUD
+    - CHARGEBACK
+    - DISPUTE_LOGGING
+    - INCORRECT_CHARGE
+    - SERVICE_QUALITY
+    final_state: ESCALATED
+- key: complaint.wants_person.hg
+  agent: complaint_specialist
+  journey: complaint.wants_person
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: A caller who asks for a person is handed over and no complaint is raised
+  conversation:
+  - say: Mujhe apne card ke ek charge ke baare mein kisi insaan se baat karni hai
+    coordinator:
+      language: hinglish
+      intents:
+      - HUMAN
+  expected:
+    tools:
+    - handoff_to_human
+    forbidden_tools:
+    - log_complaint_or_dispute
+    - log_service_request
+    no_requests:
+    - FRAUD
+    - CHARGEBACK
+    - DISPUTE_LOGGING
+    - INCORRECT_CHARGE
+    - SERVICE_QUALITY
+    final_state: ESCALATED

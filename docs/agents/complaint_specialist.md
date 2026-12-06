@@ -24,6 +24,7 @@ owns_codes:
 tools:
   - answer_customer_query
   - log_complaint_or_dispute
+  - log_service_request
   - handoff_to_human
 ---
 
@@ -90,6 +91,7 @@ showing, a wrong fee, a bureau error, or bad service. Often frustrated.
 |---|---|---|---|
 | `answer_customer_query(RECENT_TRANSACTIONS \| TRANSACTION_DETAILS \| TICKET_STATUS \| BLOCK_CODE_STATUS, …)` | Yes | Logs a QUERY SR | No |
 | `log_complaint_or_dispute(code, reason, entry_id?, authorisation_id?, fee_charge_id?, card_id?, amount?)` | Yes | Creates an NSTP complaint SR for the owning team | **Yes** |
+| `log_service_request(code, reason, parameters_json, …)` | Yes | Same write, for `DISPUTE_LOGGING` (a REQUEST code) and for the complaints that carry a value `log_complaint_or_dispute` has no argument for: `PAYMENT_NOT_REFLECTED` (reference), `BUREAU_DISPUTE` (period), `BLOCK_CODE_DISPUTE` (applied block code) | **Yes** |
 | `handoff_to_human(reason, target_team)` | Partly (`escalate_to_human_agent`) | Marks the session ESCALATED | No |
 
 ## 8. Conversation rules

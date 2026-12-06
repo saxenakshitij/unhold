@@ -40,7 +40,7 @@ TEMPORARY_ADDRESS_CHANGE: अस्थायी पता बदलना
 TEMP_CARD_BLOCK_UNBLOCK: कार्ड का अस्थायी ब्लॉक
 UPI_HANDLE_TOGGLE: यूपीआई हैंडल चालू या बंद करना
 BLOCK_CODE_DISPUTE: ब्लॉक कोड विवाद
-BUREAU_DISPUTE: क्रेडिट रिपोर्ट विवाद
+BUREAU_DISPUTE: रिपोर्टिंग विवाद
 CHARGEBACK: चार्जबैक
 EXCESS_INTEREST_CHARGED: अधिक ब्याज की शिकायत
 FRAUD: धोखाधड़ी की रिपोर्ट

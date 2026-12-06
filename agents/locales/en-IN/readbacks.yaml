@@ -17,3 +17,13 @@ UPI_HANDLE_TOGGLE: I will switch UPI on your credit line {state}. {effect} Shall
 CHANNEL_LIMIT_UPDATE: I will raise a request to switch {channel} {state}, with limits of {per} per transaction and {daily} a day. {effect} Shall I go ahead?
 FEE_WAIVER: I will ask for the {fee} of {amount} to be waived. {effect} Shall I go ahead?
 INTEREST_WAIVER: I will ask for the EMI interest of {amount} to be waived. {effect} Shall I go ahead?
+FRAUD: I will report the {amount} transaction you did not make as fraud, so our disputes team can look into it. {effect} Shall I go ahead?
+UNRECOGNISED_AUTHORISATION: I will dispute the pending hold of {amount} that you do not recognise, so our disputes team can look into it. {effect} Shall I go ahead?
+CHARGEBACK: I will raise a chargeback for the {amount} transaction so our disputes team can review it. They decide the outcome. {effect} Shall I go ahead?
+DISPUTE_LOGGING: I will log a dispute for the {amount} transaction. Our disputes team will review it and decide the next step. {effect} Shall I go ahead?
+INCORRECT_CHARGE: I will log a complaint that the {amount} charge on your account is wrong, so our card operations team can review it. {effect} Shall I go ahead?
+EXCESS_INTEREST_CHARGED: I will log a complaint that the EMI interest of {amount} was charged too much, so our loan team can review it. {effect} Shall I go ahead?
+PAYMENT_NOT_REFLECTED: I will log a complaint that your payment of {amount}, reference {reference}, is not showing on your account, so our card operations team can check it. {effect} Shall I go ahead?
+BLOCK_CODE_DISPUTE: I will log a complaint that the restriction on your account should not be there, so our card operations team can review it. {effect} Shall I go ahead?
+BUREAU_DISPUTE: I will log a dispute about what is reported for {period}, so our disputes team can review it. I cannot say whether anything will change. {effect} Shall I go ahead?
+SERVICE_QUALITY: I will log a complaint about the service you received, so our service quality team can look into it. {effect} Shall I go ahead?

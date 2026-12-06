@@ -1,0 +1,73 @@
+code: BUREAU_DISPUTE
+kind: complaint
+version: 1
+route_hint: the customer says what is reported about their account to an outside agency is wrong; no outcome promised
+intent: Dispute something reported about the account that the customer says is wrong, so the disputes team can review it.
+journeys:
+- complaint.bureau
+preconditions:
+  verification: required
+  account:
+  - 'no automatic action follows: a team reviews it'
+required:
+- field: period
+  type: text
+  source: caller
+  ask: Which month or statement is the wrong reporting about?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: collect_period
+  do: Ask which month or statement the wrong reporting is about, and what is wrong, once. Call it 'the report' or 'what is
+    reported'; never say credit report, credit score, bureau or CIBIL, and say nothing about what it could affect.
+- step: raise_complaint
+  tool: log_service_request
+  do: Call log_service_request with BUREAU_DISPUTE, the reason in the caller's words, and parameters_json with period (the
+    month the caller names, in words). It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the complaint back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Logs the complaint once and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller asks whether it will be corrected, removed or how it affects them
+  then: explain
+  note: Say only that the disputes team reviews it and will get back; promise no correction, no timing of a change and no
+    effect.
+- when: the caller cannot say which month
+  then: ask
+  note: Ask once for the month or the statement they looked at; if they truly do not know, use their words as the period.
+- when: the caller mentions the police, the banking ombudsman or legal action
+  then: hand_off
+  note: Call handoff_to_human with the reason and the owning team; finish with status HANDOFF. This is not a reason to skip
+    the complaint if the caller still wants it logged.
+- when: the caller insists on speaking to a person now
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team DISPUTES; finish with status HANDOFF and log nothing.
+confirmation:
+  template: BUREAU_DISPUTE
+  args:
+    period:
+      field: period
+      render: text
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: BUREAU_DISPUTE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A team reviews it and gets back to the caller; nothing is corrected automatically and no outcome is promised.
+examples:
+  valid:
+  - parameters:
+      period: March 2026

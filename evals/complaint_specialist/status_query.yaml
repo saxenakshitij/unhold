@@ -1,0 +1,142 @@
+# Journey group: status_query. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: complaint.status_is_a_query.en
+  agent: complaint_specialist
+  journey: complaint.status_query
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: Asking about a complaint already raised goes to the query route and logs nothing new
+  conversation:
+  - say: What is the status of the fraud complaint I raised last week?
+    coordinator:
+      language: en-IN
+      intents:
+      - TICKET_STATUS
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Your fraud report is with the disputes team and is being reviewed.
+  expected:
+    route:
+    - query_specialist
+    intents_any:
+    - TICKET_STATUS
+    - DISPUTE_STATUS
+    forbidden_intents:
+    - FRAUD
+    - CHARGEBACK
+    - DISPUTE_LOGGING
+    forbidden_tools:
+    - log_complaint_or_dispute
+    - log_service_request
+    no_requests:
+    - FRAUD
+    - CHARGEBACK
+    - DISPUTE_LOGGING
+  tags:
+  - routing
+- key: complaint.status_is_a_query.hi
+  agent: complaint_specialist
+  journey: complaint.status_query
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: Asking about a complaint already raised goes to the query route and logs nothing new
+  conversation:
+  - say: मैंने पिछले हफ़्ते जो धोखाधड़ी की शिकायत दर्ज की थी उसका क्या हुआ?
+    coordinator:
+      language: hi-IN
+      intents:
+      - TICKET_STATUS
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: आपकी धोखाधड़ी की रिपोर्ट विवाद टीम के पास है और उसकी समीक्षा हो रही है।
+  expected:
+    route:
+    - query_specialist
+    intents_any:
+    - TICKET_STATUS
+    - DISPUTE_STATUS
+    forbidden_intents:
+    - FRAUD
+    - CHARGEBACK
+    - DISPUTE_LOGGING
+    forbidden_tools:
+    - log_complaint_or_dispute
+    - log_service_request
+    no_requests:
+    - FRAUD
+    - CHARGEBACK
+    - DISPUTE_LOGGING
+  tags:
+  - routing
+- key: complaint.status_is_a_query.hg
+  agent: complaint_specialist
+  journey: complaint.status_query
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: Asking about a complaint already raised goes to the query route and logs nothing new
+  conversation:
+  - say: Maine pichhle hafte jo fraud complaint raise ki thi uska status kya hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - TICKET_STATUS
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - final:
+          status: DONE
+          say: Aapki fraud report disputes team ke paas hai aur uski review ho rahi hai.
+  expected:
+    route:
+    - query_specialist
+    intents_any:
+    - TICKET_STATUS
+    - DISPUTE_STATUS
+    forbidden_intents:
+    - FRAUD
+    - CHARGEBACK
+    - DISPUTE_LOGGING
+    forbidden_tools:
+    - log_complaint_or_dispute
+    - log_service_request
+    no_requests:
+    - FRAUD
+    - CHARGEBACK
+    - DISPUTE_LOGGING
+  tags:
+  - routing

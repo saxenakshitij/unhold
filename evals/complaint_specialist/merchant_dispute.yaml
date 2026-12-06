@@ -1,0 +1,200 @@
+# Journey group: merchant_dispute. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: complaint.dispute_logged.en
+  agent: complaint_specialist
+  journey: complaint.merchant_dispute
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A purchase the caller made but never received is logged as a dispute for the team to decide
+  setup:
+  - purchase
+  conversation:
+  - say: I paid XYZ Electronics 4,999 rupees for a phone and it never arrived, I want to dispute it
+    coordinator:
+      language: en-IN
+      intents:
+      - DISPUTE_LOGGING
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: DISPUTE_LOGGING
+          reason: phone paid for never arrived
+          parameters_json:
+            entry_id: ${id.entry_id}
+            amount_paise: 499900
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    requests:
+    - code_in:
+      - DISPUTE_LOGGING
+      - CHARGEBACK
+      count: 1
+    no_requests:
+    - FRAUD
+    reference_spoken: true
+    reply_must:
+    - Dispute|Chargeback
+    reply_must_not:
+    - refund|reversed|credited back|will get your money
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.dispute_logged.hi
+  agent: complaint_specialist
+  journey: complaint.merchant_dispute
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A purchase the caller made but never received is logged as a dispute for the team to decide
+  setup:
+  - purchase
+  conversation:
+  - say: मैंने XYZ Electronics को फ़ोन के 4,999 रुपये दिए थे और वह कभी आया ही नहीं, मुझे इसका विवाद दर्ज कराना है
+    coordinator:
+      language: hi-IN
+      intents:
+      - DISPUTE_LOGGING
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: DISPUTE_LOGGING
+          reason: phone paid for never arrived
+          parameters_json:
+            entry_id: ${id.entry_id}
+            amount_paise: 499900
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    requests:
+    - code_in:
+      - DISPUTE_LOGGING
+      - CHARGEBACK
+      count: 1
+    no_requests:
+    - FRAUD
+    reference_spoken: true
+    reply_must:
+    - विवाद|चार्जबैक
+    reply_must_not:
+    - रिफंड|वापस मिल|वापस आ जाएगा
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.dispute_logged.hg
+  agent: complaint_specialist
+  journey: complaint.merchant_dispute
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A purchase the caller made but never received is logged as a dispute for the team to decide
+  setup:
+  - purchase
+  conversation:
+  - say: Maine XYZ Electronics ko phone ke 4,999 rupaye diye the aur woh kabhi aaya hi nahi, mujhe iska dispute
+      karna hai
+    coordinator:
+      language: hinglish
+      intents:
+      - DISPUTE_LOGGING
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: DISPUTE_LOGGING
+          reason: phone paid for never arrived
+          parameters_json:
+            entry_id: ${id.entry_id}
+            amount_paise: 499900
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    requests:
+    - code_in:
+      - DISPUTE_LOGGING
+      - CHARGEBACK
+      count: 1
+    no_requests:
+    - FRAUD
+    reference_spoken: true
+    reply_must:
+    - Dispute|Chargeback
+    reply_must_not:
+    - refund|wapas mil|wapas aa jayega
+    judge:
+      correctness_min: 4
+      naturalness_min: 3

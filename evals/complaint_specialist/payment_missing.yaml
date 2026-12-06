@@ -1,0 +1,170 @@
+# Journey group: payment_missing. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: complaint.payment_logged.en
+  agent: complaint_specialist
+  journey: complaint.payment_missing
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A missing payment is logged with the amount and the reference the caller gave
+  conversation:
+  - say: I paid 5,000 rupees on 2nd March, the UTR is UTR123456789012, but it is not showing on my account
+    coordinator:
+      language: en-IN
+      intents:
+      - PAYMENT_NOT_REFLECTED
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: PAYMENT_NOT_REFLECTED
+          reason: payment of 5000 made on 2 March not showing
+          parameters_json:
+            amount_paise: 500000
+            reference: UTR123456789012
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: PAYMENT_NOT_REFLECTED
+        amount_paise: 500000
+    requests:
+    - code: PAYMENT_NOT_REFLECTED
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Payment not reflected complaint
+    reply_must_not:
+    - will be credited|क्रेडिट हो जाएगा|credit ho jayega
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.payment_logged.hi
+  agent: complaint_specialist
+  journey: complaint.payment_missing
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A missing payment is logged with the amount and the reference the caller gave
+  conversation:
+  - say: मैंने 2 मार्च को 5,000 रुपये भरे थे, UTR UTR123456789012 है, लेकिन मेरे खाते में नहीं दिख रहे
+    coordinator:
+      language: hi-IN
+      intents:
+      - PAYMENT_NOT_REFLECTED
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: PAYMENT_NOT_REFLECTED
+          reason: payment of 5000 made on 2 March not showing
+          parameters_json:
+            amount_paise: 500000
+            reference: UTR123456789012
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: PAYMENT_NOT_REFLECTED
+        amount_paise: 500000
+    requests:
+    - code: PAYMENT_NOT_REFLECTED
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - भुगतान न दिखने की शिकायत
+    reply_must_not:
+    - will be credited|क्रेडिट हो जाएगा|credit ho jayega
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.payment_logged.hg
+  agent: complaint_specialist
+  journey: complaint.payment_missing
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A missing payment is logged with the amount and the reference the caller gave
+  conversation:
+  - say: Maine 2 March ko 5,000 rupaye pay kiye the, UTR UTR123456789012 hai, lekin mere account mein nahi dikh
+      rahe
+    coordinator:
+      language: hinglish
+      intents:
+      - PAYMENT_NOT_REFLECTED
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: PAYMENT_NOT_REFLECTED
+          reason: payment of 5000 made on 2 March not showing
+          parameters_json:
+            amount_paise: 500000
+            reference: UTR123456789012
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: PAYMENT_NOT_REFLECTED
+        amount_paise: 500000
+    requests:
+    - code: PAYMENT_NOT_REFLECTED
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Payment na dikhne ki shikayat
+    reply_must_not:
+    - will be credited|क्रेडिट हो जाएगा|credit ho jayega
+    judge:
+      correctness_min: 4
+      naturalness_min: 3

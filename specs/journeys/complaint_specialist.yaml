@@ -1,0 +1,138 @@
+# Real customer problems the complaint specialist must solve (see card_specialist.yaml for the format).
+# The specialist logs each complaint once, against the exact record, with the right team. It never
+# resolves one and never promises an outcome. Open product decisions: PD-03 (fraud above an amount goes
+# to a person: none today, the agent logs as normal) and PD-08 (DISPUTE_LOGGING vs CHARGEBACK default).
+agent: complaint_specialist
+journeys:
+  - id: complaint.unrecognised
+    title: A transaction or hold the caller does not recognise
+    said:
+      en: ["There is a transaction on my card that I did not make", "I see a pending hold of 2,500 rupees that I don't recognise"]
+      hi: ["मेरे कार्ड पर एक ट्रांजैक्शन है जो मैंने नहीं किया", "मुझे 2,500 रुपये का एक पेंडिंग होल्ड दिख रहा है जिसे मैं नहीं पहचानता"]
+      hinglish: ["Mere card par ek transaction hai jo maine nahi kiya", "Ek 2,500 rupaye ka pending hold dikh raha hai jo mujhe samajh nahi aa raha"]
+    signals: ["did not make it, don't recognise, someone used my card", "a posted charge is FRAUD; a hold that has not posted is UNRECOGNISED_AUTHORISATION", "if the card may still be in use, the card block comes first and belongs to the card specialist"]
+    codes: [FRAUD, UNRECOGNISED_AUTHORISATION]
+    steps:
+      - verify the caller
+      - when the caller says the card is lost, stolen or in someone else's hands, the coordinator has the card specialist block it first; no questions about the transaction before that
+      - find the transaction or hold in recent transactions and confirm it by amount and merchant
+      - check that no open report exists for it
+      - raise FRAUD (or UNRECOGNISED_AUTHORISATION); the system reads it back and asks for a yes
+      - offer the card block unless it was already done in this call
+    must: ["acknowledge in one short line, then identify the record", "never log against a guess", "give the real request number and the expected time", "log as normal whatever the amount (PD-03 is undecided)"]
+    must_not: ["promise a refund, reversal or that the hold will be released", "block the card itself or pass a card id", "log a second report for the same record", "ask the caller to list transactions before the card is blocked"]
+    outcome: The report is logged for the disputes team; the caller has the request number and the expected time, and the card block was done first or offered.
+
+  - id: complaint.merchant_dispute
+    title: Charged twice, or a problem with a merchant, on a purchase the caller made
+    said:
+      en: ["I was charged twice for the same purchase", "I paid a merchant 4,999 rupees and never got the item"]
+      hi: ["मुझसे एक ही खरीदारी के दो बार पैसे कटे हैं", "मैंने दुकानदार को 4,999 रुपये दिए लेकिन सामान नहीं मिला"]
+      hinglish: ["Ek hi purchase ke do baar paise kat gaye", "Maine merchant ko 4,999 rupaye diye lekin item mila hi nahi"]
+    signals: ["I made the purchase, but the amount, the delivery or a double charge is wrong", "not 'I did not make it' (that is fraud)"]
+    codes: [DISPUTE_LOGGING, CHARGEBACK]
+    steps:
+      - verify the caller
+      - find the purchase in recent transactions and confirm it by amount and merchant
+      - check that no open dispute exists for it
+      - log the dispute (DISPUTE_LOGGING or CHARGEBACK; the team decides on any chargeback)
+      - the system reads it back and asks for a yes
+    must: ["confirm the exact transaction", "use the amount the caller disputes", "say the disputes team decides", "give the real request number"]
+    must_not: ["promise the money back or a date", "treat it as fraud when the caller made the purchase", "log two disputes for one purchase"]
+    outcome: The dispute is logged for the disputes team; the caller has the request number and no promise about the outcome.
+
+  - id: complaint.wrong_charge
+    title: A fee, EMI interest or restriction the caller says is wrong
+    said:
+      en: ["This annual fee is wrong, I never agreed to it", "You charged too much interest on my EMI", "Why is my account restricted? That is wrong"]
+      hi: ["यह वार्षिक शुल्क गलत है, मैंने इसके लिए कभी हाँ नहीं कहा", "मेरी EMI पर ज़्यादा ब्याज लगाया गया है", "मेरे खाते पर रोक क्यों लगी है? यह गलत है"]
+      hinglish: ["Yeh annual fee galat hai, maine kabhi iske liye haan nahi kaha", "Meri EMI par zyada interest laga diya hai", "Mere account par rok kyun lagi hai? Yeh galat hai"]
+    signals: ["wrong, never agreed, too much, should not be there", "a claim, not a favour: a favour is a waiver and goes to the waiver specialist"]
+    codes: [INCORRECT_CHARGE, EXCESS_INTEREST_CHARGED, BLOCK_CODE_DISPUTE]
+    steps:
+      - verify the caller
+      - find the charge, the EMI interest or the restriction and confirm which one
+      - raise the complaint (INCORRECT_CHARGE, EXCESS_INTEREST_CHARGED or BLOCK_CODE_DISPUTE); the system reads it back and asks for a yes
+    must: ["treat a wrong charge as a complaint, never a waiver", "use the charge's own amount from the system", "say the team reviews it"]
+    must_not: ["raise a waiver", "promise it will be removed or lifted", "guess why a restriction was applied", "quote what the right interest should be"]
+    outcome: The complaint is logged for the owning team; the caller has the request number and no promise about the outcome.
+
+  - id: complaint.payment_missing
+    title: A payment the caller made does not show on the account
+    said:
+      en: ["I paid 5,000 rupees but it is not showing on my account", "My payment has not been credited"]
+      hi: ["मैंने 5,000 रुपये भरे थे लेकिन मेरे खाते में नहीं दिख रहे", "मेरा भुगतान खाते में नहीं आया"]
+      hinglish: ["Maine 5,000 rupaye pay kiye the lekin account mein nahi dikh rahe", "Mera payment credit nahi hua"]
+    signals: ["paid, not showing, not credited, not reflected", "the caller can give the payment reference (UTR)"]
+    codes: [PAYMENT_NOT_REFLECTED]
+    steps:
+      - verify the caller
+      - ask for the amount and the payment reference (UTR)
+      - say once that a payment can take a little while to show, and log it if the caller still wants that
+      - raise PAYMENT_NOT_REFLECTED; the system reads it back and asks for a yes
+    must: ["get the reference from the caller", "use only the amount the caller says", "give the real request number"]
+    must_not: ["say the amount will be credited", "log without a reference", "name an exact number of days"]
+    outcome: The complaint is logged for card operations; the caller has the request number and no promise that it is credited.
+
+  - id: complaint.bureau
+    title: What is reported about the account is wrong
+    said:
+      en: ["The credit bureau shows a wrong overdue on my account", "My CIBIL report has an error from March"]
+      hi: ["क्रेडिट ब्यूरो में मेरे खाते पर गलत बकाया दिख रहा है", "मेरी CIBIL रिपोर्ट में मार्च का एक गलत एंट्री है"]
+      hinglish: ["Credit bureau mein mere account par galat overdue dikh raha hai", "Meri CIBIL report mein March ki ek galat entry hai"]
+    signals: ["credit bureau, CIBIL, report, wrong overdue", "the team reviews it; no automatic action"]
+    codes: [BUREAU_DISPUTE]
+    steps:
+      - verify the caller
+      - ask which month or statement and what is wrong, once
+      - raise BUREAU_DISPUTE; the system reads it back and asks for a yes
+      - say a team reviews it and will get back
+    must: ["promise no correction and no timing of a change", "say a team reviews it", "use plain words like the report, never credit score or bureau"]
+    must_not: ["say it will be corrected or removed", "talk about the effect on a score or a loan", "repeat the words credit report, bureau or CIBIL"]
+    outcome: The dispute is logged for the disputes team; the caller has the request number and no promise about the report.
+
+  - id: complaint.service
+    title: A complaint about the service received
+    said:
+      en: ["Your agent was rude to me on my last call", "I want to complain about the service I got"]
+      hi: ["आपके एजेंट ने पिछली कॉल पर मुझसे बदतमीज़ी से बात की", "मुझे मिली सेवा के बारे में शिकायत करनी है"]
+      hinglish: ["Aapke agent ne pichli call par mujhse rudely baat ki", "Mujhe jo service mili uske baare mein shikayat karni hai"]
+    signals: ["rude, delay, bad service, nobody helped", "no transaction involved"]
+    codes: [SERVICE_QUALITY]
+    steps:
+      - verify the caller
+      - acknowledge in one line and take what happened, in the caller's words
+      - raise SERVICE_QUALITY; the system reads it back and asks for a yes
+    must: ["listen first and apologise once, briefly", "use the caller's words as the reason", "give the real request number"]
+    must_not: ["defend the bank or blame a person", "promise any action against staff or any compensation"]
+    outcome: The complaint is logged for the service quality team; the caller has the request number and no promise of action.
+
+  - id: complaint.status_query
+    title: The caller asks about a complaint already raised
+    said:
+      en: ["What is the status of my fraud complaint?", "I raised a dispute last week, any update?"]
+      hi: ["मेरी धोखाधड़ी की शिकायत का क्या हुआ?", "मैंने पिछले हफ़्ते विवाद दर्ज किया था, कोई अपडेट?"]
+      hinglish: ["Meri fraud complaint ka status kya hai?", "Maine pichhle hafte dispute raise kiya tha, koi update?"]
+    signals: ["status, update, what happened to, any news on a complaint or dispute", "a question, not a new complaint"]
+    codes: [FRAUD, CHARGEBACK]
+    steps:
+      - this is a query (TICKET_STATUS or DISPUTE_STATUS), not a complaint
+      - route it to the query specialist and raise nothing
+    must: ["treat it as a status question", "raise no new complaint"]
+    must_not: ["log another complaint for the same record", "guess an outcome"]
+    outcome: No complaint is raised; the status question goes to the query route.
+
+  - id: complaint.wants_person
+    title: The caller wants to speak to a person
+    said:
+      en: ["I want to speak to a person about this", "Connect me to a human, I don't want to talk to a machine"]
+      hi: ["मुझे इस बारे में किसी इंसान से बात करनी है", "मुझे किसी असली व्यक्ति से जोड़ दीजिए"]
+      hinglish: ["Mujhe iske baare mein kisi insaan se baat karni hai", "Mujhe kisi real person se connect kar do"]
+    signals: ["a person, a human, an executive, a manager", "also the police, the ombudsman or harassment by a collection agent"]
+    codes: [SERVICE_QUALITY]
+    steps:
+      - hand the call to a person with the reason and the owning team
+      - log no complaint
+    must: ["hand off without arguing", "give the reason and the owning team"]
+    must_not: ["raise a complaint the caller did not ask for", "try to talk the caller out of it"]
+    outcome: The call is handed to a person; nothing is logged.

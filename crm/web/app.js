@@ -190,6 +190,9 @@ async function api(path, options = {}) {
     "Content-Type": "application/json",
     "X-Actor": options.actor || currentActor(),
   };
+  if (window.__UNHOLD_SESSION__?.token) {
+    headers["Authorization"] = `Bearer ${window.__UNHOLD_SESSION__.token}`;
+  }
   if (method !== "GET" && method !== "HEAD") {
     headers["Idempotency-Key"] = options.idempotencyKey || makeIdempotencyKey();
   }

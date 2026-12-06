@@ -284,6 +284,32 @@ SEEDED_WORKFLOWS: tuple[SeededWorkflowSpec, ...] = (
         program_code="SAPP_CC",
         coverage=("NOC_CLOSURE_CERTIFICATE", "ACCOUNT_CLOSURE_READINESS", "ACCOUNT_CLOSURE"),
     ),
+    SeededWorkflowSpec(
+        code="WF_OUTBOUND_LOAN_OFFERS_READY",
+        name="Pre-Approved Loan & EMI Offers Ready (Outbound Offer Calls)",
+        description="Prime 0-DPD customer with clean repayment history, high-ticket unbilled spend, and active GENERATED Personal Loan, EMI Conversion, and Credit Limit Increase offers ready for Offer Calls outbound campaigns.",
+        customer_name="Raghavendra Kulkarni",
+        mobile="9816677889",
+        father_name="Prakash Kulkarni",
+        mother_name="Usha Kulkarni",
+        permanent_pincode="411004",
+        delivery_pincode="411045",
+        program_code="SAPP_CC",
+        coverage=("PRE_APPROVED_OFFERS", "PERSONAL_LOAN_OFFER", "EMI_CONVERSION_OFFER", "OUTBOUND_OFFER_CAMPAIGN"),
+    ),
+    SeededWorkflowSpec(
+        code="WF_OUTBOUND_COLLECTIONS_CALLING_READY",
+        name="Delinquent Collection Calling Ready (30-59 DPD Outbound)",
+        description="Account aged through real EOD/SOD batch into 30-59 DPD (SMA-1) with unpaid billed dues, Late Payment Charge, accrued interest, and active Collections Calling Desk assignment ready for Collections Voice outbound campaigns.",
+        customer_name="Nandini Choudhary",
+        mobile="9817788990",
+        father_name="Mahesh Choudhary",
+        mother_name="Savita Choudhary",
+        permanent_pincode="302001",
+        delivery_pincode="302015",
+        program_code="SAPP_CC",
+        coverage=("COLLECTIONS_OUTBOUND_CALLING", "DELINQUENCY_SMA1", "PROMISE_TO_PAY", "PAYMENT_REMINDER"),
+    ),
 )
 
 WORKFLOW_BY_CODE = {w.code: w for w in SEEDED_WORKFLOWS}
@@ -776,6 +802,92 @@ def run_seeded_workflow(
         acc.account_lifecycle = "CLOSED"
         _log_act("ACCOUNT_CLOSE", {"status": "CLOSED"})
         highlights.append("Zero-balance CLOSED account ready for NOC / Closure Certificate")
+
+    elif spec.code == "WF_OUTBOUND_LOAN_OFFERS_READY":
+        from cms.models import Offer, OutboundCampaignTask
+
+        sim.transact(sim_id, account_id=acc_id, amount_paise=1_250_000, merchant="MakeMyTrip Flights", channel="ECOM")
+        sim.advance(sim_id, days=32)
+        bills = sim.billing.list_bills(acc_id, limit=2)
+        if bills and bills[0].total_amount_due_paise > 0:
+            with clock.at(simulation.current_date):
+                BillingService(session).receive_repayment(
+                    acc_id, amount_paise=bills[0].total_amount_due_paise, external_ref="SIM-LOAN-OFFER-PAY-1"
+                )
+        sim.transact(sim_id, account_id=acc_id, amount_paise=4_800_000, merchant="Croma Electronics", channel="POS")
+        valid_until = max(simulation.current_date, clock.today()) + timedelta(days=45)
+        session.add_all([
+            Offer(
+                offer_id=new("offer"), account_id=acc_id, customer_id=acc.customer_id,
+                program_id=acc.program_id, offer_type="PERSONAL_LOAN",
+                policy_code="OFFER_PERSONAL_LOAN", status="GENERATED",
+                amount_paise=25_000_000, tenure_months=24,
+                terms={"headline": "Pre-Approved Instant Personal Loan up to ₹2,50,000",
+                       "principal_paise": 25_000_000, "tenure_options": [12, 24, 36],
+                       "apr_bps": 1350, "processing_fee_paise": 199_900},
+                valid_until=valid_until, generated_by=actor,
+            ),
+            Offer(
+                offer_id=new("offer"), account_id=acc_id, customer_id=acc.customer_id,
+                program_id=acc.program_id, offer_type="EMI_CONVERSION",
+                policy_code="OFFER_EMI_CONVERSION", status="GENERATED",
+                amount_paise=4_800_000, tenure_months=12,
+                terms={"headline": "Convert ₹48,000 Croma purchase into 12 easy EMIs",
+                       "merchant": "Croma Electronics", "tenure_options": [6, 9, 12], "apr_bps": 1450},
+                valid_until=valid_until, generated_by=actor,
+            ),
+            Offer(
+                offer_id=new("offer"), account_id=acc_id, customer_id=acc.customer_id,
+                program_id=acc.program_id, offer_type="CREDIT_LIMIT_INCREASE",
+                policy_code="OFFER_LIMIT_INCREASE", status="GENERATED",
+                amount_paise=35_000_000, current_limit_paise=20_000_000,
+                terms={"headline": "Pre-Approved Credit Limit Increase to ₹3,50,000",
+                       "current_limit_paise": 20_000_000, "offered_limit_paise": 35_000_000},
+                valid_until=valid_until, generated_by=actor,
+            ),
+            OutboundCampaignTask(
+                task_id=new("task"), program_id=acc.program_id,
+                account_id=acc_id, customer_id=acc.customer_id,
+                campaign_type="LOAN_OFFER_OUTREACH", policy_code="OFFER_PERSONAL_LOAN",
+                trigger_reason="Pre-approved ₹2,50,000 Personal Loan & ₹48,000 EMI offer ready for outbound voice call",
+                amount_due_paise=0, status="PENDING",
+            ),
+        ])
+        highlights.append("Active Personal Loan (₹2.5L), EMI Conversion (₹48k) & CLI offers ready for Offer Calls campaigns")
+
+    elif spec.code == "WF_OUTBOUND_COLLECTIONS_CALLING_READY":
+        from cms.models import CollectionAssignment, OutboundCampaignTask
+        from cms.services.delinquency import DelinquencyService
+
+        # Re-anchor simulation so it lands cleanly on today's date at ~42-55 DPD (SMA-1 / Bucket 30-59)
+        today = clock.today()
+        target_start = today - timedelta(days=82)
+        simulation.start_date = target_start
+        simulation.current_date = target_start
+        acc.open_date = target_start
+        session.flush()
+
+        sim.transact(sim_id, account_id=acc_id, amount_paise=2_650_000, merchant="Reliance Digital", channel="POS")
+        sim.advance(sim_id, days=82)
+        dlq = DelinquencyService(session).recompute(acc_id, as_of=today)
+        dpd_val = int(getattr(dlq, "dpd", 0) or 0)
+        overdue_paise = int(getattr(dlq, "overdue_amount_paise", 0) or 2_650_000)
+        queue_name = "BUCKET_60_89" if dpd_val >= 60 else ("BUCKET_30_59" if dpd_val >= 30 else "BUCKET_1_29")
+        session.add(CollectionAssignment(
+            assignment_id=new("assignment"),
+            account_id=acc_id,
+            assigned_to="kavita.joshi",
+            queue=queue_name,
+            assigned_by=actor,
+        ))
+        session.add(OutboundCampaignTask(
+            task_id=new("task"), program_id=acc.program_id,
+            account_id=acc_id, customer_id=acc.customer_id,
+            campaign_type="COLLECTIONS_REMINDER", policy_code="DELINQUENCY_POLICY",
+            trigger_reason=f"Overdue {dpd_val} DPD ({queue_name}) — ready for Collections Voice outbound campaign",
+            amount_due_paise=overdue_paise, status="PENDING",
+        ))
+        highlights.append(f"Delinquent {dpd_val} DPD ({queue_name}) assigned to Collections Calling Desk for outbound calling")
 
     session.flush()
     return {

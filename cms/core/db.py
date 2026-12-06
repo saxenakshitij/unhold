@@ -93,6 +93,18 @@ def _ensure_postgres_columns(target) -> None:
                 conn.exec_driver_sql(
                     f"ALTER TABLE {table} ALTER COLUMN {col} TYPE VARCHAR({min_len})"
                 )
+        add_cols = (
+            ("voice_agent", "kind", "VARCHAR(32) DEFAULT 'INBOUND'"),
+            ("voice_agent", "direction", "VARCHAR(16) DEFAULT 'INBOUND'"),
+        )
+        for table, col, col_def in add_cols:
+            has_col = conn.exec_driver_sql(
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND table_name = %s AND column_name = %s",
+                (table, col),
+            ).scalar()
+            if not has_col:
+                conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
 
 
 def _ensure_sqlite_columns(target) -> None:
@@ -111,6 +123,10 @@ def _ensure_sqlite_columns(target) -> None:
             ("human_eval_notes", "VARCHAR(1000)"),
             ("human_evaluated_by", "VARCHAR(64)"),
             ("human_evaluated_at", "DATETIME"),
+        ],
+        "voice_agent": [
+            ("kind", "VARCHAR(32) DEFAULT 'INBOUND'"),
+            ("direction", "VARCHAR(16) DEFAULT 'INBOUND'"),
         ],
         "voice_action": [
             ("specialist_agent_code", "VARCHAR(48)"),

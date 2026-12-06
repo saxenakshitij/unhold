@@ -373,6 +373,24 @@ DEFAULT_ROLES: list[tuple[str, str, str, dict[str, Any]]] = [
               "cv-footprint", "cv-sessions"},
              {"operations": {"create_settlement"}, "disputes": {"manage_disputes"},
               "cv-studio": {"approve_agents"}, "cv-campaigns": {"approve_campaigns"}})),
+    ("COLLECTIONS_AGENT", "Collections Calling Agent", "Works assigned delinquent queues, logs PTPs/notes, and places outbound collections calls",
+     _preset({"home", "support", "requests", "collections", "cv-footprint", "cv-sessions"},
+             {"support": {"limit_increase", "limit_decrease", "card_block", "account_closure"},
+              "requests": {"approve_request", "escalate_request"},
+              "collections": {"write_off", "offer_ots", "assign_account"},
+              "cv-sessions": {"evaluate_sessions"}})),
+    ("OFFERS_MGR", "Offers & Growth Manager", "Generates pre-approved loan/EMI/CLI offers and runs outbound Offer Calls campaigns",
+     _preset({"home", "support", "offers", "programs", "of-studio", "of-campaigns",
+              "of-footprint", "of-sessions"},
+             {"support": {"card_block", "card_lock", "account_closure", "limit_decrease"},
+              "programs": {"create_program", "activate_program"},
+              "of-studio": {"approve_agents"}, "of-campaigns": {"approve_campaigns"}})),
+    ("VOICE_OPS", "AI & Voice Operations Lead", "Manages inbound voice roster, agent policies, outbound studios, and conversational QA",
+     _preset({"home", "agents", "calls", "footprint", "agent-policies", "policies",
+              "cv-studio", "cv-campaigns", "cv-footprint", "cv-sessions",
+              "of-studio", "of-campaigns", "of-footprint", "of-sessions", "simulator"},
+             {"policies": {"create_policy", "activate_policy"},
+              "agent-policies": {"activate_agent_policy"}})),
     ("PRODUCT_MAKER", "Program & Policy Maker", "Drafts new programs and new deterministic/support policy versions",
      _preset({"home", "programs", "policies", "agent-policies", "block-defs"},
              {"programs": {"activate_program"}, "policies": {"activate_policy"},
@@ -381,24 +399,70 @@ DEFAULT_ROLES: list[tuple[str, str, str, dict[str, Any]]] = [
      _preset({"home", "programs", "policies", "agent-policies", "block-defs"},
              {"programs": {"create_program"}, "policies": {"create_policy"},
               "agent-policies": {"create_agent_policy"}})),
+    ("COMPLIANCE_AUDITOR", "Compliance & Audit Viewer", "Read-only governance across audit trail, policies, programs, and voice QA sessions",
+     _preset({"home", "support", "audit", "programs", "policies", "agent-policies",
+              "agents", "calls", "footprint", "cv-sessions", "of-sessions"},
+             {"support": {"limit_increase", "limit_decrease", "card_lock", "card_block",
+                          "card_replacement", "channel_controls", "supplementary_card",
+                          "addon_card", "emi_conversion", "log_waiver", "emi_interest_waiver",
+                          "raise_chargeback", "surplus_withdrawal", "statement_email",
+                          "contact_update", "account_closure"},
+              "programs": {"create_program", "activate_program"},
+              "policies": {"create_policy", "activate_policy"},
+              "agent-policies": {"create_agent_policy", "activate_agent_policy"},
+              "cv-sessions": {"evaluate_sessions"},
+              "of-sessions": {"evaluate_sessions"}})),
 ]
 
 DEFAULT_TEAMS: list[tuple[str, str, str, str]] = [
-    ("SUPPORT_DESK", "Support Desk", "Frontline customer support agents", "AGENT"),
-    ("OPS_DESK", "Operations Desk", "Back-office approvers and settlement ops", "APPROVER"),
+    ("PLATFORM_ADMINS", "Platform Engineering & Admin", "System administrators with full workspace governance", "ADMIN"),
+    ("SUPPORT_DESK", "Support Desk", "Frontline customer support agents handling Account 360 and service requests", "AGENT"),
+    ("OPS_DESK", "Operations Desk", "Back-office approvers, NSTP checkers, and settlement operations", "APPROVER"),
+    ("RISK_FRAUD", "Risk & Fraud Governance", "Fraud analysts, permanent blocks, and chargeback governance", "RISK_LEAD"),
+    ("COLLECTIONS_OPS", "Collections Strategy & Ops", "Collections managers owning delinquency buckets, OTS, and voice campaigns", "COLLECTIONS"),
+    ("COLLECTIONS_FIELD", "Collections Calling Desk", "Outbound collections specialists working assigned delinquent queues", "COLLECTIONS_AGENT"),
+    ("GROWTH_OFFERS", "Offers & Cross-Sell Growth", "Growth managers generating loan/EMI/CLI offers and running offer campaigns", "OFFERS_MGR"),
+    ("VOICE_AI_OPS", "Voice AI & QA Studio", "Conversational AI leads managing inbound/outbound voice agents and QA", "VOICE_OPS"),
     ("PRODUCT_MAKERS", "Product Makers Team", "Team with Maker permission for new programs and policies", "PRODUCT_MAKER"),
     ("PRODUCT_CHECKERS", "Product Checkers Team", "Team with Checker permission to approve & activate programs and policies", "PRODUCT_CHECKER"),
+    ("COMPLIANCE_AUDIT", "Compliance & Internal Audit", "Read-only auditors reviewing ledger operations, policies, and call QA", "COMPLIANCE_AUDITOR"),
 ]
 
 # (user_code, full_name, email, team_code_or_none, direct_role_code_or_none)
 DEFAULT_USERS: list[tuple[str, str, str, str | None, str | None]] = [
-    ("admin", "Platform Admin", "admin@unhold.bank", None, "ADMIN"),
+    # Platform Admin
+    ("admin", "Platform Admin", "admin@unhold.bank", "PLATFORM_ADMINS", None),
+    ("neha.kapoor", "Neha Kapoor", "neha.kapoor@unhold.bank", "PLATFORM_ADMINS", None),
+    # Support Desk
     ("crm.agent", "Support Agent", "agent@unhold.bank", "SUPPORT_DESK", None),
+    ("priya.sharma", "Priya Sharma", "priya.sharma@unhold.bank", "SUPPORT_DESK", None),
+    ("rohan.verma", "Rohan Verma", "rohan.verma@unhold.bank", "SUPPORT_DESK", None),
+    # Operations Approvers
     ("ops.approver", "Operations Approver", "approver@unhold.bank", "OPS_DESK", None),
-    ("risk.lead", "Risk & Fraud Lead", "risk@unhold.bank", None, "RISK_LEAD"),
-    ("collections.mgr", "Collections Manager", "collections@unhold.bank", None, "COLLECTIONS"),
+    ("vikram.nair", "Vikram Nair", "vikram.nair@unhold.bank", "OPS_DESK", None),
+    ("ananya.iyer", "Ananya Iyer", "ananya.iyer@unhold.bank", "OPS_DESK", None),
+    # Risk & Fraud
+    ("risk.lead", "Risk & Fraud Lead", "risk@unhold.bank", "RISK_FRAUD", None),
+    ("siddharth.rao", "Siddharth Rao", "siddharth.rao@unhold.bank", "RISK_FRAUD", None),
+    # Collections Strategy & Calling
+    ("collections.mgr", "Collections Manager", "collections@unhold.bank", "COLLECTIONS_OPS", None),
+    ("manish.tiwari", "Manish Tiwari", "manish.tiwari@unhold.bank", "COLLECTIONS_OPS", None),
+    ("kavita.joshi", "Kavita Joshi", "kavita.joshi@unhold.bank", "COLLECTIONS_FIELD", None),
+    ("deepak.patel", "Deepak Patel", "deepak.patel@unhold.bank", "COLLECTIONS_FIELD", None),
+    # Offers & Growth
+    ("meera.menon", "Meera Menon", "meera.menon@unhold.bank", "GROWTH_OFFERS", None),
+    ("arjun.malhotra", "Arjun Malhotra", "arjun.malhotra@unhold.bank", "GROWTH_OFFERS", None),
+    # Voice AI & QA
+    ("aditya.kulkarni", "Aditya Kulkarni", "aditya.kulkarni@unhold.bank", "VOICE_AI_OPS", None),
+    ("sana.khan", "Sana Khan", "sana.khan@unhold.bank", "VOICE_AI_OPS", None),
+    # Product Maker / Checker
     ("product.maker", "Product Maker", "maker@unhold.bank", "PRODUCT_MAKERS", None),
+    ("kiran.desai", "Kiran Desai", "kiran.desai@unhold.bank", "PRODUCT_MAKERS", None),
     ("product.checker", "Product Checker", "checker@unhold.bank", "PRODUCT_CHECKERS", None),
+    ("rajeshwari.bose", "Rajeshwari Bose", "rajeshwari.bose@unhold.bank", "PRODUCT_CHECKERS", None),
+    # Compliance & Audit
+    ("sunil.chatterjee", "Sunil Chatterjee", "sunil.chatterjee@unhold.bank", "COMPLIANCE_AUDIT", None),
+    ("divya.krishnan", "Divya Krishnan", "divya.krishnan@unhold.bank", "COMPLIANCE_AUDIT", None),
 ]
 
 
@@ -451,7 +515,8 @@ class RbacService:
         }
         u_changed = False
         for ucode, uname, email, tcode, rcode in DEFAULT_USERS:
-            if ucode not in users_by_code:
+            existing = users_by_code.get(ucode)
+            if existing is None:
                 u = AccessUser(
                     access_user_id=new("access_user"),
                     user_code=ucode, full_name=uname, email=email, status="ACTIVE",
@@ -459,6 +524,9 @@ class RbacService:
                     direct_role_id=roles_by_code[rcode].role_id if rcode else None,
                 )
                 self.session.add(u)
+                u_changed = True
+            elif tcode and existing.team_id is None and tcode in teams_by_code:
+                existing.team_id = teams_by_code[tcode].access_team_id
                 u_changed = True
         if u_changed:
             self.session.flush()

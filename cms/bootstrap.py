@@ -157,6 +157,8 @@ def ensure_seeded(*, bind=None, force_workflows: bool = False) -> dict[str, Any]
             summary["catalog_seeded"] = True
         summary["voice_agents_seeded"] = _ensure_voice_agents(session)
         summary["block_codes_added"] = _ensure_block_codes(session)
+        from cms.services.rbac import RbacService
+        RbacService(session).ensure_defaults()
 
     # Phase 2: Canonical simulation workflows (10 cases each + sample Service Requests)
     import os
@@ -183,6 +185,44 @@ def ensure_seeded(*, bind=None, force_workflows: bool = False) -> dict[str, Any]
                     1 + ((seed_val // 3) % 12),
                     1 + ((seed_val // 7) % 28),
                 )
+            session.flush()
+
+    # Phase 2b: Ensure outbound loan-offer and collections-calling simulation cases exist
+    # even on pre-existing databases so outbound Offer Calls & Collections Voice campaigns are testable.
+    with session_scope() as session:
+        if is_postgres:
+            session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _PG_BOOTSTRAP_LOCK_KEY})
+        from cms.services.sim_workflows import run_seeded_workflow
+
+        outbound_specs = (
+            ("WF_OUTBOUND_LOAN_OFFERS_READY", [
+                ("Raghavendra Kulkarni", "9816677889"),
+                ("Tanvi Deshpande", "9816677890"),
+                ("Harshvardhan Nair", "9816677891"),
+            ]),
+            ("WF_OUTBOUND_COLLECTIONS_CALLING_READY", [
+                ("Nandini Choudhary", "9817788990"),
+                ("Suresh Menon", "9817788991"),
+                ("Komal Agarwal", "9817788992"),
+            ]),
+        )
+        outbound_added = 0
+        for wf_code, personas in outbound_specs:
+            for cname, cmobile in personas:
+                exists = session.scalar(
+                    select(Customer).where(Customer.customer_mobile_number == cmobile)
+                )
+                if exists is None:
+                    run_seeded_workflow(
+                        session,
+                        wf_code,
+                        customer_name_override=cname,
+                        mobile_override=cmobile,
+                        actor="bootstrap",
+                    )
+                    outbound_added += 1
+        if outbound_added:
+            summary["outbound_simulations_seeded"] = outbound_added
             session.flush()
 
     # Phase 3: Collections Voice and Offer Calls (test customers, engine offers, agents, campaigns).

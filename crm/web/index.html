@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/console/styles.css?v=25" />
 <link rel="stylesheet" href="/console/workbench.css?v=56" />
 <link rel="stylesheet" href="/console/txn_detail.css?v=3" />
+<link rel="stylesheet" href="/console/login.css?v=1" />
 <script>try{if(localStorage.getItem("unhold.theme")==="dark")document.documentElement.dataset.theme="dark";if(localStorage.getItem("unhold.rail")==="collapsed")document.documentElement.dataset.rail="collapsed";}catch(e){}</script>
 </head>
 <body>
@@ -228,7 +229,15 @@
           <svg aria-hidden="true"><use href="#i-moon"/></svg>
         </button>
         <div id="account-chip" class="account-chip is-empty">No account selected</div>
-        <label class="operator" title="Switch active operator to test maker-checker &amp; RBAC permissions">
+        <div id="console-session-pill" class="session-pill" hidden>
+          <span class="session-avatar" aria-hidden="true">U</span>
+          <span class="session-meta">
+            <span class="session-name">Operator</span>
+            <span class="session-role">Role</span>
+          </span>
+          <button type="button" class="session-signout" id="console-signout-btn" title="Switch persona or sign out">Sign out</button>
+        </div>
+        <label class="operator" title="Switch active operator to test maker-checker &amp; RBAC permissions" style="display:none">
           <span>Actor</span>
           <select id="operator-select">
             <option value="admin" selected>admin</option>
@@ -437,8 +446,110 @@
 
 <div id="drawer" class="drawer" hidden></div>
 <div id="cmdk" class="cmdk-backdrop" hidden></div>
+
+<!-- Benchmarked Institutional Console Login Gate -->
+<div id="console-login-gate" class="login-gate" hidden role="dialog" aria-modal="true" aria-labelledby="login-heading">
+  <section class="login-brand-pane" aria-label="Unhold Platform">
+    <div class="login-brand-top">
+      <div class="login-logo">
+        <div class="login-logo-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M6 5v9a6 6 0 0 0 12 0V5" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="18" cy="5" r="2.2" fill="#10B981"/>
+          </svg>
+        </div>
+        <div>
+          <div class="login-logo-name">Unhold</div>
+          <div class="login-logo-sub">Credit Core &amp; Ops</div>
+        </div>
+      </div>
+      <div class="login-status-pill"><span class="dot" aria-hidden="true"></span> Core Ledger · INR</div>
+    </div>
+
+    <div class="login-hero">
+      <span class="login-eyebrow">Operations Console</span>
+      <h1>Precision Credit Core &amp; Voice Operations</h1>
+      <p>Sign in with your team credentials to manage customer accounts, maker-checker approvals, deterministic policies, and AI voice campaigns under strict RBAC governance.</p>
+      <div class="login-pillars">
+        <div class="login-pillar">
+          <div class="login-pillar-ico"><svg aria-hidden="true"><use href="#i-shield"/></svg></div>
+          <div>
+            <h3>11 Pre-Configured Role Personas &amp; Teams</h3>
+            <p>Scoped permissions across Support, Back-Office Approvals, Risk, Collections, Growth Offers, Voice AI, Product Maker/Checker, and Compliance Audit.</p>
+          </div>
+        </div>
+        <div class="login-pillar">
+          <div class="login-pillar-ico"><svg aria-hidden="true"><use href="#i-mic"/></svg></div>
+          <div>
+            <h3>Inbound &amp; Outbound AI Voice Estate</h3>
+            <p>Live bidirectional Gemini voice agents with real-time core ledger tools, collections calling queues, and WhatsApp-style consumer app ringing.</p>
+          </div>
+        </div>
+        <div class="login-pillar">
+          <div class="login-pillar-ico"><svg aria-hidden="true"><use href="#i-flask"/></svg></div>
+          <div>
+            <h3>Double-Entry Core &amp; Time-Travel Simulator</h3>
+            <p>Every fee, bill, loan offer, and delinquency bucket is computed through the real EOD/SOD batch engine with DR = CR verification.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="login-brand-foot">
+      <span>Synthetic Core · Maker-Checker Enforced</span>
+      <a href="/app/" target="_blank" rel="noreferrer">Open Consumer App ↗</a>
+    </div>
+  </section>
+
+  <section class="login-form-pane">
+    <div class="login-card">
+      <div class="login-card-head">
+        <h2 id="login-heading">Sign in to Unhold Console</h2>
+        <p>Use your work email or username, or select any seeded team persona below.</p>
+      </div>
+
+      <form id="console-login-form" class="login-form" novalidate>
+        <div class="field">
+          <label for="login-identifier">Work email or username</label>
+          <input id="login-identifier" type="text" autocomplete="username" placeholder="e.g. admin@unhold.bank or priya.sharma" required />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <div class="login-pw-wrap">
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter workspace password" required />
+            <button type="button" class="login-pw-toggle" id="login-pw-toggle">Show</button>
+          </div>
+        </div>
+        <div class="login-hint-row">
+          <span>Workspace demo password: <code id="login-pw-hint">unhold2026</code></span>
+        </div>
+        <div id="login-error" class="login-error" role="alert" hidden></div>
+        <button type="submit" class="btn login-submit" id="login-submit">Sign in to Console</button>
+      </form>
+
+      <div class="login-divider">or quick sign-in as a persona</div>
+
+      <div class="persona-tools">
+        <input id="login-persona-search" type="search" class="search-input persona-search" placeholder="Filter by name, role, or team…" aria-label="Filter personas" />
+        <div class="persona-filters" id="login-persona-filters">
+          <button type="button" class="pill is-active" data-persona-filter="all">All</button>
+          <button type="button" class="pill" data-persona-filter="admin">Admin &amp; Ops</button>
+          <button type="button" class="pill" data-persona-filter="support">Support &amp; Risk</button>
+          <button type="button" class="pill" data-persona-filter="collections">Collections</button>
+          <button type="button" class="pill" data-persona-filter="growth">Offers &amp; Voice</button>
+          <button type="button" class="pill" data-persona-filter="product">Product &amp; Audit</button>
+        </div>
+      </div>
+
+      <div id="login-persona-grid" class="persona-grid" aria-label="Workspace personas">
+        <div class="muted" style="grid-column:1/-1;text-align:center;padding:16px;font-size:12.5px">Loading personas…</div>
+      </div>
+    </div>
+  </section>
+</div>
+
 <script src="/console/voice_studio.js?v=30"></script>
-<script src="/console/app.js?v=42"></script>
+<script src="/console/app.js?v=43"></script>
 <script src="/console/workbench.js?v=42"></script>
 <script src="/console/enhance.js?v=44"></script>
 <script src="/console/offers.js?v=25"></script>
@@ -449,5 +560,6 @@
 <script src="/console/of-pages.js?v=42"></script>
 <script src="/console/cv-footprint.js?v=11"></script>
 <script src="/console/cv-sessions.js?v=8"></script>
+<script src="/console/login.js?v=1"></script>
 </body>
 </html>

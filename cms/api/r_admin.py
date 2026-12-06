@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -327,3 +327,150 @@ def direct_settlement(payload: DirectSettlementRequest,
     return run_operation(session, operation_type="DIRECT_SETTLEMENT", key=key,
                          payload=payload.model_dump(mode="json"),
                          actor_name=actor_name, account_id=payload.account_id, fn=work)
+
+
+# ---- Console Operator Authentication & Persona Directory -------------------
+import base64
+import hashlib
+import hmac
+import os
+import time
+
+_CONSOLE_TOKEN_TTL = 86400  # 24 hours
+
+
+def _console_secret() -> bytes:
+    return (os.getenv("CMS_ACTOR_SECRET") or os.getenv("CMS_CONSOLE_SECRET") or "unhold-console-dev-secret").encode()
+
+
+def _console_password() -> str:
+    return os.getenv("CMS_CONSOLE_PASSWORD", "unhold2026")
+
+
+def _issue_console_token(user_code: str) -> tuple[str, int]:
+    exp = int(time.time()) + _CONSOLE_TOKEN_TTL
+    body = base64.urlsafe_b64encode(f"{user_code}|{exp}".encode()).decode().rstrip("=")
+    sig = hmac.new(_console_secret(), body.encode(), hashlib.sha256).hexdigest()[:32]
+    return f"{body}.{sig}", exp
+
+
+def _verify_console_token(token: str) -> str | None:
+    if not token or "." not in token:
+        return None
+    body, sig = token.rsplit(".", 1)
+    expected = hmac.new(_console_secret(), body.encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(sig, expected):
+        return None
+    try:
+        padded = body + "=" * (-len(body) % 4)
+        raw = base64.urlsafe_b64decode(padded.encode()).decode()
+        user_code, exp_s = raw.rsplit("|", 1)
+        if int(exp_s) < int(time.time()):
+            return None
+        return user_code
+    except Exception:
+        return None
+
+
+class ConsoleLoginRequest(BaseModel):
+    identifier: str = Field(min_length=1, max_length=120)
+    password: str = Field(default="", max_length=120)
+    quick_demo: bool = False
+
+
+@router.get("/auth/directory", summary="List active Console personas, roles, and teams for sign-in")
+def console_auth_directory(session: Session = Depends(db)):
+    svc = RbacService(session)
+    users = svc.list_users()
+    roles_by_code = {r.role_code: r for r in svc.list_roles()}
+    items = []
+    for u in users:
+        if (u.get("status") or "ACTIVE") != "ACTIVE":
+            continue
+        rc = u.get("effective_role_code") or u.get("role") or ""
+        role_obj = roles_by_code.get(rc)
+        enabled_mods = [k for k, v in (u.get("permissions") or {}).items() if v.get("enabled")]
+        items.append({
+            "user_code": u["user_code"],
+            "full_name": u["full_name"],
+            "email": u.get("email") or f"{u['user_code']}@unhold.bank",
+            "role_code": rc,
+            "role_name": u.get("effective_role_name") or (role_obj.role_name if role_obj else rc),
+            "role_description": role_obj.description if role_obj else "",
+            "team_id": u.get("team_id"),
+            "team_name": u.get("team_name"),
+            "module_count": len(enabled_mods),
+        })
+    return {
+        "items": items,
+        "roles": [{"role_code": r.role_code, "role_name": r.role_name, "description": r.description}
+                  for r in roles_by_code.values()],
+        "demo_password_hint": _console_password(),
+    }
+
+
+@router.post("/auth/login", summary="Authenticate a Console operator and issue a session token")
+def console_login(payload: ConsoleLoginRequest, session: Session = Depends(db)):
+    from cms.core.errors import ApiError
+
+    ident = payload.identifier.strip().lower()
+    svc = RbacService(session)
+    svc.ensure_defaults()
+    users = svc.list_users()
+    matched = None
+    for u in users:
+        if (u.get("user_code") or "").lower() == ident or (u.get("email") or "").lower() == ident:
+            matched = u
+            break
+    if not matched:
+        raise ApiError("No active Console user matches that email or username.", code="INVALID_CREDENTIALS", status_code=401)
+    if (matched.get("status") or "ACTIVE") != "ACTIVE":
+        raise ApiError("This operator account is inactive.", code="ACCOUNT_INACTIVE", status_code=403)
+    if not payload.quick_demo:
+        expected_pw = _console_password()
+        if not payload.password or not hmac.compare_digest(payload.password, expected_pw):
+            raise ApiError("Invalid password. Use the workspace password or pick a persona.", code="INVALID_CREDENTIALS", status_code=401)
+
+    token, exp = _issue_console_token(matched["user_code"])
+    return {
+        "token": token,
+        "expires_at": exp,
+        "user": {
+            "user_code": matched["user_code"],
+            "full_name": matched["full_name"],
+            "email": matched.get("email"),
+            "role_code": matched.get("effective_role_code") or matched.get("role"),
+            "role_name": matched.get("effective_role_name") or matched.get("role"),
+            "team_id": matched.get("team_id"),
+            "team_name": matched.get("team_name"),
+            "permissions": matched.get("permissions") or {},
+        },
+    }
+
+
+@router.get("/auth/me", summary="Resolve the currently authenticated Console operator")
+def console_auth_me(
+    authorization: str | None = Header(default=None),
+    x_actor: str | None = Header(default=None, alias="X-Actor"),
+    session: Session = Depends(db),
+):
+    from cms.core.errors import ApiError
+
+    user_code = None
+    if authorization and authorization.lower().startswith("bearer "):
+        user_code = _verify_console_token(authorization[7:].strip())
+    if not user_code and x_actor:
+        user_code = x_actor.strip()
+    if not user_code:
+        raise ApiError("Not signed in.", code="UNAUTHENTICATED", status_code=401)
+    svc = RbacService(session)
+    u = svc.user_by_code(user_code)
+    if not u:
+        raise ApiError("Unknown operator.", code="UNAUTHENTICATED", status_code=401)
+    ser = svc.serialize_user(u)
+    return {"user": ser}
+
+
+@router.post("/auth/logout", summary="Sign out of the Operations Console")
+def console_logout():
+    return {"ok": True}

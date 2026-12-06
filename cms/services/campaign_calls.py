@@ -30,6 +30,8 @@ CALLABLE = ("RUNNING", "PAUSED", "SCHEDULED")
 OPEN = ("PENDING", "CALLBACK")
 #: Marks attempts placed from this screen (``cv_call_attempt.engine`` prefix).
 ENGINE_PREFIX = "operator"
+#: Call outcomes that count as a good result on the Sessions screen.
+POSITIVE = {"PTP_RECORDED", "PAYMENT_CONFIRMED", "CLAIMS_PAID", "ACCEPTED", "DEFERRED", "CALLBACK_REQUESTED"}
 #: Outcomes an operator may set by hand when ending a call that never reached a conversation.
 MANUAL_DISPOSITIONS = ("NO_ANSWER", "BUSY", "UNREACHABLE", "REJECTED", "WRONG_NUMBER")
 
@@ -116,7 +118,7 @@ class CampaignCallService:
                                         for k in MANUAL_DISPOSITIONS if k in self.D.DISPOSITIONS]}
 
     def sessions(self, *, campaign_id: str | None = None, source: str | None = None,
-                 limit: int = 100) -> dict[str, Any]:
+                 escalated: bool = False, limit: int = 100) -> dict[str, Any]:
         """Every campaign conversation of this module, newest first, with its call outcome.
 
         ``source``: DIALLER (the simulated dialler's scripted customer) or FOOTPRINT (an operator
@@ -131,10 +133,21 @@ class CampaignCallService:
             q = q.where(CvCallAttempt.engine.like(f"{ENGINE_PREFIX}%"))
         elif source == "DIALLER":
             q = q.where(~CvCallAttempt.engine.like(f"{ENGINE_PREFIX}%"))
+        if escalated:
+            q = q.where((VoiceSession.escalated.is_(True)) | (CvCallAttempt.disposition == "HUMAN_REQUESTED"))
         rows = list(self.session.execute(q.order_by(CvCallAttempt.started_at.desc()).limit(min(limit, 300))))
-        positive = {"PTP_RECORDED", "PAYMENT_CONFIRMED", "CLAIMS_PAID", "ACCEPTED", "DEFERRED", "CALLBACK_REQUESTED"}
+        positive = POSITIVE
+        from agents.audio_recorder import recording_path
+
+        agent_names = {a.agent_id: a.name for a in self.session.scalars(
+            select(CvAgent).where(CvAgent.kind == self.kind))}
+        sids = [vs.voice_session_id for _, _, vs in rows]
+        tools = dict(self.session.execute(
+            select(AgentToolCall.session_id, func.count()).where(AgentToolCall.session_id.in_(sids))
+            .group_by(AgentToolCall.session_id)).all()) if sids else {}
         items = []
         for att, c, vs in rows:
+            audio = recording_path(vs.voice_session_id).exists()
             ct = self.session.get(CvCampaignContact, att.contact_id)
             operator = (att.engine or "").startswith(ENGINE_PREFIX)
             items.append({
@@ -143,6 +156,10 @@ class CampaignCallService:
                 "customer": (ct.snapshot or {}).get("name_masked") if ct else None,
                 "account_ref": f"…{str((ct.snapshot or {}).get('account_number') or '')[-4:]}" if ct else None,
                 "attempt_no": att.attempt_no,
+                "agent_id": c.agent_id, "agent_name": agent_names.get(c.agent_id),
+                "tool_calls": tools.get(vs.voice_session_id, 0),
+                "has_audio": audio,
+                "audio_url": f"/api/cms/v1/unhold/sessions/{vs.voice_session_id}/audio" if audio else None,
                 "source": ("Voice Footprint · voice" if vs.channel == "VOICE" else "Voice Footprint · typed")
                           if operator else "Dialler · scripted customer",
                 "operator": operator,
@@ -160,12 +177,46 @@ class CampaignCallService:
         csat = [x["agent_csat_score"] for x in items if x["agent_csat_score"] is not None]
         camps = [{"campaign_id": c.campaign_id, "name": c.name} for c in self.session.scalars(
             select(CvCampaign).where(CvCampaign.kind == self.kind).order_by(CvCampaign.created_at.desc()))]
-        return {"items": items, "count": len(items), "campaigns": camps,
+        return {"items": items, "count": len(items), "campaigns": camps, "trends": self.trends(),
                 "kpis": {"sessions": len(items),
                          "positive": sum(1 for x in items if x["positive"]),
                          "escalated": sum(1 for x in items if x["escalated"] or x["disposition"] == "HUMAN_REQUESTED"),
                          "avg_csat": round(sum(csat) / len(csat), 1) if csat else None,
                          "awaiting_eval": sum(1 for x in items if not x["human_eval_rating"])}}
+
+    def trends(self, days: int = 14) -> dict[str, Any]:
+        """Daily campaign conversations of this module for the last ``days`` days (UTC dates), for
+        the Sessions screen's KPI sparklines: sessions, positive outcomes, escalations, tool calls."""
+        from datetime import timedelta
+
+        rows = list(self.session.execute(
+            select(CvCallAttempt.started_at, CvCallAttempt.disposition, VoiceSession.escalated,
+                   VoiceSession.voice_session_id)
+            .join(CvCampaign, CvCampaign.campaign_id == CvCallAttempt.campaign_id)
+            .join(VoiceSession, VoiceSession.voice_session_id == CvCallAttempt.voice_session_id)
+            .where(CvCampaign.kind == self.kind)))
+        # The dialler stamps calls with the platform clock, which a simulation can move ahead of real time,
+        # so the window ends on the newest call when that is later than today.
+        today = max([datetime.now(timezone.utc).date()] + [_utc(r[0]).date() for r in rows])
+        start = today - timedelta(days=days - 1)
+        series = {start + timedelta(days=i): {"sessions": 0, "positive": 0, "escalated": 0, "tool_calls": 0}
+                  for i in range(days)}
+        sids = [r[3] for r in rows]
+        tools = dict(self.session.execute(
+            select(AgentToolCall.session_id, func.count()).where(AgentToolCall.session_id.in_(sids))
+            .group_by(AgentToolCall.session_id)).all()) if sids else {}
+        for started, disp, esc, sid in rows:
+            day = series.get(_utc(started).date())
+            if day is None:
+                continue
+            day["sessions"] += 1
+            day["positive"] += disp in POSITIVE
+            day["escalated"] += bool(esc) or disp == "HUMAN_REQUESTED"
+            day["tool_calls"] += tools.get(sid, 0)
+        out = [{"date": d.isoformat(), **v} for d, v in sorted(series.items())]
+        total = sum(x["sessions"] for x in out)
+        return {"days": days, "series": out,
+                "positive_bp": round(sum(x["positive"] for x in out) * 10000 / total) if total else 0}
 
     def open_calls(self) -> list[dict[str, Any]]:
         """Calls started here that were never ended (the page was closed or reloaded mid-call)."""

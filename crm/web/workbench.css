@@ -431,7 +431,22 @@ table.data.compact td, table.data.compact th { padding: 5px 8px; }
 /* Sessions (cv-sessions.js) */
 .cvs-sub { font-size: 11.5px; margin-top: 2px; }
 .cvs-low { color: var(--amber); font-weight: 600; }
+.cvs-outcome .badge { white-space: normal; max-width: 170px; line-height: 1.35; }
 .cvs-context { margin-bottom: 16px; }
+
+/* Call recording playback in the Voice Sessions lists (inbound, Collections, Offers): an icon
+   button beside the start time opens a player row under the call. */
+table.data th.rec-col, table.data td.rec-col { width: 40px; padding-left: 0; padding-right: 0; text-align: center; }
+.rec-play { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink-soft); cursor: pointer; }
+.rec-play:hover { border-color: var(--brand); color: var(--brand); }
+.rec-play:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.rec-play[aria-expanded="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.rec-play svg { width: 12px; height: 12px; }
+.rec-none { color: var(--ink-faint); }
+tr.rec-row > td { background: var(--surface-subtle); padding: 10px 14px; }
+.rec-player { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rec-player audio { flex: 1 1 320px; min-width: 0; max-width: 640px; height: 36px; }
 .cv-studio-tabs { margin-bottom: 14px; }
 .fp-queue td strong { white-space: nowrap; }
 .cv-defaults { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-subtle); font-size: 13px; line-height: 1.45; }

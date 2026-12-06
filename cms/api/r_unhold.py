@@ -428,6 +428,11 @@ def session_detail(session_id: str, db_session: Session = Depends(db)):
         assess_session(s, actions, turns)
         db_session.flush()
     issues = _session_issues(db_session, actions)
+    from cms.models_agent import AgentToolCall
+
+    tool_calls = list(db_session.scalars(
+        select(AgentToolCall).where(AgentToolCall.session_id == session_id)
+        .order_by(AgentToolCall.started_at)))
     issue_counts = {
         "total": len(issues),
         "queries": sum(1 for i in issues if i["category"] == "QUERY"),
@@ -453,6 +458,11 @@ def session_detail(session_id: str, db_session: Session = Depends(db)):
                          "acted_at": a.acted_at.isoformat()} for a in actions],
             "issues": issues,
             "issue_counts": issue_counts,
+            # Every tool the agent called, including ones the platform refused (status != OK).
+            "tool_calls": [{"tool_call_id": t.tool_call_id, "tool_name": t.tool_name,
+                            "status": t.status, "error_code": t.error_code,
+                            "latency_ms": t.latency_ms, "operation_id": t.operation_id,
+                            "started_at": t.started_at.isoformat()} for t in tool_calls],
             "transcript": [{"turn_id": t.turn_id, "sequence_no": t.sequence_no,
                             "speaker": t.speaker, "text": mask_text(t.text),
                             "voice_action_id": t.voice_action_id,

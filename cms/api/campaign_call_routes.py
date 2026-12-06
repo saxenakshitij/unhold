@@ -39,9 +39,10 @@ def add_call_routes(router: APIRouter, kind: str) -> None:
         return CampaignCallService(session, kind).overview()
 
     @router.get("/sessions", summary="Campaign conversations with their call outcome (Sessions screen)")
-    def campaign_sessions(campaign_id: str | None = None, source: str | None = None, limit: int = 100,
-                          session: Session = Depends(db)):
-        return CampaignCallService(session, kind).sessions(campaign_id=campaign_id, source=source, limit=limit)
+    def campaign_sessions(campaign_id: str | None = None, source: str | None = None, escalated: bool = False,
+                          limit: int = 100, session: Session = Depends(db)):
+        return CampaignCallService(session, kind).sessions(campaign_id=campaign_id, source=source,
+                                                           escalated=escalated, limit=limit)
 
     @router.get("/calls/campaigns/{campaign_id}/contacts", summary="Customers in a campaign that can be called now")
     def call_contacts(campaign_id: str, session: Session = Depends(db)):

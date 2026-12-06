@@ -30,19 +30,19 @@ _PG_BOOTSTRAP_LOCK_KEY = 73918245
 
 
 def _ensure_voice_agents(session: Session) -> int:
-    """Seed the canonical ADK VoiceAgent roster (inbound coordinator, specialists, outbound)
-    and remove any legacy dummy agents (ARIA/KAI/NOVA)."""
-    from cms.api.r_unhold import _LEGACY_DUMMY_CODES, _ensure_unhold_roster
+    """Seed the voice platform (the harness agents from docs/agents with their versions, specs and
+    tool contracts; idempotent) and remove any legacy dummy agents (ARIA/KAI/NOVA)."""
     from cms.models import VoiceSession
+    from cms.seed import seed_voice_platform
 
     before = {a.agent_code for a in session.scalars(select(VoiceAgent))}
-    _ensure_unhold_roster(session)
-    inbound = session.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == "adk.inbound"))
-    # Reassign any legacy dummy sessions and delete ARIA / KAI / NOVA rows
-    for legacy in list(session.scalars(select(VoiceAgent).where(VoiceAgent.agent_code.in_(_LEGACY_DUMMY_CODES)))):
-        if inbound:
+    seed_voice_platform(session)
+    coordinator = session.scalar(select(VoiceAgent).where(VoiceAgent.agent_code == "coordinator"))
+    legacy_codes = {"ARIA", "KAI", "NOVA"}
+    for legacy in list(session.scalars(select(VoiceAgent).where(VoiceAgent.agent_code.in_(legacy_codes)))):
+        if coordinator:
             for vs in session.scalars(select(VoiceSession).where(VoiceSession.agent_id == legacy.voice_agent_id)):
-                vs.agent_id = inbound.voice_agent_id
+                vs.agent_id = coordinator.voice_agent_id
             session.flush()
         session.delete(legacy)
     session.flush()

@@ -86,6 +86,24 @@ def _attribution(session: Session) -> dict[str, Any]:
     return {"turns": turns, "call_agent": call_agent, "handoffs": handoffs}
 
 
+_LEGACY_DUMMY_CODES = {"ARIA", "KAI", "NOVA"}
+
+
+def _ensure_unhold_roster(session: Session) -> list[VoiceAgent]:
+    """The agents the dashboard lists. The inbound roster (coordinator and specialists) is seeded
+    from docs/agents by ``seed_voice_platform``; the outbound agents are created when first used.
+    Kept under its old name for callers such as the bootstrap."""
+    from agents import runtime
+
+    for mode in runtime._AGENT_META:                    # the outbound campaign agents
+        agent = runtime._ensure_voice_agent(session, mode)
+        if agent.agent_code.startswith("outbound.") and agent.direction != "outbound":
+            agent.direction = "outbound"
+    session.flush()
+    return list(session.scalars(select(VoiceAgent).where(VoiceAgent.kind != "library")
+                                .order_by(VoiceAgent.agent_code)))
+
+
 def _inferred_specialist_code(a: VoiceAction) -> str:
     if getattr(a, "specialist_agent_code", None):
         return a.specialist_agent_code
@@ -164,8 +182,7 @@ def _agent(a: VoiceAgent, sessions: list[VoiceSession],
 
 @router.get("/agents", summary="Voice agents with their footprint (direct + delegated)")
 def agents(session: Session = Depends(db)):
-    rows = list(session.scalars(select(VoiceAgent).where(VoiceAgent.kind != "library")
-                                .order_by(VoiceAgent.agent_code)))
+    rows = _ensure_unhold_roster(session)
     sessions = list(session.scalars(select(VoiceSession)))
     actions = list(session.scalars(select(VoiceAction)))
     by_agent: dict[str, list] = {}

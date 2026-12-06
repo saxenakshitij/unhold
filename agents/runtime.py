@@ -98,6 +98,15 @@ _AGENT_META = {
     ),
 }
 _AGENT_META.update(risk_and_offers.AGENT_META)
+
+
+def _canonical_mode(mode: str | None) -> str:
+    """Voice Studio sends OUTBOUND_PRE_DUE_REMINDER and OUTBOUND_COLLECTIONS_OTS; the roster knows
+    them as PRE_DUE_REMINDER and COLLECTIONS_OTS."""
+    m = (mode or "").upper()
+    if m not in _AGENT_META and m.startswith("OUTBOUND_") and m[len("OUTBOUND_"):] in _AGENT_META:
+        return m[len("OUTBOUND_"):]
+    return m
 _AGENT_META["OF_OFFERS"] = (
     "outbound.of_offers",
     "Product Offer Studio Agent",
@@ -545,7 +554,7 @@ async def run_agent_turn(
     ``language`` forces a reply language; otherwise it follows the customer's message, the
     language already in use, then their saved preference.
     """
-    mode_u = mode.upper()
+    mode_u = _canonical_mode(mode)
     if mode_u not in _AGENT_META:
         raise IllegalState("inbound calls run on the voice harness; this runtime serves the "
                            "outbound campaign agents only", code="USE_VOICE_HARNESS")
@@ -696,7 +705,7 @@ async def run_live_voice_session(
 
     The call opens in ``language`` if given, else the customer's saved preference.
     """
-    mode_u = mode.upper()
+    mode_u = _canonical_mode(mode)
     if mode_u not in _AGENT_META:                  # inbound is the harness; refuse before accepting
         await websocket.close(code=4409, reason="INBOUND_LIVE_RETIRED")
         return

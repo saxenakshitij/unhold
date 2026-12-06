@@ -129,7 +129,7 @@ def test_dates_cards_references_and_percentages():
     today = date(2026, 12, 5)
     assert locale.spoken_date(date(2026, 12, 9), "en-IN", today) == "9 December"
     assert locale.spoken_date(date(2027, 1, 9), "en-IN", today) == "9 January 2027"
-    assert locale.spoken_date(date(2026, 12, 9), "hi-IN", today) == "9 दिसंबर"
+    assert locale.spoken_date(date(2026, 12, 9), "hi-IN", today) == "9 December"   # English month names, as numbers are (PD-19)
     assert locale.spoken_date(date(2026, 3, 1), "hinglish", today) == "1 March"
     assert locale.digits("4242") == "4 2 4 2"
     assert locale.reference(10000000000001) == "1 0 0 0, 0 0 0 0, 0 0 0 0, 0 1"
@@ -144,7 +144,7 @@ def test_outcome_sentences_use_the_callers_language_names_and_dates():
     facts = {"number": 10000000000007, "code": "CARD_BLOCK", "action": "Card block",
              "status": "PENDING_APPROVAL", "due": datetime(2099, 3, 4, tzinfo=timezone.utc)}
     hi = _outcome_sentence(facts, "hi-IN")
-    assert "कार्ड ब्लॉक" in hi and "मार्च" in hi and "1 0 0 0" in hi
+    assert "कार्ड ब्लॉक" in hi and "March" in hi and "1 0 0 0" in hi
     en = _outcome_sentence(facts, "en-IN")
     assert "Card block" in en and "4 March 2099" in en
     done = _outcome_sentence({**facts, "status": "RESOLVED"}, "hinglish")

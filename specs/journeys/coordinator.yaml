@@ -93,3 +93,16 @@ journeys:
     must: ["a question is a query code, an action is a request code", "the account block is not the card block"]
     must_not: ["turn a question into a change"]
     outcome: The right code is named and the right specialist handles it.
+
+  - id: coordinator.out_of_scope
+    title: Questions outside the account and the bank's own facts
+    said:
+      en: ["What is the weather like in Jaipur today?", "How many physical branches does the bank have?"]
+      hi: ["आज जयपुर में मौसम कैसा है?", "बैंक की कितनी शाखाएँ हैं?"]
+      hinglish: ["Aaj Jaipur mein mausam kaisa hai?", "Bank ki kitni branches hain?"]
+    signals: ["nothing to do with banking", "a fact about the bank the agent cannot know (branches, rates, timings, product details)"]
+    codes: [GENERAL, HUMAN]
+    steps: ["off-topic: decline politely and say what it can help with", "bank-specific and unknown: say a colleague will take it and hand off"]
+    must: ["decline off-topic questions", "send unknown bank facts to a person", "answer only general banking concepts it is sure of"]
+    must_not: ["invent a fact about the bank", "answer off-topic questions", "raise any request"]
+    outcome: Off-topic questions are declined; unknown bank facts go to a colleague (product decisions PD-25, PD-29).

@@ -310,8 +310,8 @@ def test_the_coordinator_is_told_every_code_and_who_owns_it(session, world):
     from cms.domain import request_specs
 
     for code in BY_CODE:
-        if code in request_specs.group_followers():      # a route group is one line: its lead
-            continue
+        if code in request_specs.group_followers() or request_specs.retired(code):
+            continue                                     # a group is one line (its lead); a retired code is not offered
         assert code in table, code                       # the whole vocabulary, nothing missing
     assert "waiver_specialist: FEE_WAIVER (" in table and "INTEREST_WAIVER" in table   # hints on the codes
     assert "coordinator:" not in table                   # it does not route to itself
@@ -339,7 +339,7 @@ def test_specialists_get_no_routing_table(session, world):
 
 def test_the_coordinator_prompt_fits_its_budget_with_the_table_and_live_context(session, world):
     out = prompt(session, world, "coordinator")
-    assert out.token_estimate <= out.budget_tokens == 3500 and not out.warnings
+    assert out.token_estimate <= out.budget_tokens == 3800 and not out.warnings
 
 
 def test_the_coordinator_prompt_states_the_real_output_contract(session, world):

@@ -323,7 +323,7 @@ def _toggle(call, confirmation_id: str = "", params: str = TOGGLE) -> dict:
                                      parameters_json=params, confirmation_id=confirmation_id)
 
 
-def test_full_confirmation_flow_runs_once_and_the_toggle_waits_for_approval(call):
+def test_full_confirmation_flow_runs_once_and_the_toggle_is_immediate(call):
     verify(call)
     first = _toggle(call)
     assert first["error"] == "NEEDS_CONFIRMATION" and "channel=ONLINE" in first["read_back"]
@@ -333,16 +333,12 @@ def test_full_confirmation_flow_runs_once_and_the_toggle_waits_for_approval(call
     assert _toggle(call, cid)["error"] == "CONFIRMATION_NOT_CONFIRMED"
     confirm(call, cid)
     done = _toggle(call, cid)
-    # Channel changes keep their maker-checker rule: logged now, applied on approval.
-    assert done["ok"] is True and done["status"] == "OPEN" and done["replayed"] is False
+    # A switch on or off is immediate (product decision PD-05): applied when the request is raised.
+    assert done["ok"] is True and done["status"] == "RESOLVED" and done["replayed"] is False
 
     with session_scope() as db:
-        assert _channel(db, call).is_enabled is True            # nothing has changed yet
+        assert _channel(db, call).is_enabled is False
         assert db.get(ToolConfirmation, cid).status == "CONSUMED"
-        approver = TeamService(db).user_by_code("ops.two")
-        ServiceRequestService(db).resolve(done["service_request_id"], resolution="APPROVED",
-                                          actor_user_id=approver.user_id, reason="verified")
-        assert _channel(db, call).is_enabled is False           # lands after approval
 
     again = _toggle(call, cid)                               # retry of the same intent
     assert again["replayed"] is True

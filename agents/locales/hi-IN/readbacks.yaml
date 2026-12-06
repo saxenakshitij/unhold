@@ -3,7 +3,7 @@ CARD_UNBLOCK: मैं {card} पर लगा ब्लॉक हटाने 
 TEMP_CARD_BLOCK_UNBLOCK_BLOCK: मैं {card} को रोक दूँगा, जब तक आप इसे दोबारा चालू नहीं करते यह इस्तेमाल नहीं होगा। {effect} क्या मैं आगे बढ़ूँ?
 TEMP_CARD_BLOCK_UNBLOCK_UNBLOCK: मैं {card} को फिर से चालू कर दूँगा। {effect} क्या मैं आगे बढ़ूँ?
 PERM_CARD_BLOCK_UNBLOCK: मैं {card} को हमेशा के लिए ब्लॉक कर दूँगा। इसे वापस नहीं किया जा सकता। {effect} क्या मैं आगे बढ़ूँ?
-CARD_REPLACEMENT: मैं {card} के बदले नया कार्ड मँगवाऊँगा। नया कार्ड जारी होने पर पुराना कार्ड बंद हो जाएगा। {effect} क्या मैं आगे बढ़ूँ?
+CARD_REPLACEMENT: मैं {card} का नया कार्ड मँगवाऊँगा। इसके लिए {fee} का डिलीवरी शुल्क लगेगा। नया कार्ड जारी होने पर पुराना कार्ड बंद हो जाएगा। {effect} क्या मैं आगे बढ़ूँ?
 CARD_ACTIVATION: मैं {card} चालू कर दूँगा। {effect} क्या मैं आगे बढ़ूँ?
 CARD_PIN_RESET: मैं आपके रजिस्टर्ड मोबाइल पर {card} का नया पिन सेट करने का लिंक भेजूँगा। क्या मैं आगे बढ़ूँ?
 CARD_UPGRADE_TO: मैं {card} को {variant} वेरिएंट में अपग्रेड करने का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
@@ -11,7 +11,7 @@ CARD_UPGRADE_NEXT: मैं {card} को अगले वेरिएंट �
 SUPPLEMENTARY_CARD: मैं आपके {relationship} {name} के लिए सप्लीमेंट्री कार्ड का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
 ADDON_CARD: मैं आपके {relationship} {name} के लिए ऐड-ऑन कार्ड का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
 DOMESTIC_INTL_USAGE: मैं {cards} पर {scope} उपयोग {state} कर दूँगा। {effect} क्या मैं आगे बढ़ूँ?
-CHANNEL_LIMIT_TOGGLE: मैं {channel} को {state} करने का अनुरोध करूँगा। क्या मैं आगे बढ़ूँ?
+CHANNEL_LIMIT_TOGGLE: मैं {channel} को {state} कर दूँगा। {effect} क्या मैं आगे बढ़ूँ?
 CHANNEL_LIMIT_SET: मैं {channel} की सीमा प्रति ट्रांज़ैक्शन {per} और प्रतिदिन {daily} करने का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
 UPI_HANDLE_TOGGLE: मैं आपकी क्रेडिट लाइन पर यूपीआई {state} कर दूँगा। {effect} क्या मैं आगे बढ़ूँ?
 CHANNEL_LIMIT_UPDATE: मैं {channel} को {state} करने और सीमा प्रति ट्रांज़ैक्शन {per} तथा प्रतिदिन {daily} रखने का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?

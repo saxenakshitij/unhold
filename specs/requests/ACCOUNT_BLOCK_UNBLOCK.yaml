@@ -1,7 +1,7 @@
 code: ACCOUNT_BLOCK_UNBLOCK
 kind: request
-version: 1
-route_hint: account-level block or unblock via a team; prefer the freeze and unfreeze codes when they fit
+version: 2
+retired_for_voice: true
 intent: Block or unblock the account through the team-approved route, when the caller asks for it in those words.
 journeys:
 - servicing.freeze_account
@@ -75,3 +75,4 @@ examples:
       action: UNBLOCK
     setup:
     - account_frozen
+# Retired for voice - PD-27: voice blocks and unblocks the card only, never the account.

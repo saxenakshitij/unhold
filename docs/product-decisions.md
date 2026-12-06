@@ -15,32 +15,36 @@ engineering matter, no product input needed).
 
 | ID | Question | Area | Priority | Status |
 |---|---|---|---|---|
-| PD-01 | What a lost or stolen card's block must stop, and for how long | Risk | **P1** | pending |
-| PD-02 | Is DOB plus last four digits enough to act on an account? **A security decision, not a UX one** | Security and risk | **P1** | pending |
-| PD-03 | When does a fraud report go straight to a person? (escalation policy) | Risk | **P1** | pending |
-| PD-04 | Extra "are you sure?" before a foreclosure | Money | P1 | pending |
-| PD-05 | Channel on/off: immediate or approval? | Workflow | P2 | pending |
-| PD-06 | Lifting a block: `CARD_UNBLOCK` or the temporary route? | Workflow | P2 | pending |
-| PD-07 | Address change: one generic code or two specific ones? | Workflow | P2 | pending |
-| PD-08 | Dispute: which code does voice use by default? | Workflow | P2 | pending (intent decided) |
-| PD-09 | Supplementary card: whose name, what checks | Workflow | P2 | pending |
-| PD-10 | A short, speakable request reference | Workflow | P2 | pending |
-| PD-11 | Replacement card: may the agent quote a fee or a delivery time? | Workflow | P2 | pending |
-| PD-12 | Payment link: e-mail only, or also SMS? | Workflow | P3 | pending |
-| PD-13 | How many transactions are read out by voice | Workflow | P3 | pending |
-| PD-14 | Mention a waivable fee unprompted? | Workflow | P3 | pending |
-| PD-15 | Closing recap: spoken only, or also SMS or e-mail? | Workflow | P3 | pending |
-| PD-16 | Who reviews the Hindi and Hinglish wording | Language | P2 | pending |
-| PD-17 | The agent's grammatical gender and voice | Language | P2 | pending |
-| PD-18 | Which languages after Hindi and Hinglish, in what order | Language | P3 | pending |
-| PD-19 | How numbers, dates and references are read | Language | P3 | pending |
-| PD-20 | Bureau-reporting wording for settlements (customer communication) | Compliance | P1 | pending |
-| PD-21 | Transcript and memory retention | Compliance | P2 | pending |
-| PD-22 | The list of things the agent must never say | Compliance | P2 | pending |
-| PD-23 | Human hand-off: which teams, which hours, what outside hours | Operations | P2 | pending |
-| PD-24 | The numbers behind confirmations, retries and escalation | Operations | P3 | pending |
-| PD-25 | What the agent says to a question about a card product (not a request) | Workflow | P2 | pending |
-| PD-26 | Extra card for a relative: `ADDON_CARD` or `SUPPLEMENTARY_CARD` by default | Workflow | P2 | pending |
+| PD-01 | What a lost or stolen card's block must stop, and for how long | Risk | **P1** | **decided** |
+| PD-02 | Is DOB plus last four digits enough to act on an account? **A security decision, not a UX one** | Security and risk | **P1** | **decided** |
+| PD-03 | When does a fraud report go straight to a person? (escalation policy) | Risk | **P1** | **decided** |
+| PD-04 | Extra "are you sure?" before a foreclosure | Money | P1 | **decided** |
+| PD-05 | Channel on/off: immediate or approval? | Workflow | P2 | **decided** |
+| PD-06 | Lifting a block: `CARD_UNBLOCK` or the temporary route? | Workflow | P2 | **decided** |
+| PD-07 | Address change: one generic code or two specific ones? | Workflow | P2 | **decided** |
+| PD-08 | Dispute: which code does voice use by default? | Workflow | P2 | **decided** |
+| PD-09 | Supplementary card: whose name, what checks | Workflow | P2 | **decided** |
+| PD-10 | A short, speakable request reference | Workflow | P2 | **decided** |
+| PD-11 | Replacement card: may the agent quote a fee or a delivery time? | Workflow | P2 | **decided** |
+| PD-12 | Payment link: e-mail only, or also SMS? | Workflow | P3 | **decided** |
+| PD-13 | How many transactions are read out by voice | Workflow | P3 | **decided** |
+| PD-14 | Mention a waivable fee unprompted? | Workflow | P3 | **decided** |
+| PD-15 | Closing recap: spoken only, or also SMS or e-mail? | Workflow | P3 | **decided** |
+| PD-16 | Who reviews the Hindi and Hinglish wording | Language | P2 | **decided** |
+| PD-17 | The agent's grammatical gender and voice | Language | P2 | **decided** |
+| PD-18 | Which languages after Hindi and Hinglish, in what order | Language | P3 | **decided** |
+| PD-19 | How numbers, dates and references are read | Language | P3 | **decided** |
+| PD-20 | Bureau-reporting wording for settlements (customer communication) | Compliance | P1 | **decided** |
+| PD-21 | Transcript and memory retention | Compliance | P2 | **decided** |
+| PD-22 | The list of things the agent must never say | Compliance | P2 | **decided** |
+| PD-23 | Human hand-off: which teams, which hours, what outside hours | Operations | P2 | **decided** |
+| PD-24 | The numbers behind confirmations, retries and escalation | Operations | P3 | **decided** |
+| PD-25 | What the agent says to a question about a card product (not a request) | Workflow | P2 | **decided** |
+| PD-26 | Extra card for a relative: `ADDON_CARD` or `SUPPLEMENTARY_CARD` by default | Workflow | P2 | **decided** |
+| PD-27 | Account freeze: which code, and may it come before verification | Risk | P2 | **decided** |
+| PD-28 | Voice path: Gemini Live for inbound, or speech around the harness | Architecture | **P1** | **decided** |
+| PD-29 | General questions the coordinator answers from its own knowledge | Compliance | P2 | **decided** |
+| PD-30 | What to say when a billing-cycle change moves the open cycle | Workflow | P3 | **decided** |
 
 ---
 
@@ -62,7 +66,7 @@ agent now says only that the block is applied, never that the card cannot be use
 **Recommendation.** C, then D for stolen cards. Whatever is chosen must deny every channel a thief
 can use, and the read-back wording follows from it.
 **Owner.** Risk and product. **Blocks.** Lost/stolen wording, fraud follow-ups.
-**Decision.** _pending_
+**Decision.** A block is only a status change on the card, indefinite until the caller removes it. Unchanged. (Still true: the temporary block denies POS and e-commerce, not cash, UPI or contactless.) _(decided 2026-12-06)_
 
 ### PD-02 Is date of birth plus last four digits enough to act on an account?
 **This is a security and risk decision, to be signed off by the security/risk owner. It is not a UX or product preference.** It decides whether the platform may take an authorised action at all.
@@ -77,20 +81,20 @@ reading account data and every change, including money-moving ones.
 **Recommendation.** B before go-live; C for a closed pilot. Synthetic data makes testing possible; it
 does not show this is adequate authentication for production.
 **Owner.** Security and risk (with compliance). Not a product call. **Blocks.** Go-live, not the build.
-**Decision.** _pending_
+**Decision.** The caller is identified by any ONE of: date of birth, father's name, or the last four digits of the card (the registered mobile's last four is still accepted). Every detail given must match; 3 attempts per call and the lockout stay. Applied. Risk noted: one factor is weaker than the old two; consider requiring two for foreclosure, closure and surplus withdrawal. _(decided 2026-12-06)_
 
 ### PD-03 When does a fraud report go straight to a person?
 **Today.** The complaint specialist logs fraud and offers a card block; there is no amount
 threshold that sends a case straight to a human.
 **Options.** A. None (agent always logs). B. Above an amount, hand off. C. Always hand off fraud.
 **Recommendation.** B with a threshold from risk (suggest a figure in INR).
-**Owner.** Risk. **Blocks.** Complaint specialist (slice 3). **Decision.** _pending_
+**Owner.** Risk. **Blocks.** Complaint specialist (slice 3). **Decision.** No escalation by amount; fraud is logged as normal. Unchanged. _(decided 2026-12-06)_
 
 ### PD-04 Extra "are you sure?" before a foreclosure
 **Today.** One read-back and an explicit yes, like every change.
 **Options.** A. Keep. B. Add a second confirmation that names the amount and says it moves money now.
 **Recommendation.** B (it is irreversible and immediate). **Owner.** Product. **Blocks.** Loan
-specialist (slice 3). **Decision.** _pending_
+specialist (slice 3). **Decision.** A second, final confirmation before a foreclosure. Applied (`confirmation.final` in the spec; the loan runs only on the second yes). _(decided 2026-12-06)_
 
 ### PD-20 Bureau-reporting wording for settlements
 **Today.** The agent uses neutral wording and never states or implies credit-bureau consequences
@@ -98,7 +102,7 @@ specialist (slice 3). **Decision.** _pending_
 text.
 **Question.** What exact sentence, in English, Hindi and Hinglish, may the agent say about how a
 settlement is reported?
-**Owner.** Compliance. **Blocks.** Loan specialist (slice 3). **Decision.** _pending_
+**Owner.** Compliance. **Blocks.** Loan specialist (slice 3). **Decision.** No bureau-reporting wording. Unchanged. _(decided 2026-12-06)_
 
 ---
 
@@ -113,7 +117,7 @@ relies on maker-checker. The agent tells the caller "our team will take it up", 
 **Options.** A. Approval (fix the catalogue to NSTP; honest and consistent with the document).
 B. Immediate (add the executor; a customer turning a channel *off* is low risk, turning one *on* is
 not). C. Immediate for off, approval for on.
-**Recommendation.** C. **Owner.** Product with engineering. **Decision.** _pending_
+**Recommendation.** C. **Owner.** Product with engineering. **Decision.** A channel on/off is immediate. Applied (executes when raised; the read-back says it takes effect straight away). Limits (SET, UPDATE) still wait for approval. _(decided 2026-12-06)_
 
 ### PD-06 Lifting a block: `CARD_UNBLOCK` or the temporary route?
 **Today.** `CARD_UNBLOCK` is NSTP (4 hours, approval). `TEMP_CARD_BLOCK_UNBLOCK` with action
@@ -122,20 +126,22 @@ Route hints currently prefer the immediate route; live runs use either.
 **Options.** A. Immediate route for blocks the customer applied, `CARD_UNBLOCK` for any other
 (bank or review block). B. Always `CARD_UNBLOCK`. C. Always the immediate route.
 **Recommendation.** A (needs who applied the block, which the data has). **Owner.** Product.
-**Decision.** _pending_
+**Decision.** CARD_UNBLOCK is the only way to turn a blocked card back on. Applied (the temporary-block request is pause-only; unblock needs approval). _(decided 2026-12-06)_
 
 ### PD-07 Address change: one generic code or two specific ones?
 **Today.** `ADDRESS_CHANGE` overlaps `TEMPORARY_ADDRESS_CHANGE` and `PERMANENT_ADDRESS_CHANGE`.
+**Also found in slice 3.** The specific address codes have no cooldown policy, so a caller routed to them
+bypasses the cooldown the generic code enforces.
 **Options.** A. Voice uses only the two specific codes and the generic one is retired for voice.
 B. Keep all three. **Recommendation.** A. **Owner.** Product. **Blocks.** Servicing specialist
-(slice 3). **Decision.** _pending_
+(slice 3). **Decision.** Two address types, temporary and permanent, both changeable by the caller. Applied: the generic ADDRESS_CHANGE is retired for voice. (The cooldown gap on the specific codes remains.) _(decided 2026-12-06)_
 
 ### PD-08 Dispute: which code does voice use by default?
 **Today.** `DISPUTE_LOGGING` (a request) and `CHARGEBACK` (a complaint) overlap. You decided the
 intent: log the dispute and let the right team decide whether a chargeback is needed.
 **Options.** A. Voice always raises `DISPUTE_LOGGING`; the team may open a chargeback. B. Voice raises
 `CHARGEBACK` when the caller names an authorised debit. **Recommendation.** A (matches your decision).
-**Owner.** Disputes team to confirm. **Blocks.** Complaint specialist. **Decision.** _pending_
+**Owner.** Disputes team to confirm. **Blocks.** Complaint specialist. **Decision.** DISPUTE_LOGGING; a chargeback is the second stage of a dispute. Applied: CHARGEBACK is retired for voice. _(decided 2026-12-06)_
 
 ### PD-09 Supplementary card: whose name, what checks
 **Today.** `SUPPLEMENTARY_CARD` issues the card in the account holder's own name and ignores the
@@ -143,25 +149,25 @@ holder name and relationship the catalogue lists. `ADDON_CARD` uses the holder's
 relative. Card issue runs no KYC check on the holder.
 **Questions.** Whose name goes on a supplementary card? Is a supplementary holder KYC-checked, and
 when? **Recommendation.** The holder's own name, with KYC before issue. **Owner.** Product and
-compliance. **Decision.** _pending_
+compliance. **Decision.** A supplementary card carries the current user's name. Unchanged. _(decided 2026-12-06)_
 
 ### PD-10 A short, speakable request reference
 **Today.** The number is 14 digits (one global sequence starting 10,000,000,000,001), read in groups
 of four. Judges and callers find it long.
 **Options.** A. Keep. B. Add a short reference (for example 6 characters) alongside the number.
-**Recommendation.** B; it needs a model change. **Owner.** Product. **Decision.** _pending_
+**Recommendation.** B; it needs a model change. **Owner.** Product. **Decision.** The 14-digit number stays. Unchanged. _(decided 2026-12-06)_
 
 ### PD-11 Replacement card: may the agent quote a fee or a delivery time?
 **Today.** It quotes neither; the outcome gives the real due time. A replacement is NSTP (48 hours).
 **Options.** A. Keep. B. Quote the fee and the delivery time from program data (needs a source).
-**Recommendation.** A until fee data is available to the agent. **Owner.** Product. **Decision.** _pending_
+**Recommendation.** A until fee data is available to the agent. **Owner.** Product. **Decision.** The agent quotes a Rs 149 delivery fee and never asks about or quotes a delivery time. Applied: the fee policy is Rs 149 and the read-back states it from the policy; the fee is charged. _(decided 2026-12-06)_
 
 ### PD-12 / PD-13 / PD-14 / PD-15 Smaller workflow questions
 - **PD-12 Payment link:** e-mail only (today) or also SMS? *Rec:* also SMS. *Owner:* product.
 - **PD-13 Reading transactions:** at most three by voice and offer to send the rest? *Rec:* yes.
 - **PD-14 Waivable fee:** mention it unprompted when the caller only asks about the fee? *Default today:* no.
 - **PD-15 Closing recap:** spoken only, or also an SMS or e-mail recap? *Rec:* spoken plus SMS of the request numbers.
-**Decision.** _pending_ for each.
+**Decision.** PD-12: e-mail only. PD-13: three, then offer the rest (applied). PD-14: no. PD-15: spoken only. _(decided 2026-12-06)_
 
 ---
 
@@ -174,14 +180,43 @@ an issue workflow nobody asked for (nothing is raised without a yes). See the ro
 **Options.** A. A short approved text per card product, spoken by the agent. B. Answer only what the
 program's fee and eligibility data say, and offer to raise the request. C. Hand off to a person.
 **Recommendation.** B, with approved text from product for what data cannot answer. **Owner.**
-Product. **Decision.** _pending_
+Product. **Decision.** B: answer from fee and eligibility data, with approved text from product for what data cannot answer; otherwise a colleague. Applied through the PD-29 rule. _(decided 2026-12-06)_
 
 ### PD-26 Extra card for a relative: `ADDON_CARD` or `SUPPLEMENTARY_CARD` by default
 **Today.** Both have the same route hint ("a card for a relative"). For "an additional card for my
 wife" the live coordinator chose `ADDON_CARD` in 9 of 9 samples (three phrasings, three languages), and
 `SUPPLEMENTARY_CARD` only when the caller said "supplementary". They differ in whose name goes on the card (PD-09).
 **Options.** A. Default to one of them and say which when it matters. B. Ask the caller. **Recommendation.**
-Decide with PD-09. **Owner.** Product. **Decision.** _pending_
+Decide with PD-09. **Owner.** Product. **Decision.** ADDON_CARD by default; SUPPLEMENTARY_CARD only when the caller says supplementary. Applied (route hints). _(decided 2026-12-06)_
+
+### PD-27 Account freeze: which code, and may it come before verification
+**Today.** `ACCOUNT_BLOCK_UNBLOCK`, `ACCOUNT_TEMP_BLOCK` and `ACCOUNT_UNBLOCK` overlap. Approving an
+unblock through `ACCOUNT_BLOCK_UNBLOCK` removes every active block on the account, not only the
+customer's own freeze. The agent sheet leaves open whether a freeze may precede verification.
+**Options.** A. Voice uses `ACCOUNT_TEMP_BLOCK` and `ACCOUNT_UNBLOCK` only; unblock lifts only the
+caller's own freeze. B. Keep all three. C. Allow a freeze before verification (a safety action),
+never an unblock. **Recommendation.** A and C. **Owner.** Risk. **Decision.** No account freeze: only the card's status changes. Applied: ACCOUNT_TEMP_BLOCK, ACCOUNT_UNBLOCK and ACCOUNT_BLOCK_UNBLOCK are retired for voice. _(decided 2026-12-06)_
+
+### PD-28 Voice path: Gemini Live for inbound, or speech around the harness
+**Today.** `main` has a Gemini Live inbound agent (one model doing everything: no verification gate,
+no read-back, no exactly-once writes) and a Twilio bridge. This branch refuses live inbound until a
+voice layer exists around the harness.
+**Options.** A. Speech-to-text and text-to-speech around the harness, one turn at a time; reuse
+their Twilio bridge and audio recording; Live stays for outbound until W10. B. Keep Gemini Live for
+inbound and accept weaker controls. C. Live for audio only, with the harness deciding what to say
+and do. **Recommendation.** A (C later if latency needs it). **Owner.** Product and engineering.
+**Blocks.** Integration with `main`, W7. **Decision.** Speech around the harness (W7). Gemini Live stays for outbound until W10. _(decided 2026-12-06)_
+
+### PD-29 General questions the coordinator answers from its own knowledge
+**Today.** The coordinator answers "general" questions from the model's own knowledge. In a live run
+it invented that the bank has no physical branches.
+**Options.** A. Only from approved text; otherwise say it does not know and offer a person. B. Keep
+as is. **Recommendation.** A. **Owner.** Compliance. **Decision.** The coordinator answers only general banking concepts it is sure of; it declines questions unrelated to banking; a banking question it cannot be sure of (branches, rates, product details) goes to a colleague. Applied (coordinator rules and cases). _(decided 2026-12-06)_
+
+### PD-30 What to say when a billing-cycle change moves the open cycle
+**Today.** `BILLING_CYCLE_CHANGE` moves the open cycle's end date; the old doc said the current cycle
+is unaffected, which is false. The agent no longer says that. **Question.** What is the approved
+wording? **Owner.** Product. **Decision.** Tell the caller the effects: the new bill generation date and the new payment due date. Applied (stated after the change from the record). _(decided 2026-12-06)_
 
 ---
 
@@ -193,22 +228,22 @@ by an LLM judge, which is a signal, not the authority. Hindi is the weakest path
 **Question.** Who is the fluent reviewer, and is there a house style (formal "आप", which English
 banking words stay English)? **Recommendation.** One reviewer for the whole pack before any pilot;
 corrections go in `agents/locales/` and ship through the normal release gate.
-**Decision.** _pending_
+**Decision.** No review for now. _(decided 2026-12-06)_
 
 ### PD-17 The agent's grammatical gender and voice
 **Today.** Hindi and Hinglish phrases use the masculine ("करूँगा", "karunga").
 **Question.** Masculine, feminine, or phrased to avoid gender? This also fixes the text-to-speech voice
-in W7. **Recommendation.** Decide once, then align the packs and the voice. **Decision.** _pending_
+in W7. **Recommendation.** Decide once, then align the packs and the voice. **Decision.** Masculine. Unchanged. _(decided 2026-12-06)_
 
 ### PD-18 Which languages after Hindi and Hinglish
 **Today.** Adding a language is a locale folder plus a persona text plus a completeness check; the
 registry, prompts and detection follow with no code change (Tamil is a test fixture).
-**Question.** Which languages next, and in what order? **Decision.** _pending_
+**Question.** Which languages next, and in what order? **Decision.** Hindi and Hinglish (and English). _(decided 2026-12-06)_
 
 ### PD-19 How numbers, dates and references are read
 **Today.** Amounts in rupees with Indian grouping, never paise; dates as day and month (the year only
 when it is not this year); card digits one by one, at most four; request numbers in groups of four.
-**Question.** Confirm, or change any of these. **Decision.** _pending_
+**Question.** Confirm, or change any of these. **Decision.** Numbers and dates are read in English/Hinglish. Applied: numerals stay digits and Hindi dates use English month names; the voice (W7) reads them in English. _(decided 2026-12-06)_
 
 ---
 
@@ -218,12 +253,12 @@ when it is not this year); card digits one by one, at most four; request numbers
 **Today.** Transcripts, tool calls and traces are kept 90 days (masked), then purged; sessions,
 outcomes and records are kept. No audio is stored. Customer memory (preferred language, open topics)
 has per-item expiry. **Question.** Is 90 days right, and who may read transcripts? **Owner.**
-Compliance. **Decision.** _pending_
+Compliance. **Decision.** 90 days is fine. _(decided 2026-12-06)_
 
 ### PD-22 The things the agent must never say
 **Today.** Checked on every eval reply: credit-bureau or score consequences, guarantees, promised
 outcomes ("will be approved"), certainty claims ("100%"), a completion claim with no record, personal
-data read back. **Question.** Add, remove or reword any? **Owner.** Compliance. **Decision.** _pending_
+data read back. **Question.** Add, remove or reword any? **Owner.** Compliance. **Decision.** What is implemented is fine. _(decided 2026-12-06)_
 
 ---
 
@@ -233,12 +268,12 @@ data read back. **Question.** Add, remove or reword any? **Owner.** Compliance. 
 **Today.** The agent can hand a call to a person with a reason and a target team (card, loan, disputes,
 collections, service quality). Nothing defines hours, queues or what the caller hears outside hours.
 **Question.** Which teams exist for voice, their hours, and the outside-hours message.
-**Owner.** Operations. **Decision.** _pending_
+**Owner.** Operations. **Decision.** Hand-off is a placeholder: tell the caller they are being handed off. Unchanged. _(decided 2026-12-06)_
 
 ### PD-24 The numbers behind confirmations, retries and escalation
 **Today.** A read-back stays valid 120 seconds; a request gets at most 8 turns; two model failures in
 a row escalate; a turn has a 15-second budget. **Question.** Confirm or change. **Owner.** Product.
-**Decision.** _pending_
+**Decision.** Confirmed as they are. _(decided 2026-12-06)_
 
 ---
 

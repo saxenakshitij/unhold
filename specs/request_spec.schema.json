@@ -25,6 +25,10 @@
       "pattern": "^[a-z][a-z0-9_]+$",
       "description": "Same-owner requests the coordinator cannot reliably tell apart. It names the group's lead; the specialist, which has every member's spec, picks the exact code."
     },
+    "retired_for_voice": {
+      "type": "boolean",
+      "description": "A product decision: this request is not available by voice. It is not offered to the coordinator, the specialist is not told about it and the tool checkpoint refuses it."
+    },
     "route_lead": {
       "type": "boolean",
       "description": "This member is the one the coordinator names for the whole group."
@@ -273,12 +277,17 @@
               },
               "render": {
                 "type": "string",
-                "pattern": "^(text|amount|date|digits|card|card_or_all|percent|number|enum|effect|onoff|term:[a-z_]+)$"
+                "pattern": "^(text|amount|date|digits|card|card_or_all|percent|number|enum|effect|onoff|term:[a-z_]+|fee:[A-Z_]+)$"
               }
             }
           }
         },
-        "variants": {
+        "final": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]+$",
+      "description": "A phrase key asked once more after the first yes, for an irreversible request; the request runs only on the second yes."
+    },
+    "variants": {
           "type": "array",
           "minItems": 2,
           "description": "Several read-back wordings for one code. The first variant whose condition holds is used; the last has no condition and is the default. The template key is TEMPLATE_SUFFIX.",

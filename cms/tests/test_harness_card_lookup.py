@@ -265,17 +265,16 @@ def test_a_model_that_fills_the_card_digits_into_the_verification_does_not_hide_
     assert res.state == "CONFIRMING" and lookups(world.sid)[0].arguments["last4"] == "4242"
 
 
-def test_digits_alone_in_a_request_are_not_verification_and_the_card_is_kept(world):
-    """Live defect (Hindi): the coordinator labelled "card ending 4242", said with no date of
-    birth, as card_last4 verification. The sentence was then redacted, the digits were lost, and the
-    caller was asked for them again after verifying. Digits without a date of birth are the card."""
+def test_digits_alone_in_a_request_verify_the_caller_and_are_also_the_card(world):
+    """Live defect (Hindi): "card ending 4242", said with no date of birth, was labelled card_last4
+    verification, the sentence was redacted and the digits were lost, so the caller was asked for
+    them again. The digits verify the caller (PD-02) and still name the card; the sentence stays."""
     engine = ScriptedEngine([coord(intents=["CARD_BLOCK"], verification={"card_last4": "4242"}),
-                             coord(verification=verify_details()), block_script(world)])
-    first = run(world, engine, "I lost my card, it ends 4242")
-    assert first.state == "VERIFYING"
+                             block_script(world)])
+    res = run(world, engine, "I lost my card, it ends 4242")
     assert "I lost my card, it ends 4242" in [t.text for t in turns(world.sid)]    # not redacted
-    res = run(world, engine, f"my date of birth is {DOB} and my mobile ends {MOBILE_LAST4}")
     assert res.state == "CONFIRMING" and lookups(world.sid)[0].arguments["last4"] == "4242"
+    assert session_row(world.sid).verified_at is not None
 
 
 def _blocked_with_replacement_offered(world):

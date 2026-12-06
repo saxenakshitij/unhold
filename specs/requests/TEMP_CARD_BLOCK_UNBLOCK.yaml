@@ -1,16 +1,15 @@
 code: TEMP_CARD_BLOCK_UNBLOCK
 kind: request
 version: 1
-route_hint: pause the card, or turn it back on, including a block the customer made themselves; immediate
-intent: Pause a card so it can be switched back on later, or switch a paused card back on.
+route_hint: pause the card for a while (to turn a blocked card back on use CARD_UNBLOCK); immediate
+intent: Pause a card so it can be switched back on later. Turning a blocked card back on is CARD_UNBLOCK (product decision PD-06).
 journeys:
 - card.pause_or_mistake
 - card.unknown_card
 preconditions:
   verification: required
   account:
-  - to pause, the card is not already blocked
-  - to turn back on, the card has a block to lift
+  - the card is not already blocked
 required:
 - field: card_id
   type: record_id
@@ -20,9 +19,8 @@ required:
   type: enum
   values:
   - BLOCK
-  - UNBLOCK
   source: caller
-  ask: Do you want to pause the card, or turn it back on?
+  ask: Do you want to pause the card?
 - field: reason
   target: reason
   type: text
@@ -48,14 +46,11 @@ decision_rules:
   then: proceed
   note: Action BLOCK.
 - when: the caller wants a paused or wrongly blocked card turned back on
-  then: proceed
-  note: Action UNBLOCK.
+  then: hand_off
+  note: Not this request. Raise CARD_UNBLOCK instead (product decision PD-06); it waits for approval.
 - when: the card is already blocked and the caller wants it paused
   then: explain
   note: Finish with status DENIED and say it is already blocked.
-- when: the card has no block and the caller wants it turned back on
-  then: explain
-  note: Finish with status DENIED and say there is nothing to lift.
 - when: the card is lost or stolen
   then: offer
   note: Use CARD_BLOCK, not a pause.
@@ -82,17 +77,12 @@ outcomes:
   denied: REFUSED
   failed: FAILED
   escalation: HANDOFF
-follow_up: A pause takes effect at once and can be undone by asking again.
+follow_up: A pause takes effect at once; turning the card back on is a separate request that waits for approval.
 examples:
   valid:
   - parameters:
       card_id: '{card_id}'
       action: BLOCK
-  - parameters:
-      card_id: '{card_id}'
-      action: UNBLOCK
-    setup:
-    - card_blocked
   invalid:
   - parameters:
       card_id: '{card_id}'

@@ -28,6 +28,7 @@ class Persona(_Strict):
     mobile: str = "9999999999"
     card_last4: str = "4242"
     name: str = "Test User"
+    father_name: str = "Rajesh Sharma"
 
 
 class Turn(_Strict):

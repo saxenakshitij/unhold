@@ -2,7 +2,6 @@
 bank account, an account with something owed, a closed account, a freeze already in place."""
 from __future__ import annotations
 
-from sqlalchemy import select
 
 from cms.core.ids import new
 from cms.models import Account, BeneficiaryBankAccount, Customer

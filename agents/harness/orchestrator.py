@@ -23,7 +23,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
 from sqlalchemy import select
@@ -340,10 +340,10 @@ class _Turn:
                 return None
             # never keep what the caller spoke for verification
             spoken = out.verification
-            # Verification needs the date of birth. Four digits alone, in a request ("my card
-            # ending 4242"), are the card the caller means: keep the sentence, and the digits as a
-            # lookup key (a live model labelled them card_last4 and the card was lost to redaction)
-            if spoken and spoken.dob:
+            # An identity fact (date of birth, father's name) is never kept or shown. Four digits
+            # alone, in a request ("my card ending 4242"), also verify the caller (PD-02) but are
+            # the card the caller means: keep the sentence and the digits as a lookup key
+            if spoken and (spoken.dob or spoken.father_name):
                 self.redact_customer_turn = True
                 # only digits actually in this sentence: a model may fill card_last4 from an
                 # earlier turn, and that must not hide the card the caller named before
@@ -399,7 +399,7 @@ class _Turn:
         ctx = await self._ctx(COORDINATOR)
         out = await asyncio.to_thread(
             _call_tool, REGISTRY["verify_caller"].wrapped, ctx, details.dob or "",
-            details.card_last4 or "", details.mobile_last4 or "")
+            details.card_last4 or "", details.mobile_last4 or "", details.father_name or "")
         return out
 
     # -- evidence -----------------------------------------------------------------------------
@@ -750,12 +750,26 @@ class _Turn:
             self.reply_with(say("FAILED", mode), State.LISTENING)
 
     # -- confirmation ----------------------------------------------------------------------------------
+    def _final_phrase(self) -> str | None:
+        """The extra "are you sure?" a spec asks for before an irreversible request (PD-04)."""
+        code = (self.active.get("task") or {}).get("code") or ""
+        spec = request_specs.get(code)
+        return ((spec.get("confirmation") or {}).get("final") if spec else None) or None
+
     async def confirmed(self, conf: dict[str, Any]) -> None:
         mode = self.language
         if not self.verified:                      # verification lapsed; the confirmation stays
             self.move(State.VERIFYING)
             self.reply_with(say("ASK_VERIFY", mode), State.VERIFYING)
             raise _Done()
+        final = self._final_phrase()
+        if final and self.active.get("final_ask") != conf["id"]:
+            # the first yes is not enough: ask once more, execute only on the second
+            self.active["final_ask"] = conf["id"]
+            self.reply_with(say(final, mode), State.CONFIRMING)
+            self.confirmation = {"confirmation_id": conf["id"], "read_back": say(final, mode)}
+            return
+        self.active.pop("final_ask", None)
         if conf["status"] == "PENDING":
             try:
                 await _db(lambda s: ConfirmationService(s).confirm(self.vs_id, conf["id"],
@@ -936,7 +950,9 @@ class _Turn:
                     self.reply_with(say("CANCELLED", mode), State.LISTENING)
                     return
                 self.reply_with(say("CONFIRM_AGAIN", mode), State.CONFIRMING)
-                self.confirmation = {"confirmation_id": conf["id"], "read_back": conf["read_back"]}
+                asked = say(self._final_phrase(), mode) if (
+                    self._final_phrase() and self.active.get("final_ask") == conf["id"]) else conf["read_back"]
+                self.confirmation = {"confirmation_id": conf["id"], "read_back": asked}
                 return
             await _db(lambda s: ConfirmationService(s).cancel(self.vs_id, reason="topic changed"))
         elif task and task.get("status") == "NEEDS_CONFIRMATION":
@@ -999,11 +1015,12 @@ class _Turn:
         await self.route(target, continuing=continuing, prefix=prefix)
 
     async def try_verify(self, coord: contracts.CoordinatorOut) -> str:
-        """Verify the caller if they gave complete details *this utterance*, whether or not a
-        request is waiting. Returns a short spoken prefix on success. Partial details are
-        ignored (the caller is asked for both together): nothing is held between turns."""
+        """Verify the caller if they gave an identifying detail *this utterance* (any one of the
+        date of birth, the father's name, the last four digits of a card; PD-02), whether or not a
+        request is waiting. Returns a short spoken prefix on success. Nothing is held between turns."""
         details = coord.verification
-        if not (details and details.dob and (details.card_last4 or details.mobile_last4)):
+        if not (details and (details.dob or details.father_name or details.card_last4
+                             or details.mobile_last4)):
             return ""
         self.move(State.VERIFYING)
         outcome = await self.verify(details)
@@ -1052,7 +1069,17 @@ def _request_facts(db, sr_id: str | None) -> dict[str, Any]:
     if sr is None:
         return {}
     entry = BY_CODE.get(sr.catalogue_code or "")
-    return {"number": sr.request_number, "code": sr.catalogue_code,
+    cycle = {}
+    payload = sr.response_payload or {}
+    if sr.catalogue_code == "BILLING_CYCLE_CHANGE" and payload.get("new_period_end"):
+        # the effect the caller is told (PD-30): the new bill date and the payment due date after it
+        from cms.models import Account
+
+        bill = date.fromisoformat(str(payload["new_period_end"])[:10])
+        account = db.get(Account, sr.account_id)
+        cycle = {"bill_date": bill,
+                 "due_date": bill + timedelta(days=int(getattr(account, "interest_free_days", 0) or 0))}
+    return {**cycle, "number": sr.request_number, "code": sr.catalogue_code,
             "variant": readback.variant_suffix(sr.catalogue_code or "", sr.parameters),
             "action": entry.name if entry else sr.subject,
             "status": sr.service_request_status, "workflow": sr.workflow_type,
@@ -1068,7 +1095,13 @@ def _outcome_sentence(facts: dict[str, Any], mode: str) -> str:
     action = name or say("YOUR_REQUEST", mode)
     ref = locale.reference(facts.get("number") or "", mode) if facts.get("number") else ""
     if facts.get("status") in ("RESOLVED", "EXECUTED", "CLOSED", "APPROVED"):
-        return say("DONE_ACTION", mode, action=action, ref=ref)
+        done = say("DONE_ACTION", mode, action=action, ref=ref)
+        if facts.get("bill_date") and facts.get("due_date"):
+            today = datetime.now(timezone.utc).date()
+            done += " " + say("BILLING_CYCLE_EFFECT", mode,
+                              bill=locale.spoken_date(facts["bill_date"], mode, today=today),
+                              due=locale.spoken_date(facts["due_date"], mode, today=today))
+        return done
     # waiting for approval says so; a request that is only open with our team says that
     approval = facts.get("status") == "PENDING_APPROVAL"
     due = facts.get("due")

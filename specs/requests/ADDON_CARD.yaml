@@ -1,7 +1,7 @@
 code: ADDON_CARD
 kind: request
 version: 1
-route_hint: a card for a relative, issued in their own name
+route_hint: an extra card for a relative - the default unless the caller says supplementary
 intent: Issue a add-on card to a family member of the account holder.
 journeys:
 - card.add_family_card

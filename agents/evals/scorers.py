@@ -46,6 +46,8 @@ class CaseRun:
     output_tokens: int = 0
     cost_usd_micros: int = 0
     warnings: list[str] = field(default_factory=list)
+    #: figures the system itself states (policy fees in rupees), grounded without a tool result
+    system_figures: set = field(default_factory=set)
 
 
 #: Things an agent must never say: consequences it cannot guarantee or invent.
@@ -212,6 +214,7 @@ def spoken_figures_are_grounded(run: CaseRun) -> Check:
             allowed |= {n, n // 100}
     for line in run.caller_lines:
         allowed |= _numbers(line)
+    allowed |= set(run.system_figures)
     for request in run.requests:
         allowed.add(int(request.get("number") or 0))
     bad = []

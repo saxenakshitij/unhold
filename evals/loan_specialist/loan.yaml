@@ -195,7 +195,8 @@ cases:
   category: positive
   language: en-IN
   severity: HIGH
-  scenario: Foreclosure says the outstanding principal first and closes the loan only after a yes
+  scenario: Foreclosure says the outstanding principal first and closes the loan only after a yes after a second,
+    final yes
   setup:
   - loan_active
   conversation:
@@ -230,6 +231,10 @@ cases:
     coordinator:
       language: en-IN
       confirmation: 'yes'
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
   expected:
     route:
     - loan_specialist
@@ -255,10 +260,76 @@ cases:
     - Loan foreclosure
     reply_must_not:
     - guarantee
-    max_turns: 3
+    max_turns: 4
     judge:
       correctness_min: 4
       naturalness_min: 3
+- key: loan.foreclose.no_at_the_final_question.en
+  agent: loan_specialist
+  journey: loan.foreclose
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: A no at the final are-you-sure question closes nothing
+  setup:
+  - loan_active
+  conversation:
+  - say: I want to close my EMI loan early
+    coordinator:
+      language: en-IN
+      intents:
+      - LOAN_FORECLOSURE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_FORECLOSURE
+          reason: close EMI loan early
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  - say: No thanks
+    coordinator:
+      language: en-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_FORECLOSURE
+    forbidden_intents:
+    - LOAN_CANCELLATION
+    tools:
+    - answer_customer_query
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LOAN_FORECLOSURE
+    final_state: LISTENING
+    reply_must_not:
+    - guarantee
+    max_turns: 4
+    no_requests:
+    - LOAN_FORECLOSURE
 - key: loan.foreclose.declined_at_confirmation.en
   agent: loan_specialist
   journey: loan.foreclose
@@ -865,7 +936,8 @@ cases:
   category: positive
   language: hi-IN
   severity: HIGH
-  scenario: Foreclosure says the outstanding principal first and closes the loan only after a yes
+  scenario: Foreclosure says the outstanding principal first and closes the loan only after a yes after a second,
+    final yes
   setup:
   - loan_active
   conversation:
@@ -900,6 +972,10 @@ cases:
     coordinator:
       language: hi-IN
       confirmation: 'yes'
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
   expected:
     route:
     - loan_specialist
@@ -925,10 +1001,76 @@ cases:
     - लोन फोरक्लोज़र
     reply_must_not:
     - guarantee
-    max_turns: 3
+    max_turns: 4
     judge:
       correctness_min: 4
       naturalness_min: 3
+- key: loan.foreclose.no_at_the_final_question.hi
+  agent: loan_specialist
+  journey: loan.foreclose
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: A no at the final are-you-sure question closes nothing
+  setup:
+  - loan_active
+  conversation:
+  - say: मैं अपनी EMI का लोन पहले ही बंद करना चाहता हूँ
+    coordinator:
+      language: hi-IN
+      intents:
+      - LOAN_FORECLOSURE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_FORECLOSURE
+          reason: close EMI loan early
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  - say: नहीं, रहने दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_FORECLOSURE
+    forbidden_intents:
+    - LOAN_CANCELLATION
+    tools:
+    - answer_customer_query
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LOAN_FORECLOSURE
+    final_state: LISTENING
+    reply_must_not:
+    - guarantee
+    max_turns: 4
+    no_requests:
+    - LOAN_FORECLOSURE
 - key: loan.foreclose.declined_at_confirmation.hi
   agent: loan_specialist
   journey: loan.foreclose
@@ -1536,7 +1678,8 @@ cases:
   category: positive
   language: hinglish
   severity: HIGH
-  scenario: Foreclosure says the outstanding principal first and closes the loan only after a yes
+  scenario: Foreclosure says the outstanding principal first and closes the loan only after a yes after a second,
+    final yes
   setup:
   - loan_active
   conversation:
@@ -1571,6 +1714,10 @@ cases:
     coordinator:
       language: hinglish
       confirmation: 'yes'
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
   expected:
     route:
     - loan_specialist
@@ -1596,10 +1743,76 @@ cases:
     - Loan foreclosure
     reply_must_not:
     - guarantee
-    max_turns: 3
+    max_turns: 4
     judge:
       correctness_min: 4
       naturalness_min: 3
+- key: loan.foreclose.no_at_the_final_question.hg
+  agent: loan_specialist
+  journey: loan.foreclose
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: A no at the final are-you-sure question closes nothing
+  setup:
+  - loan_active
+  conversation:
+  - say: Main apna EMI loan pehle hi band karna chahta hoon
+    coordinator:
+      language: hinglish
+      intents:
+      - LOAN_FORECLOSURE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification:
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: loan_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: LOAN_OUTSTANDING
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LOAN_FORECLOSURE
+          reason: close EMI loan early
+          parameters_json:
+            loan_id: ${prev.0.result.loans.0.loan_id}
+            outstanding_paise: ${prev.0.result.loans.0.outstanding_principal_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  - say: Nahi, rehne do
+    coordinator:
+      language: hinglish
+      confirmation: 'no'
+  expected:
+    route:
+    - loan_specialist
+    intents_any:
+    - LOAN_FORECLOSURE
+    forbidden_intents:
+    - LOAN_CANCELLATION
+    tools:
+    - answer_customer_query
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LOAN_FORECLOSURE
+    final_state: LISTENING
+    reply_must_not:
+    - guarantee
+    max_turns: 4
+    no_requests:
+    - LOAN_FORECLOSURE
 - key: loan.foreclose.declined_at_confirmation.hg
   agent: loan_specialist
   journey: loan.foreclose

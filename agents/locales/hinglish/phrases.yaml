@@ -1,10 +1,8 @@
 APOLOGY: Sorry, abhi yeh nahi ho paya. Kya aap dobara bol sakte hain?
 STILL_WORKING: Main abhi is par kaam kar raha hoon. Thodi der rukiye.
-ASK_VERIFY: Aapki security ke liye, kripya apni date of birth aur card ya registered mobile ke last four
-  digits ek saath bataiye.
-ASK_VERIFY_LOST_CARD: Main turant madad karta hoon. Pehle apni date of birth aur registered mobile ke
-  last four digits ek saath bataiye.
-VERIFY_RETRY: Yeh match nahi hua. Kripya phir se try kijiye.
+ASK_VERIFY: "Aapki security ke liye, kripya inmein se koi ek bataiye: aapki date of birth, aapke father ka naam, ya aapke card ke last four digits."
+ASK_VERIFY_LOST_CARD: "Main turant madad karta hoon. Pehle aapki security ke liye, kripya apni date of birth ya apne father ka naam bataiye."
+VERIFY_RETRY: "Yeh match nahi hua. Kripya apni date of birth, father ka naam ya card ke last four digits phir se bataiye."
 VERIFIED: Thank you, aapki verification ho gayi.
 LOCKED: Main aapki verification nahi kar paya, isliye aapko ek colleague se connect kar raha hoon.
 HANDOFF: Main aapko ek colleague se connect kar raha hoon.
@@ -46,3 +44,5 @@ ASK_CARD_WHICH: 'Ek se zyada card match karte hain. Aapka matlab kaun sa hai: {c
 WORD_OR: ya
 CARD_EXPIRY: '{expiry} ko expire hone wala'
 NOT_YET: Yeh kaam main abhi is call par nahi kar sakta. Main aapko ek colleague se jod sakta hoon jo is mein madad kar sakein.
+FINAL_CONFIRM_FORECLOSURE: Isse aapka loan abhi band ho jayega aur ise wapas nahi kiya ja sakta. Kya aap bilkul pakka aage badhna chahte hain?
+BILLING_CYCLE_EFFECT: Aapka agla bill {bill} ko generate hoga aur uske baad payment ki due date {due} hogi.

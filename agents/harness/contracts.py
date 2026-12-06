@@ -27,6 +27,7 @@ class Intent(BaseModel):
 class Verification(BaseModel):
     """Details the caller just spoke, extracted raw. Never stored or traced."""
     dob: str | None = None
+    father_name: str | None = None
     card_last4: str | None = None
     mobile_last4: str | None = None
 

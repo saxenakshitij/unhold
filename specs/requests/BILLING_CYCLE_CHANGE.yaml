@@ -39,7 +39,7 @@ decision_rules:
   note: Never work out a date yourself. The outcome after the change gives the real date.
 - when: the caller asks whether the current cycle or bill changes
   then: explain
-  note: Do not say it is unaffected. Say the outcome will give the new statement date.
+  note: Do not say it is unaffected. The outcome tells the caller the new bill date and the payment due date (PD-30).
 - when: the caller only wants to know the current statement or due date
   then: offer
   note: That is a question for the query specialist, not a change.
@@ -61,7 +61,7 @@ outcomes:
   denied: REFUSED
   failed: FAILED
   escalation: HANDOFF
-follow_up: The statement date moves straight away; the outcome reports the new date from the record.
+follow_up: The bill date moves straight away; the outcome reports the new bill date and the new payment due date from the record.
 examples:
   valid:
   - parameters:

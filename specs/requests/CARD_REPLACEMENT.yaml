@@ -48,15 +48,20 @@ decision_rules:
 - when: the card has already been replaced
   then: explain
   note: Finish with status DENIED and say a replacement already exists.
-- when: the caller asks about fees or delivery
+- when: the caller asks about the fee
   then: explain
-  note: 'Quote none: say the team confirms and that the outcome gives the expected time.'
+  note: The read-back states the delivery fee the program charges (product decision PD-11); do not quote any other figure.
+- when: the caller asks about delivery time
+  then: explain
+  note: Never ask about or quote a delivery time; say the team confirms it.
 confirmation:
   template: CARD_REPLACEMENT
   args:
     card:
       field: card_id
       render: card
+    fee:
+      render: fee:CARD_REPLACEMENT_FEE
     effect:
       render: effect
 execution:

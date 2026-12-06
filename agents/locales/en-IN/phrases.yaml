@@ -1,10 +1,8 @@
 APOLOGY: Sorry, I could not do that just now. Could you say that again?
 STILL_WORKING: I am still working on that. Please give me a moment.
-ASK_VERIFY: For your security, please tell me your date of birth and the last four digits of your card
-  or your registered mobile number, together.
-ASK_VERIFY_LOST_CARD: I will help with that right away. First, please tell me your date of birth and the
-  last four digits of your registered mobile number, together.
-VERIFY_RETRY: That did not match. Please try again.
+ASK_VERIFY: "For your security, please tell me any one of these: your date of birth, your father's name, or the last four digits of your card."
+ASK_VERIFY_LOST_CARD: "I will help with that right away. First, for your security, please tell me your date of birth or your father's name."
+VERIFY_RETRY: "That did not match. Please try again with your date of birth, your father's name or the last four digits of your card."
 VERIFIED: Thank you, you are verified.
 LOCKED: I could not verify you, so I am connecting you to a colleague who can help.
 HANDOFF: I am connecting you to a colleague who can help with this.
@@ -47,3 +45,5 @@ ASK_CARD_WHICH: 'More than one card matches. Which one do you mean: {cards}?'
 WORD_OR: or
 CARD_EXPIRY: expiring {expiry}
 NOT_YET: I cannot do that on this call yet. I can connect you to a colleague who can help.
+FINAL_CONFIRM_FORECLOSURE: This will close your loan now and it cannot be undone. Are you absolutely sure you want to go ahead?
+BILLING_CYCLE_EFFECT: Your next bill will be generated on {bill} and the payment will then be due on {due}.

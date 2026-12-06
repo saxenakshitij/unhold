@@ -53,6 +53,16 @@ def _last4(value: str | None) -> str:
     return re.sub(r"\D", "", value or "")[-4:]
 
 
+def _name_matches(spoken: str, stored: str | None) -> bool:
+    """A name the caller says against the one on file: letters only, case ignored, every spoken
+    word must be one of the stored words (so a first name alone is accepted, a wrong one is not)."""
+    def words(value: str | None) -> list[str]:
+        return [w for w in re.sub(r"[^a-z\s]", " ", (value or "").lower()).split() if len(w) >= 2]
+
+    spoken_words, stored_words = words(spoken), words(stored)
+    return bool(spoken_words and stored_words) and all(w in stored_words for w in spoken_words)
+
+
 def _same(a: str, b: str) -> bool:
     return bool(a) and bool(b) and hmac.compare_digest(a.encode(), b.encode())
 
@@ -114,9 +124,9 @@ class VerificationService:
                    AgentToolCall.started_at >= since)) or 0
 
     # -- the attempt ----------------------------------------------------------
-    def attempt(self, voice_session_id: str, account_id: str, *, dob: Any,
+    def attempt(self, voice_session_id: str, account_id: str, *, dob: Any = None,
                 card_last4: str | None = None, mobile_last4: str | None = None,
-                agent_code: str = "coordinator", now: datetime | None = None) -> dict[str, Any]:
+                father_name: str | None = None, agent_code: str = "coordinator", now: datetime | None = None) -> dict[str, Any]:
         now = now or datetime.now(timezone.utc)
         vs = self._voice_session(voice_session_id)
 
@@ -132,7 +142,7 @@ class VerificationService:
                                {"verified": False, "locked": True, "attempts_left": 0,
                                 "reason": "COOLDOWN"})
 
-        method = self._match(account_id, dob, card_last4, mobile_last4)
+        method = self._match(account_id, dob, card_last4, mobile_last4, father_name)
         if method is None:
             vs.verification_attempts = (vs.verification_attempts or 0) + 1
             left = max(0, settings.verification_max_attempts - vs.verification_attempts)
@@ -147,24 +157,28 @@ class VerificationService:
                            {"verified": True, "locked": False, "method": method})
 
     def _match(self, account_id: str, dob: Any, card_last4: str | None,
-               mobile_last4: str | None) -> str | None:
-        """The method that matched, or None. Compares all fields even after a miss."""
+               mobile_last4: str | None, father_name: str | None = None) -> str | None:
+        """The method that matched, or None. Product decision PD-02: any ONE of the date of birth,
+        the father's name or the last four digits of a card (or of the registered mobile) identifies
+        the caller. Every detail the caller gave must match; one that does not is a miss. All are
+        compared even after a miss, so timing says nothing."""
         account = self.session.get(Account, account_id)
         customer = self.session.get(Customer, account.customer_id) if account else None
         if customer is None:
             return None
-        dob_ok = customer.customer_dob is not None and _as_date(dob) == customer.customer_dob
-        card_ok = False
+        given: dict[str, bool] = {}
+        if dob not in (None, ""):
+            given["DOB"] = customer.customer_dob is not None and _as_date(dob) == customer.customer_dob
+        if father_name and father_name.strip():
+            given["FATHER_NAME"] = _name_matches(father_name, customer.customer_father_name)
         if card_last4:
             wanted = _last4(card_last4)
             cards = self.session.scalars(select(Card).where(Card.account_id == account_id))
-            card_ok = any(_same(wanted, c.card_last_four_digits) for c in cards)
-        mobile_ok = bool(mobile_last4) and _same(_last4(mobile_last4),
-                                                 _last4(customer.customer_mobile_number))
-        if dob_ok and card_ok:
-            return "DOB+CARD_LAST4"
-        if dob_ok and mobile_ok:
-            return "DOB+MOBILE_LAST4"
+            given["CARD_LAST4"] = any(_same(wanted, c.card_last_four_digits) for c in cards)
+        if mobile_last4:
+            given["MOBILE_LAST4"] = _same(_last4(mobile_last4), _last4(customer.customer_mobile_number))
+        if given and all(given.values()):
+            return "+".join(given)
         return None
 
     def _trace(self, vs: VoiceSession, agent_code: str, status: str,

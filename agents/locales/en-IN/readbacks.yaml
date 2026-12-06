@@ -3,7 +3,7 @@ CARD_UNBLOCK: I will ask for the block on {card} to be lifted. {effect} Shall I 
 TEMP_CARD_BLOCK_UNBLOCK_BLOCK: I will pause {card}, so it cannot be used until you turn it back on. {effect} Shall I go ahead?
 TEMP_CARD_BLOCK_UNBLOCK_UNBLOCK: I will turn {card} back on. {effect} Shall I go ahead?
 PERM_CARD_BLOCK_UNBLOCK: I will block {card} permanently. This cannot be undone. {effect} Shall I go ahead?
-CARD_REPLACEMENT: I will order a replacement for {card}. The old card is retired once the new one is issued. {effect} Shall I go ahead?
+CARD_REPLACEMENT: I will order a replacement for {card}. A delivery fee of {fee} applies. The old card is retired once the new one is issued. {effect} Shall I go ahead?
 CARD_ACTIVATION: I will activate {card}. {effect} Shall I go ahead?
 CARD_PIN_RESET: I will send a link to your registered mobile so you can set a new PIN for {card}. Shall I go ahead?
 CARD_UPGRADE_TO: I will raise a request to upgrade {card} to the {variant} variant. {effect} Shall I go ahead?
@@ -11,7 +11,7 @@ CARD_UPGRADE_NEXT: I will raise a request to upgrade {card} to the next variant.
 SUPPLEMENTARY_CARD: I will raise a request for a supplementary card for {name}, your {relationship}. {effect} Shall I go ahead?
 ADDON_CARD: I will raise a request for an add-on card for {name}, your {relationship}. {effect} Shall I go ahead?
 DOMESTIC_INTL_USAGE: I will switch {scope} usage {state} on {cards}. {effect} Shall I go ahead?
-CHANNEL_LIMIT_TOGGLE: I will raise a request to switch {channel} {state}. Shall I go ahead?
+CHANNEL_LIMIT_TOGGLE: I will switch {channel} {state}. {effect} Shall I go ahead?
 CHANNEL_LIMIT_SET: I will raise a request to set the {channel} limit to {per} per transaction and {daily} a day. {effect} Shall I go ahead?
 UPI_HANDLE_TOGGLE: I will switch UPI on your credit line {state}. {effect} Shall I go ahead?
 CHANNEL_LIMIT_UPDATE: I will raise a request to switch {channel} {state}, with limits of {per} per transaction and {daily} a day. {effect} Shall I go ahead?

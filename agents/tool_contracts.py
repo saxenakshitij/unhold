@@ -152,10 +152,11 @@ TOOL_CONTRACTS: tuple[ToolContractDef, ...] = (
         side_effects=True, idempotent=True, timeout_ms=3000, requires_verification=False),
     # -- session and cards (W3) ---------------------------------------------
     ToolContractDef(
-        name="verify_caller", category="SESSION", version=2, self_traced=True,
-        description="Verify the caller with date of birth and the last four digits of "
-                    "a card or of the registered mobile. Three attempts per call.",
-        input_schema=_obj(["dob"], dob={"type": "string", "format": "date"},
+        name="verify_caller", category="SESSION", version=3, self_traced=True,
+        description="Verify the caller with any ONE of: date of birth, the father's name, or the "
+                    "last four digits of a card or of the registered mobile. Every detail given "
+                    "must match. Three attempts per call.",
+        input_schema=_obj([], dob={"type": "string", "format": "date"}, father_name=_STR,
                           card_last4=_STR, mobile_last4=_STR),
         output_schema={"type": "object", "required": ["verified"],
                        "properties": {"verified": {"type": "boolean"},

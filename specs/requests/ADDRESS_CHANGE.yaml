@@ -1,7 +1,7 @@
 code: ADDRESS_CHANGE
 kind: request
-version: 1
-route_hint: update the address when the caller does not say temporary or permanent
+version: 2
+retired_for_voice: true
 intent: Update the correspondence address on the account when the caller does not say whether it is temporary or permanent,
   after the policy check on how often an address may change.
 journeys:
@@ -111,3 +111,4 @@ examples:
       city: Pune
       state: Maharashtra
       pincode: '411001'
+# Retired for voice - PD-07: voice offers the temporary and the permanent address change only.

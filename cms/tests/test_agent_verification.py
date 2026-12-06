@@ -61,9 +61,9 @@ def test_dob_and_mobile_last_four_also_verify(session, acct):
     ("1991-04-12", "4242", None),        # wrong DOB
     ("1990-04-12", "0000", None),        # wrong card digits
     ("1990-04-12", None, "0000"),        # wrong mobile digits
-    ("1990-04-12", None, None),          # DOB alone is not enough
-    (None, "4242", None),                # digits alone are not enough
-    ("not a date", "4242", None),
+    ("not a date", None, None),          # one wrong detail alone
+    ("not a date", "4242", None),        # a right detail does not rescue a wrong one
+    (None, None, None),                  # nothing given
 ])
 def test_any_mismatch_fails_without_saying_which_part(session, acct, dob, card, mobile):
     vs = _call(session, acct)
@@ -190,3 +190,41 @@ def test_a_simulated_account_can_be_given_a_dob_so_a_persona_can_verify(client):
             vs.voice_session_id, account.account_id, dob="1988-03-09",
             card_last4=card.card_last_four_digits)
         assert out["verified"] is True
+
+
+# ---- product decision PD-02: any ONE of the date of birth, the father's name, the card's last four ----
+@pytest.mark.parametrize("given,method", [
+    ({"dob": "1990-04-12"}, "DOB"),
+    ({"card_last4": "4242"}, "CARD_LAST4"),
+    ({"father_name": "rajesh"}, "FATHER_NAME"),            # a first name, any case
+    ({"father_name": "Rajesh Mehta"}, "FATHER_NAME"),
+    ({"dob": "1990-04-12", "father_name": "Rajesh Mehta"}, "DOB+FATHER_NAME"),
+])
+def test_any_one_identifying_detail_verifies_the_caller(session, acct, given, method):
+    acct["customer"].customer_father_name = "Rajesh Mehta"
+    session.flush()
+    vs = _call(session, acct)
+    out = VerificationService(session).attempt(vs.voice_session_id, _aid(acct), **given)
+    assert out == {"verified": True, "locked": False, "method": method}
+
+
+@pytest.mark.parametrize("given", [
+    {"father_name": "Suresh"},                      # a name that is not the father's
+    {"father_name": "Rajesh Gupta"},                # one wrong word
+    {"dob": "1990-04-12", "father_name": "Suresh"},  # a right detail does not rescue a wrong one
+    {"father_name": "R"},                           # too short to mean anything
+])
+def test_a_wrong_father_name_fails_and_counts_as_an_attempt(session, acct, given):
+    acct["customer"].customer_father_name = "Rajesh Mehta"
+    session.flush()
+    vs = _call(session, acct)
+    out = VerificationService(session).attempt(vs.voice_session_id, _aid(acct), **given)
+    assert out == {"verified": False, "locked": False, "attempts_left": 2}
+
+
+def test_no_father_name_on_file_never_matches(session, acct):
+    acct["customer"].customer_father_name = None
+    session.flush()
+    vs = _call(session, acct)
+    out = VerificationService(session).attempt(vs.voice_session_id, _aid(acct), father_name="Rajesh")
+    assert out["verified"] is False

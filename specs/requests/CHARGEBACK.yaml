@@ -1,7 +1,7 @@
 code: CHARGEBACK
 kind: complaint
-version: 1
-route_hint: ask for a merchant chargeback on a purchase the customer made; overlaps DISPUTE_LOGGING
+version: 2
+retired_for_voice: true
 intent: Raise a chargeback for a purchase the customer made and has a problem with, so the disputes team can review it.
 journeys:
 - complaint.merchant_dispute
@@ -99,3 +99,4 @@ examples:
     error: CHARGEBACK_AMOUNT_EXCEEDED
   - parameters: {}
     error: CHARGEBACK_REQUIRES_AUTHORISED_DEBIT
+# Retired for voice - PD-08: a chargeback is the second stage of a dispute; voice logs the dispute (DISPUTE_LOGGING).

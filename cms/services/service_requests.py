@@ -623,6 +623,13 @@ class ServiceRequestService:
                     "category": card.card_category,
                     "holder_name": card.card_customer_name,
                     "last_four": card.card_last_four_digits}
+        if (code == "CHANNEL_LIMIT_TOGGLE" and params.get("channel") and "enabled" in params
+                and not (params.get("controls") or params.get("channel_limits"))):
+            # a switch on or off is immediate (product decision PD-05): apply it now
+            from cms.services.channel_limits import ChannelLimitService
+            row = ChannelLimitService(self.session).apply_from_request(request)
+            return {"executed": "CHANNEL_LIMIT_TOGGLE", "channel": str(params["channel"]),
+                    "enabled": bool(row.is_enabled)}
         if code == "CHANNEL_LIMIT_TOGGLE" and (params.get("controls") or params.get("channel_limits")):
             from cms.services.cards import CardService
             from cms.services.channel_limits import ChannelLimitService

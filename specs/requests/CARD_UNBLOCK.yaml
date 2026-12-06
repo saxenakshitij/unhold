@@ -1,8 +1,8 @@
 code: CARD_UNBLOCK
 kind: request
 version: 1
-route_hint: lift a block the customer did not apply themselves (bank or review block); needs approval
-intent: Lift a block on a card so it can be used again, for example a block made by mistake.
+route_hint: turn a blocked card back on (a pause, a mistake or a bank block); needs approval
+intent: Lift a block on a card so it can be used again, whether it was a pause, a block made by mistake or a bank block. This is the only way voice turns a blocked card back on (PD-06).
 journeys:
 - card.pause_or_mistake
 preconditions:

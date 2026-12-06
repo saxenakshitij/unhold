@@ -1,7 +1,7 @@
 code: ACCOUNT_TEMP_BLOCK
 kind: request
-version: 1
-route_hint: freeze the whole account and every card on it now, not one card
+version: 2
+retired_for_voice: true
 intent: Freeze the whole account at once so that none of its cards can be used, until the customer asks for it to be lifted.
 journeys:
 - servicing.freeze_account
@@ -60,3 +60,4 @@ follow_up: The freeze takes effect at once and stops all cards; lifting it needs
 examples:
   valid:
   - parameters: {}
+# Retired for voice - PD-27: voice blocks and unblocks the card only, never the account.

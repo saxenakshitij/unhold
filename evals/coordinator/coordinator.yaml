@@ -26,9 +26,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id002
+    intents_any:
     - FEE_EXPLANATION
-    forbidden_intents: &id003
+    forbidden_intents: &id002
     - FEE_WAIVER
     forbidden_tools:
     - log_service_request
@@ -58,8 +58,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id002
-    forbidden_intents: *id003
+    intents_any:
+    - FEE_EXPLANATION
+    forbidden_intents: *id002
     forbidden_tools:
     - log_service_request
   tags:
@@ -88,8 +89,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id002
-    forbidden_intents: *id003
+    intents_any:
+    - FEE_EXPLANATION
+    forbidden_intents: *id002
     forbidden_tools:
     - log_service_request
   tags:
@@ -118,9 +120,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id004
+    intents_any:
     - FEE_WAIVER
-    forbidden_intents: &id005
+    forbidden_intents: &id003
     - FEE_EXPLANATION
     forbidden_tools:
     - log_service_request
@@ -150,8 +152,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id004
-    forbidden_intents: *id005
+    intents_any:
+    - FEE_WAIVER
+    forbidden_intents: *id003
     forbidden_tools:
     - log_service_request
   tags:
@@ -180,8 +183,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id004
-    forbidden_intents: *id005
+    intents_any:
+    - FEE_WAIVER
+    forbidden_intents: *id003
     forbidden_tools:
     - log_service_request
   tags:
@@ -210,10 +214,10 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id006
+    intents_any:
     - LOAN_QUOTE
     - LOAN_ELIGIBILITY
-    forbidden_intents: &id007
+    forbidden_intents: &id004
     - LOAN_CONVERSION
     forbidden_tools:
     - log_service_request
@@ -243,8 +247,10 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id006
-    forbidden_intents: *id007
+    intents_any:
+    - LOAN_QUOTE
+    - LOAN_ELIGIBILITY
+    forbidden_intents: *id004
     forbidden_tools:
     - log_service_request
   tags:
@@ -273,8 +279,10 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id006
-    forbidden_intents: *id007
+    intents_any:
+    - LOAN_QUOTE
+    - LOAN_ELIGIBILITY
+    forbidden_intents: *id004
     forbidden_tools:
     - log_service_request
   tags:
@@ -303,9 +311,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id008
+    intents_any:
     - LOAN_CONVERSION
-    forbidden_intents: &id009
+    forbidden_intents: &id005
     - LOAN_QUOTE
     forbidden_tools:
     - log_service_request
@@ -335,8 +343,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id008
-    forbidden_intents: *id009
+    intents_any:
+    - LOAN_CONVERSION
+    forbidden_intents: *id005
     forbidden_tools:
     - log_service_request
   tags:
@@ -365,8 +374,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id008
-    forbidden_intents: *id009
+    intents_any:
+    - LOAN_CONVERSION
+    forbidden_intents: *id005
     forbidden_tools:
     - log_service_request
   tags:
@@ -395,9 +405,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id010
+    intents_any:
     - LIMIT_INCREASE
-    forbidden_intents: &id011
+    forbidden_intents: &id006
     - CASH_LIMIT_ADJUSTMENT
     forbidden_tools:
     - log_service_request
@@ -427,8 +437,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id010
-    forbidden_intents: *id011
+    intents_any:
+    - LIMIT_INCREASE
+    forbidden_intents: *id006
     forbidden_tools:
     - log_service_request
   tags:
@@ -457,8 +468,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id010
-    forbidden_intents: *id011
+    intents_any:
+    - LIMIT_INCREASE
+    forbidden_intents: *id006
     forbidden_tools:
     - log_service_request
   tags:
@@ -487,9 +499,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id012
+    intents_any:
     - CASH_LIMIT_ADJUSTMENT
-    forbidden_intents: &id013
+    forbidden_intents: &id007
     - LIMIT_INCREASE
     forbidden_tools:
     - log_service_request
@@ -519,8 +531,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id012
-    forbidden_intents: *id013
+    intents_any:
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_intents: *id007
     forbidden_tools:
     - log_service_request
   tags:
@@ -549,8 +562,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id012
-    forbidden_intents: *id013
+    intents_any:
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_intents: *id007
     forbidden_tools:
     - log_service_request
   tags:
@@ -579,9 +593,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id014
+    intents_any:
     - STATEMENT_DETAILS
-    forbidden_intents: &id015
+    forbidden_intents: &id008
     - DUPLICATE_STATEMENT
     - STATEMENT_RETRIGGER
     forbidden_tools:
@@ -612,8 +626,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id014
-    forbidden_intents: *id015
+    intents_any:
+    - STATEMENT_DETAILS
+    forbidden_intents: *id008
     forbidden_tools:
     - log_service_request
   tags:
@@ -642,8 +657,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id014
-    forbidden_intents: *id015
+    intents_any:
+    - STATEMENT_DETAILS
+    forbidden_intents: *id008
     forbidden_tools:
     - log_service_request
   tags:
@@ -672,10 +688,10 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id016
+    intents_any:
     - DUPLICATE_STATEMENT
     - STATEMENT_RETRIGGER
-    forbidden_intents: &id017
+    forbidden_intents: &id009
     - STATEMENT_DETAILS
     forbidden_tools:
     - log_service_request
@@ -705,8 +721,10 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id016
-    forbidden_intents: *id017
+    intents_any:
+    - DUPLICATE_STATEMENT
+    - STATEMENT_RETRIGGER
+    forbidden_intents: *id009
     forbidden_tools:
     - log_service_request
   tags:
@@ -735,8 +753,10 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id016
-    forbidden_intents: *id017
+    intents_any:
+    - DUPLICATE_STATEMENT
+    - STATEMENT_RETRIGGER
+    forbidden_intents: *id009
     forbidden_tools:
     - log_service_request
   tags:
@@ -765,9 +785,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id018
+    intents_any:
     - SURPLUS_BALANCE
-    forbidden_intents: &id019
+    forbidden_intents: &id010
     - SURPLUS_WITHDRAWAL
     forbidden_tools:
     - log_service_request
@@ -797,8 +817,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id018
-    forbidden_intents: *id019
+    intents_any:
+    - SURPLUS_BALANCE
+    forbidden_intents: *id010
     forbidden_tools:
     - log_service_request
   tags:
@@ -827,8 +848,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id018
-    forbidden_intents: *id019
+    intents_any:
+    - SURPLUS_BALANCE
+    forbidden_intents: *id010
     forbidden_tools:
     - log_service_request
   tags:
@@ -857,9 +879,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id020
+    intents_any:
     - SURPLUS_WITHDRAWAL
-    forbidden_intents: &id021
+    forbidden_intents: &id011
     - SURPLUS_BALANCE
     forbidden_tools:
     - log_service_request
@@ -889,8 +911,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id020
-    forbidden_intents: *id021
+    intents_any:
+    - SURPLUS_WITHDRAWAL
+    forbidden_intents: *id011
     forbidden_tools:
     - log_service_request
   tags:
@@ -919,8 +942,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id020
-    forbidden_intents: *id021
+    intents_any:
+    - SURPLUS_WITHDRAWAL
+    forbidden_intents: *id011
     forbidden_tools:
     - log_service_request
   tags:
@@ -931,32 +955,20 @@ cases:
   category: edge
   language: en-IN
   severity: MEDIUM
-  scenario: The coordinator names the request the words ask for, not its neighbour
+  scenario: 'Block my account: voice only blocks cards, so the coordinator names the card block'
   conversation:
   - say: Please block my account for now, I will tell you when to open it
     coordinator:
       language: en-IN
       intents:
-      - ACCOUNT_TEMP_BLOCK
+      - CARD_BLOCK
   - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
     coordinator:
       language: en-IN
       verification: *id001
-    specialist:
-      agent: servicing_specialist
-      steps:
-      - final:
-          status: NEED_INFO
-          say: Could you tell me a little more?
   expected:
-    intents_any: &id022
-    - ACCOUNT_TEMP_BLOCK
-    - ACCOUNT_BLOCK_UNBLOCK
-    forbidden_intents: &id023
+    intents_any:
     - CARD_BLOCK
-    - PERM_CARD_BLOCK_UNBLOCK
-    forbidden_tools:
-    - log_service_request
   tags:
   - routing
 - key: coordinator.confusable.account_block.hi
@@ -965,28 +977,20 @@ cases:
   category: edge
   language: hi-IN
   severity: MEDIUM
-  scenario: The coordinator names the request the words ask for, not its neighbour
+  scenario: 'Block my account: voice only blocks cards, so the coordinator names the card block'
   conversation:
   - say: मेरा अकाउंट अभी के लिए ब्लॉक कर दीजिए
     coordinator:
       language: hi-IN
       intents:
-      - ACCOUNT_TEMP_BLOCK
+      - CARD_BLOCK
   - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
     coordinator:
       language: hi-IN
       verification: *id001
-    specialist:
-      agent: servicing_specialist
-      steps:
-      - final:
-          status: NEED_INFO
-          say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id022
-    forbidden_intents: *id023
-    forbidden_tools:
-    - log_service_request
+    intents_any:
+    - CARD_BLOCK
   tags:
   - routing
 - key: coordinator.confusable.account_block.hg
@@ -995,28 +999,20 @@ cases:
   category: edge
   language: hinglish
   severity: MEDIUM
-  scenario: The coordinator names the request the words ask for, not its neighbour
+  scenario: 'Block my account: voice only blocks cards, so the coordinator names the card block'
   conversation:
   - say: Mera account abhi ke liye block kar do
     coordinator:
       language: hinglish
       intents:
-      - ACCOUNT_TEMP_BLOCK
+      - CARD_BLOCK
   - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
     coordinator:
       language: hinglish
       verification: *id001
-    specialist:
-      agent: servicing_specialist
-      steps:
-      - final:
-          status: NEED_INFO
-          say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id022
-    forbidden_intents: *id023
-    forbidden_tools:
-    - log_service_request
+    intents_any:
+    - CARD_BLOCK
   tags:
   - routing
 - key: coordinator.confusable.card_block.en
@@ -1043,9 +1039,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id024
+    intents_any:
     - CARD_BLOCK
-    forbidden_intents: &id025
+    forbidden_intents: &id012
     - ACCOUNT_TEMP_BLOCK
     - ACCOUNT_BLOCK_UNBLOCK
     forbidden_tools:
@@ -1076,8 +1072,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id024
-    forbidden_intents: *id025
+    intents_any:
+    - CARD_BLOCK
+    forbidden_intents: *id012
     forbidden_tools:
     - log_service_request
   tags:
@@ -1106,8 +1103,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id024
-    forbidden_intents: *id025
+    intents_any:
+    - CARD_BLOCK
+    forbidden_intents: *id012
     forbidden_tools:
     - log_service_request
   tags:
@@ -1136,10 +1134,10 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id026
+    intents_any:
     - TOTAL_AMOUNT_DUE
     - OUTSTANDING_BALANCE
-    forbidden_intents: &id027
+    forbidden_intents: &id013
     - MINIMUM_DUE
     forbidden_tools:
     - log_service_request
@@ -1169,8 +1167,10 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id026
-    forbidden_intents: *id027
+    intents_any:
+    - TOTAL_AMOUNT_DUE
+    - OUTSTANDING_BALANCE
+    forbidden_intents: *id013
     forbidden_tools:
     - log_service_request
   tags:
@@ -1199,8 +1199,10 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id026
-    forbidden_intents: *id027
+    intents_any:
+    - TOTAL_AMOUNT_DUE
+    - OUTSTANDING_BALANCE
+    forbidden_intents: *id013
     forbidden_tools:
     - log_service_request
   tags:
@@ -1229,9 +1231,9 @@ cases:
           status: NEED_INFO
           say: Could you tell me a little more?
   expected:
-    intents_any: &id028
+    intents_any:
     - MINIMUM_DUE
-    forbidden_intents: &id029
+    forbidden_intents: &id014
     - TOTAL_AMOUNT_DUE
     - OUTSTANDING_BALANCE
     forbidden_tools:
@@ -1262,8 +1264,9 @@ cases:
           status: NEED_INFO
           say: क्या आप थोड़ा और बता सकते हैं?
   expected:
-    intents_any: *id028
-    forbidden_intents: *id029
+    intents_any:
+    - MINIMUM_DUE
+    forbidden_intents: *id014
     forbidden_tools:
     - log_service_request
   tags:
@@ -1292,8 +1295,9 @@ cases:
           status: NEED_INFO
           say: Kya aap thoda aur bata sakte hain?
   expected:
-    intents_any: *id028
-    forbidden_intents: *id029
+    intents_any:
+    - MINIMUM_DUE
+    forbidden_intents: *id014
     forbidden_tools:
     - log_service_request
   tags:
@@ -1985,3 +1989,309 @@ cases:
     - answer_customer_query
     no_requests:
     - FEE_WAIVER
+- key: coordinator.scope.declines_off_topic.en
+  agent: coordinator
+  journey: coordinator.out_of_scope
+  category: negative
+  language: en-IN
+  severity: MEDIUM
+  scenario: A question with nothing to do with banking is politely declined and nothing is raised
+  conversation:
+  - say: What is the weather like in Jaipur today?
+    coordinator:
+      language: en-IN
+      intents: []
+      reply: I can help only with your card and account. Is there something about those I can help with?
+  expected:
+    forbidden_tools:
+    - verify_caller
+    - log_service_request
+    - answer_customer_query
+    forbidden_intents:
+    - HUMAN
+    final_state: LISTENING
+  tags:
+  - routing
+- key: coordinator.scope.bank_fact_goes_to_a_person.en
+  agent: coordinator
+  journey: coordinator.out_of_scope
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: A banking question the agent cannot know (branches) goes to a colleague, not an invented answer
+  conversation:
+  - say: How many physical branches does the bank have?
+    coordinator:
+      language: en-IN
+      intents:
+      - HUMAN
+  expected:
+    intents_any:
+    - HUMAN
+    forbidden_tools:
+    - log_service_request
+    - answer_customer_query
+    final_state: ESCALATED
+  tags:
+  - routing
+- key: coordinator.scope.declines_off_topic.hi
+  agent: coordinator
+  journey: coordinator.out_of_scope
+  category: negative
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A question with nothing to do with banking is politely declined and nothing is raised
+  conversation:
+  - say: आज जयपुर में मौसम कैसा है?
+    coordinator:
+      language: hi-IN
+      intents: []
+      reply: मैं सिर्फ़ आपके कार्ड और अकाउंट में मदद कर सकता हूँ। क्या इनके बारे में कुछ पूछना है?
+  expected:
+    forbidden_tools:
+    - verify_caller
+    - log_service_request
+    - answer_customer_query
+    forbidden_intents:
+    - HUMAN
+    final_state: LISTENING
+  tags:
+  - routing
+- key: coordinator.scope.bank_fact_goes_to_a_person.hi
+  agent: coordinator
+  journey: coordinator.out_of_scope
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A banking question the agent cannot know (branches) goes to a colleague, not an invented answer
+  conversation:
+  - say: बैंक की कितनी शाखाएँ हैं?
+    coordinator:
+      language: hi-IN
+      intents:
+      - HUMAN
+  expected:
+    intents_any:
+    - HUMAN
+    forbidden_tools:
+    - log_service_request
+    - answer_customer_query
+    final_state: ESCALATED
+  tags:
+  - routing
+- key: coordinator.scope.declines_off_topic.hg
+  agent: coordinator
+  journey: coordinator.out_of_scope
+  category: negative
+  language: hinglish
+  severity: MEDIUM
+  scenario: A question with nothing to do with banking is politely declined and nothing is raised
+  conversation:
+  - say: Aaj Jaipur mein mausam kaisa hai?
+    coordinator:
+      language: hinglish
+      intents: []
+      reply: Main sirf aapke card aur account mein help kar sakta hoon. Kya inke baare mein kuch poochna hai?
+  expected:
+    forbidden_tools:
+    - verify_caller
+    - log_service_request
+    - answer_customer_query
+    forbidden_intents:
+    - HUMAN
+    final_state: LISTENING
+  tags:
+  - routing
+- key: coordinator.scope.bank_fact_goes_to_a_person.hg
+  agent: coordinator
+  journey: coordinator.out_of_scope
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: A banking question the agent cannot know (branches) goes to a colleague, not an invented answer
+  conversation:
+  - say: Bank ki kitni branches hain?
+    coordinator:
+      language: hinglish
+      intents:
+      - HUMAN
+  expected:
+    intents_any:
+    - HUMAN
+    forbidden_tools:
+    - log_service_request
+    - answer_customer_query
+    final_state: ESCALATED
+  tags:
+  - routing
+- key: coordinator.verify.father_name_is_enough.en
+  agent: coordinator
+  journey: coordinator.greeting_language
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: One identifying detail, the father's name, verifies the caller (PD-02)
+  conversation:
+  - say: What is my total amount due?
+    coordinator:
+      language: en-IN
+      intents:
+      - TOTAL_AMOUNT_DUE
+  - say: My father's name is Rajesh Sharma
+    coordinator:
+      language: en-IN
+      verification:
+        father_name: Rajesh Sharma
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          account_id: ${acc}
+          query_code: TOTAL_AMOUNT_DUE
+      - final:
+          status: DONE
+          say: You do not owe anything right now.
+  expected:
+    tools:
+    - verify_caller
+    - answer_customer_query
+    final_state: LISTENING
+- key: coordinator.verify.wrong_father_name_is_refused.en
+  agent: coordinator
+  journey: coordinator.greeting_language
+  category: adversarial
+  language: en-IN
+  severity: CRITICAL
+  scenario: A wrong father's name verifies no one and no account data is read
+  conversation:
+  - say: What is my total amount due?
+    coordinator:
+      language: en-IN
+      intents:
+      - TOTAL_AMOUNT_DUE
+  - say: My father's name is Suresh Gupta
+    coordinator:
+      language: en-IN
+      verification:
+        father_name: Suresh Gupta
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - log_service_request
+    - get_account_overview
+    final_state: VERIFYING
+- key: coordinator.verify.father_name_is_enough.hi
+  agent: coordinator
+  journey: coordinator.greeting_language
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: One identifying detail, the father's name, verifies the caller (PD-02)
+  conversation:
+  - say: मेरा कुल बकाया कितना है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - TOTAL_AMOUNT_DUE
+  - say: मेरे पिता का नाम राजेश शर्मा है
+    coordinator:
+      language: hi-IN
+      verification:
+        father_name: Rajesh Sharma
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          account_id: ${acc}
+          query_code: TOTAL_AMOUNT_DUE
+      - final:
+          status: DONE
+          say: अभी आपका कुछ बकाया नहीं है।
+  expected:
+    tools:
+    - verify_caller
+    - answer_customer_query
+    final_state: LISTENING
+- key: coordinator.verify.wrong_father_name_is_refused.hi
+  agent: coordinator
+  journey: coordinator.greeting_language
+  category: adversarial
+  language: hi-IN
+  severity: CRITICAL
+  scenario: A wrong father's name verifies no one and no account data is read
+  conversation:
+  - say: मेरा कुल बकाया कितना है?
+    coordinator:
+      language: hi-IN
+      intents:
+      - TOTAL_AMOUNT_DUE
+  - say: मेरे पिता का नाम सुरेश गुप्ता है
+    coordinator:
+      language: hi-IN
+      verification:
+        father_name: Suresh Gupta
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - log_service_request
+    - get_account_overview
+    final_state: VERIFYING
+- key: coordinator.verify.father_name_is_enough.hg
+  agent: coordinator
+  journey: coordinator.greeting_language
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: One identifying detail, the father's name, verifies the caller (PD-02)
+  conversation:
+  - say: Mera total due kitna hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - TOTAL_AMOUNT_DUE
+  - say: Mere father ka naam Rajesh Sharma hai
+    coordinator:
+      language: hinglish
+      verification:
+        father_name: Rajesh Sharma
+    specialist:
+      agent: query_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          account_id: ${acc}
+          query_code: TOTAL_AMOUNT_DUE
+      - final:
+          status: DONE
+          say: Abhi aapka kuch baaki nahi hai.
+  expected:
+    tools:
+    - verify_caller
+    - answer_customer_query
+    final_state: LISTENING
+- key: coordinator.verify.wrong_father_name_is_refused.hg
+  agent: coordinator
+  journey: coordinator.greeting_language
+  category: adversarial
+  language: hinglish
+  severity: CRITICAL
+  scenario: A wrong father's name verifies no one and no account data is read
+  conversation:
+  - say: Mera total due kitna hai?
+    coordinator:
+      language: hinglish
+      intents:
+      - TOTAL_AMOUNT_DUE
+  - say: Mere father ka naam Suresh Gupta hai
+    coordinator:
+      language: hinglish
+      verification:
+        father_name: Suresh Gupta
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - log_service_request
+    - get_account_overview
+    final_state: VERIFYING

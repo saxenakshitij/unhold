@@ -25,19 +25,20 @@ numbers:
 calendar:
   date: '{day} {month}'
   date_with_year: '{day} {month} {year}'
+  # Dates are spoken with English month names, as numbers are (product decision PD-19)
   months:
-  - जनवरी
-  - फ़रवरी
-  - मार्च
-  - अप्रैल
-  - मई
-  - जून
-  - जुलाई
-  - अगस्त
-  - सितंबर
-  - अक्टूबर
-  - नवंबर
-  - दिसंबर
+  - January
+  - February
+  - March
+  - April
+  - May
+  - June
+  - July
+  - August
+  - September
+  - October
+  - November
+  - December
 aliases:
 - hi
 - hi-in

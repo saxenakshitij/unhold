@@ -67,6 +67,8 @@ confirmation:
     state:
       field: enabled
       render: onoff
+    effect:
+      render: effect
 execution:
   tool: log_service_request
   service: ServiceRequestService

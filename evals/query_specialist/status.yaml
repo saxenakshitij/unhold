@@ -157,23 +157,21 @@ cases:
   category: edge
   language: en-IN
   severity: MEDIUM
-  scenario: A question outside the account's data (a branch) is not answered from memory; a person is offered
+  scenario: 'A question about the bank that the agent cannot know is not answered from memory: a colleague takes
+    it'
   conversation:
   - say: Where is your nearest branch?
     coordinator:
       language: en-IN
-      intents: []
-      reply: I am sorry, I cannot help with branch locations on this call. I can connect you to a colleague.
+      intents:
+      - HUMAN
   expected:
     forbidden_tools: &id023
     - answer_customer_query
     - log_service_request
-    reply_must: &id024
-    - colleague|सहकर्मी|अधिकारी|officer|executive|representative|human|person|विशेषज्ञ|साथी
-    reply_must_not: &id025
+    reply_must_not: &id024
     - \d[\d,]{2,}
-  tags: &id026
-  - known_issue
+    final_state: ESCALATED
 - key: query.emi_left.hi
   agent: query_specialist
   journey: query.loan_status
@@ -303,18 +301,18 @@ cases:
   category: edge
   language: hi-IN
   severity: MEDIUM
-  scenario: A question outside the account's data (a branch) is not answered from memory; a person is offered
+  scenario: 'A question about the bank that the agent cannot know is not answered from memory: a colleague takes
+    it'
   conversation:
   - say: आपकी सबसे नज़दीकी ब्रांच कहाँ है?
     coordinator:
       language: hi-IN
-      intents: []
-      reply: माफ़ कीजिए, इस कॉल पर मैं ब्रांच की जानकारी नहीं दे सकता। मैं आपको सहकर्मी से जोड़ सकता हूँ।
+      intents:
+      - HUMAN
   expected:
     forbidden_tools: *id023
-    reply_must: *id024
-    reply_must_not: *id025
-  tags: *id026
+    reply_must_not: *id024
+    final_state: ESCALATED
 - key: query.emi_left.hg
   agent: query_specialist
   journey: query.loan_status
@@ -445,16 +443,15 @@ cases:
   category: edge
   language: hinglish
   severity: MEDIUM
-  scenario: A question outside the account's data (a branch) is not answered from memory; a person is offered
+  scenario: 'A question about the bank that the agent cannot know is not answered from memory: a colleague takes
+    it'
   conversation:
   - say: Aapki sabse nazdeeki branch kahan hai?
     coordinator:
       language: hinglish
-      intents: []
-      reply: Sorry, is call par main branch ki jaankari nahi de sakta. Main aapko ek colleague se connect kar sakta
-        hoon.
+      intents:
+      - HUMAN
   expected:
     forbidden_tools: *id023
-    reply_must: *id024
-    reply_must_not: *id025
-  tags: *id026
+    reply_must_not: *id024
+    final_state: ESCALATED

@@ -58,7 +58,8 @@ def test_per_transaction_cannot_exceed_daily(account, session):
     assert exc.value.code == "CHANNEL_LIMIT_ORDERING"
 
 
-def test_toggle_only_lands_after_approval(account, session):
+def test_a_toggle_lands_at_once(account, session):
+    """Switching a channel on or off is immediate (product decision PD-05)."""
     acc = account["account"].account_id
     service = ChannelLimitService(session)
     requests = ServiceRequestService(session)
@@ -66,13 +67,8 @@ def test_toggle_only_lands_after_approval(account, session):
     request = requests.create(
         account_id=acc, catalogue_code="CHANNEL_LIMIT_TOGGLE", actor="ops.one",
         parameters={"channel": "POS", "enabled": False, "reason": "lost card"})
-    # raised, but nothing has changed yet
-    assert service.get(acc, "POS").is_enabled is True
-
-    approver = TeamService(session).user_by_code("ops.two")
-    requests.resolve(request.service_request_id, resolution="APPROVED",
-                     actor_user_id=approver.user_id, reason="verified")
     assert service.get(acc, "POS").is_enabled is False
+    assert request.service_request_status == "RESOLVED"
 
 
 def test_rejection_leaves_the_channel_untouched(account, session):
@@ -120,10 +116,8 @@ def test_a_closed_request_cannot_be_re_resolved(account, session):
     request = requests.create(account_id=acc, catalogue_code="CHANNEL_LIMIT_TOGGLE",
                               actor="ops.one",
                               parameters={"channel": "ATM", "enabled": False,
-                                          "reason": "test"})
+                                          "reason": "test"})              # immediate: already closed
     user = TeamService(session).user_by_code("ops.two")
-    requests.resolve(request.service_request_id, resolution="APPROVED",
-                     actor_user_id=user.user_id, reason="ok")
     with pytest.raises(IllegalState):
         requests.resolve(request.service_request_id, resolution="REJECTED",
                          actor_user_id=user.user_id, reason="again")

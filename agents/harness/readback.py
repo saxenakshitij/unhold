@@ -95,6 +95,23 @@ def _effect(session, code: str, exec_args: dict[str, Any], language: str) -> str
     return locale.text("EFFECT_APPROVAL", language, sla=locale.duration_hours(entry.sla_hours, language))
 
 
+def _fee(session, fee_code: str, exec_args: dict[str, Any], language: str) -> str:
+    """The flat fee the program's policy charges for this (e.g. the replacement delivery fee), so
+    the caller hears the amount that will really be charged."""
+    from cms.models import Account
+    from cms.services.fees import FeeService
+
+    account = session.get(Account, exec_args.get("account_id"))
+    if account is None:
+        raise NoReadBack("the account is not on file")
+    service = FeeService(session)
+    try:
+        amount = service.compute(service.fee_policy(account.program_id, fee_code), 0)
+    except Exception as exc:                                    # no such policy: say nothing wrong
+        raise NoReadBack(f"no {fee_code} fee policy") from exc
+    return locale.amount(int(amount), language)
+
+
 def _render(session, kind: str, raw: Any, language: str) -> str:
     if kind == "card_or_all":
         return locale.text("CARD_ALL", language) if raw in (None, "") else _card_label(session, raw, language)
@@ -172,6 +189,8 @@ def build(session, confirmation: ToolConfirmation, language: str) -> str:
             continue                                            # this variant does not use it
         if arg["render"] == "effect":
             rendered[name] = _effect(session, code, exec_args, language)
+        elif arg["render"].startswith("fee:"):
+            rendered[name] = _fee(session, arg["render"][4:], exec_args, language)
         else:
             rendered[name] = _render(session, arg["render"], values.get(arg["field"]), language)
     return template.format(**rendered)

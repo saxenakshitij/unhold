@@ -52,6 +52,7 @@ decision_rules:
   note: Cancelling a recent conversion is a different request (LOAN_CANCELLATION); offer it before foreclosure.
 confirmation:
   template: LOAN_FORECLOSURE
+  final: FINAL_CONFIRM_FORECLOSURE
   args:
     outstanding:
       field: outstanding_paise

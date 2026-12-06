@@ -43,6 +43,12 @@ COVERAGE_COMPLETE = True
 SPEC_REQUIRED_AGENTS = frozenset({"card_specialist", "waiver_specialist"})
 
 
+def retired(code: str) -> bool:
+    """A request the product decided not to offer by voice (``retired_for_voice`` in its spec)."""
+    spec = get(code)
+    return bool(spec and spec.get("retired_for_voice"))
+
+
 def spec_required(agent_code: str) -> bool:
     return COVERAGE_COMPLETE or agent_code in SPEC_REQUIRED_AGENTS
 
@@ -334,12 +340,16 @@ def spec_problems(spec: Spec) -> list[str]:
     if confirmation:
         args = confirmation["args"]
         for key, arg in args.items():
-            if arg["render"] == "effect":
-                continue
+            if arg["render"] == "effect" or arg["render"].startswith("fee:"):
+                continue                               # computed, not read from a field
             if "field" not in arg:
                 found.append(f"{code}: confirmation {key} needs a field")
             elif arg["field"] not in fields:
                 found.append(f"{code}: confirmation {key} reads unknown field {arg['field']}")
+        if confirmation.get("final"):
+            for loc in locale.ids():
+                if locale.lookup("phrases", confirmation["final"], loc) is None:
+                    found.append(f"{code}: final confirmation {confirmation['final']} missing in {loc}")
         variants = confirmation.get("variants")
         names = [confirmation["template"]]
         if variants:

@@ -157,9 +157,10 @@ def supported_codes(session: Session, agent_code: str) -> set[str]:
     pins = ((version.config if version else {}) or {}).get("specs") or {}
     out: set[str] = set()
     for code, digest in pins.items():
-        if session.scalar(select(RequestSpec.code).where(
-                RequestSpec.code == code, RequestSpec.content_hash == digest)) is not None:
-            out.add(code)
+        row = session.scalar(select(RequestSpec).where(
+            RequestSpec.code == code, RequestSpec.content_hash == digest))
+        if row is not None and not (row.content or {}).get("retired_for_voice"):
+            out.add(code)                      # a code retired for voice is simply not supported
     return out
 
 
@@ -385,6 +386,7 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
     memory = _memory_items(session, customer.customer_id if customer else None, now)
 
     specs = _pinned_specs(session, version, owned)
+    retired_codes = {c for c, sp in specs.items() if sp.get("retired_for_voice")}
     routing = routing_table(session, agent.direction, agent.agent_code) \
         if agent.kind == "coordinator" else {}
     hints = route_hints(session, agent.direction, agent.agent_code) if routing else {}
@@ -412,7 +414,8 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
         if agent.kind == "specialist" and owned:
             built.append(("YOUR REQUEST CODES", "These are the exact codes for what you handle. "
                           "Use them exactly as written in tool arguments, never a variation:\n"
-                          + "\n".join(_spec_index(c, specs.get(c)) for c in sorted(owned))))
+                          + "\n".join(_spec_index(c, specs.get(c)) for c in sorted(owned)
+                                      if c not in retired_codes)))
             focus = specs.get((task_ref or "").upper())
             if focus is not None:
                 group = [specs[c] for c in request_specs.group_of(focus.code) if c in specs]

@@ -53,7 +53,7 @@ def make_world(persona: Persona, setup: list[str] | None = None) -> EvalWorld:
         customer = service.open_customer(
             relationship_id=relationship.relationship_id, program_id=PROGRAM_CC,
             first_name=first, last_name=last or "User", mobile=mobile,
-            dob=date.fromisoformat(persona.dob))
+            dob=date.fromisoformat(persona.dob), father_name=persona.father_name)
         account = AccountService(session).create(
             customer_id=customer.customer_id, program_id=PROGRAM_CC,
             allocated_limit_paise=10_000_000, cash_limit_paise=2_000_000,

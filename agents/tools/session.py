@@ -12,17 +12,19 @@ TEAM_CODES = frozenset(code for code, _name, _desc in TEAMS)
 
 
 @tool("verify_caller")
-def verify_caller(dob: str, card_last4: str = "", mobile_last4: str = "") -> dict[str, Any]:
-    """Verify the caller: date of birth (YYYY-MM-DD) plus the last four digits of a
-    card on the account OR of the registered mobile. For a lost or stolen card, ask
-    for the mobile's last four. Never say which detail did not match. Three attempts
-    per call; after that, hand the call to a human."""
+def verify_caller(dob: str = "", card_last4: str = "", mobile_last4: str = "",
+                  father_name: str = "") -> dict[str, Any]:
+    """Verify the caller with any ONE of: date of birth (YYYY-MM-DD), the father's name, or the
+    last four digits of a card on the account (or of the registered mobile). Every detail given
+    must match. Never say which detail did not match. Three attempts per call; after that, hand
+    the call to a human."""
     ctx = current_context()
     if not (ctx.session_id and ctx.account_id):
         return {"ok": False, "error": "NO_SESSION", "message": "Verification needs an active call."}
     outcome = DEFAULT_GATEWAY.verify_caller(
-        ctx.session_id, ctx.account_id, dob=dob, card_last4=card_last4 or None,
-        mobile_last4=mobile_last4 or None, agent_code=ctx.agent_code)
+        ctx.session_id, ctx.account_id, dob=dob or None, card_last4=card_last4 or None,
+        mobile_last4=mobile_last4 or None, father_name=father_name or None,
+        agent_code=ctx.agent_code)
     return {"ok": True, **outcome}
 
 

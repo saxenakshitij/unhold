@@ -10,9 +10,9 @@ preconditions:
 workflow:
 - step: answer
   tool: answer_customer_query
-  do: 'Call answer_customer_query with RECENT_TRANSACTIONS. Say the latest few postings (amount, date, merchant) then ask
-    whether to go on. Skip tax and fee lines unless asked. pending_authorisations are holds not yet posted: say so. How
-    many to read is undecided (PD-13).'
+  do: 'Call answer_customer_query with RECENT_TRANSACTIONS. Read at most the latest three postings (amount, date,
+    merchant), say there are more and offer to read more or one specific one (PD-13). Skip tax and
+    fee lines. pending_authorisations are holds not yet posted: say so.'
 - step: speak
   do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences.
     Write amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status

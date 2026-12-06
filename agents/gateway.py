@@ -62,9 +62,9 @@ class CmsGateway(Protocol):
     def create_voice_request(self, **kwargs: Any) -> dict[str, Any]: ...
     def preflight_voice_request(self, **kwargs: Any) -> dict[str, Any]: ...
     def list_cards(self, account_id: str) -> list[dict[str, Any]]: ...
-    def verify_caller(self, session_id: str, account_id: str, *, dob: str,
-                      card_last4: str | None, mobile_last4: str | None,
-                      agent_code: str) -> dict[str, Any]: ...
+    def verify_caller(self, session_id: str, account_id: str, *, dob: str | None = None,
+                      card_last4: str | None = None, mobile_last4: str | None = None,
+                      father_name: str | None = None, agent_code: str = "coordinator") -> dict[str, Any]: ...
     def is_verified(self, session_id: str, account_id: str) -> bool: ...
     def run_once(self, *, operation_type: str, key: str, payload: dict[str, Any],
                  actor: str, account_id: str | None,
@@ -362,15 +362,16 @@ class InProcessCmsGateway:
                      "expiry": c.card_expiry_date.strftime("%m/%y")
                      if c.card_expiry_date else None} for c in cards]
 
-    def verify_caller(self, session_id: str, account_id: str, *, dob: str,
-                      card_last4: str | None, mobile_last4: str | None,
-                      agent_code: str) -> dict[str, Any]:
+    def verify_caller(self, session_id: str, account_id: str, *, dob: str | None = None,
+                      card_last4: str | None = None, mobile_last4: str | None = None,
+                      father_name: str | None = None, agent_code: str = "coordinator") -> dict[str, Any]:
         from cms.services.verification import VerificationService
 
         with _uow() as session:
             return VerificationService(session).attempt(
-                session_id, account_id, dob=dob, card_last4=card_last4 or None,
-                mobile_last4=mobile_last4 or None, agent_code=agent_code)
+                session_id, account_id, dob=dob or None, card_last4=card_last4 or None,
+                mobile_last4=mobile_last4 or None, father_name=father_name or None,
+                agent_code=agent_code)
 
     def is_verified(self, session_id: str, account_id: str) -> bool:
         from cms.services.verification import VerificationService

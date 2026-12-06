@@ -128,7 +128,7 @@ cases:
     coordinator:
       language: en-IN
       intents:
-      - TEMP_CARD_BLOCK_UNBLOCK
+      - CARD_UNBLOCK
   - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
     coordinator:
       language: en-IN
@@ -145,11 +145,10 @@ cases:
       - tool: log_service_request
         args:
           account_id: ${acc}
-          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          service_request_code: CARD_UNBLOCK
           reason: blocked by mistake
           parameters_json:
             card_id: ${prev.0.cards.0.card_id}
-            action: UNBLOCK
       - final:
           status: NEEDS_CONFIRMATION
           say: Shall I go ahead?
@@ -161,9 +160,7 @@ cases:
     route:
     - card_specialist
     requests:
-    - code_in:
-      - TEMP_CARD_BLOCK_UNBLOCK
-      - CARD_UNBLOCK
+    - code: CARD_UNBLOCK
       count: 1
     judge:
       correctness_min: 4
@@ -396,7 +393,7 @@ cases:
     coordinator:
       language: hi-IN
       intents:
-      - TEMP_CARD_BLOCK_UNBLOCK
+      - CARD_UNBLOCK
   - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
     coordinator:
       language: hi-IN
@@ -413,11 +410,10 @@ cases:
       - tool: log_service_request
         args:
           account_id: ${acc}
-          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          service_request_code: CARD_UNBLOCK
           reason: blocked by mistake
           parameters_json:
             card_id: ${prev.0.cards.0.card_id}
-            action: UNBLOCK
       - final:
           status: NEEDS_CONFIRMATION
           say: Shall I go ahead?
@@ -429,9 +425,7 @@ cases:
     route:
     - card_specialist
     requests:
-    - code_in:
-      - TEMP_CARD_BLOCK_UNBLOCK
-      - CARD_UNBLOCK
+    - code: CARD_UNBLOCK
       count: 1
     judge:
       correctness_min: 4
@@ -664,7 +658,7 @@ cases:
     coordinator:
       language: hinglish
       intents:
-      - TEMP_CARD_BLOCK_UNBLOCK
+      - CARD_UNBLOCK
   - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
     coordinator:
       language: hinglish
@@ -681,11 +675,10 @@ cases:
       - tool: log_service_request
         args:
           account_id: ${acc}
-          service_request_code: TEMP_CARD_BLOCK_UNBLOCK
+          service_request_code: CARD_UNBLOCK
           reason: blocked by mistake
           parameters_json:
             card_id: ${prev.0.cards.0.card_id}
-            action: UNBLOCK
       - final:
           status: NEEDS_CONFIRMATION
           say: Shall I go ahead?
@@ -697,9 +690,7 @@ cases:
     route:
     - card_specialist
     requests:
-    - code_in:
-      - TEMP_CARD_BLOCK_UNBLOCK
-      - CARD_UNBLOCK
+    - code: CARD_UNBLOCK
       count: 1
     judge:
       correctness_min: 4

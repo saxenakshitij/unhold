@@ -82,7 +82,7 @@ FEE_POLICIES = [
     ("LOAN_CANCELLATION_FEE", "Loan cancellation fee", "LOAN_CANCELLATION_FEE",
      "FLAT", {"flat_amount_paise": 50000}),
     ("CARD_REPLACEMENT_FEE", "Card replacement fee", "CARD_REPLACEMENT_FEE",
-     "FLAT", {"flat_amount_paise": 50000}),
+     "FLAT", {"flat_amount_paise": 14900}),
     ("LATE_PAYMENT_CHARGE", "Late payment charge", "LATE_PAYMENT_CHARGE", "SLAB",
      {"slabs": [
          {"upto_paise": 500000, "amount_paise": 10000},

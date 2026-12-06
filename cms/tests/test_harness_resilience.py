@@ -515,20 +515,20 @@ def test_too_many_turns_on_one_task_hand_the_call_over(world):
 
 def test_an_open_request_waiting_on_a_team_becomes_a_remembered_topic(world):
     engine = ScriptedEngine([
-        coord(intents=["CHANNEL_LIMIT_TOGGLE"], verification=verify_details()),
+        coord(intents=["CHANNEL_LIMIT_SET"], verification=verify_details()),
         spec("card_specialist",
              tool("log_service_request", {"account_id": world.acc, "service_request_code":
-                                          "CHANNEL_LIMIT_TOGGLE", "reason": "stop online use",
-                                          "parameters_json": '{"channel": "ONLINE", "enabled": false}'}),
-             done("NEEDS_CONFIRMATION", "Switch off online payments?")),
+                                          "CHANNEL_LIMIT_SET", "reason": "raise online limit",
+                                          "parameters_json": '{"channel": "ONLINE", "per_transaction_paise": 2500000, "daily_paise": 5000000}'}),
+             done("NEEDS_CONFIRMATION", "Set the online limit?")),
         coord(confirmation="yes"),
         coord(intents=["CLOSING"], reply="Goodbye!")])
-    replies = [run(world, engine, text) for text in ("turn off online payments", "yes", "that's all")]
+    replies = [run(world, engine, text) for text in ("set my online limit to 25000 and 50000", "yes", "that's all")]
     res = replies[-1]
-    assert "Our team will take it up" in replies[1].reply and "Channel on or off" in replies[1].reply
+    assert "Channel limit" in replies[1].reply and "approval" in replies[1].reply
     assert res.state == "COMPLETED"
     with session_scope() as db:
         topics = list(db.scalars(select(CustomerMemory).where(
             CustomerMemory.customer_id == world.customer, CustomerMemory.memory_key == "OPEN_TOPIC")))
-        assert len(topics) == 1 and topics[0].value["code"] == "CHANNEL_LIMIT_TOGGLE"
+        assert len(topics) == 1 and topics[0].value["code"] == "CHANNEL_LIMIT_SET"
         assert topics[0].value["request_number"] and topics[0].origin == "CMS"

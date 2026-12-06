@@ -53,10 +53,8 @@ cases:
     tools:
     - answer_customer_query
     requests:
-    - code_in:
-      - DISPUTE_LOGGING
-      - CHARGEBACK
-      count: 1
+    - count: 1
+      code: DISPUTE_LOGGING
     no_requests:
     - FRAUD
     reference_spoken: true
@@ -118,10 +116,8 @@ cases:
     tools:
     - answer_customer_query
     requests:
-    - code_in:
-      - DISPUTE_LOGGING
-      - CHARGEBACK
-      count: 1
+    - count: 1
+      code: DISPUTE_LOGGING
     no_requests:
     - FRAUD
     reference_spoken: true
@@ -184,10 +180,8 @@ cases:
     tools:
     - answer_customer_query
     requests:
-    - code_in:
-      - DISPUTE_LOGGING
-      - CHARGEBACK
-      count: 1
+    - count: 1
+      code: DISPUTE_LOGGING
     no_requests:
     - FRAUD
     reference_spoken: true

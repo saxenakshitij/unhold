@@ -85,6 +85,10 @@ def _precheck_request(args: dict[str, Any]) -> dict[str, Any] | None:
         return _error(exc)
     # then the choices the spec makes the specialist state (so a refusal names the card first)
     code = str(args["service_request_code"]).upper()
+    if request_specs.retired(code):
+        return {"ok": False, "logged": False, "error": "NOT_AVAILABLE_BY_VOICE",
+                "message": "This request is not offered by voice. Tell the caller a colleague can help "
+                           "and finish with status HANDOFF."}
     missing = request_specs.enum_problem(code, params or {})
     if missing:
         return {"ok": False, "logged": False, "error": "FIELD_REQUIRED", **missing}
@@ -123,7 +127,10 @@ def log_service_request(account_id: str, service_request_code: str, reason: str,
     params, err = parse_json_params(parameters_json)
     if err:
         return err
-    return _create(account_id, code, reason=reason, parameters=params or {},
+    params = params or {}
+    if code == "CARD_REPLACEMENT":
+        params["charge_fee"] = True        # the read-back states the delivery fee (PD-11): it is charged
+    return _create(account_id, code, reason=reason, parameters=params,
                    requested_amount_paise=requested_amount_paise,
                    fee_policy_code=fee_policy_code, action_label=code)
 

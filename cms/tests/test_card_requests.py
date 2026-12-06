@@ -76,9 +76,9 @@ def test_the_effect_in_the_read_back_follows_the_real_workflow(db_ready):
     assert "cannot be undone" in perm and "usually within 4 hours" in perm
     assert "2 दिन" in build("CARD_REPLACEMENT", {"card_id": "{card_id}"}, "hi-IN")
     assert "2 din" in build("CARD_REPLACEMENT", {"card_id": "{card_id}"}, "hinglish")
-    # a channel toggle never claims an effect: the system reports the real status afterwards
+    # a channel on/off is immediate (PD-05) and the read-back says so
     toggle = build("CHANNEL_LIMIT_TOGGLE", {"channel": "ONLINE", "enabled": False})
-    assert "switch online payments off" in toggle and "effect" not in toggle
+    assert "switch online payments off" in toggle and "takes effect straight away" in toggle
 
 
 def test_the_variant_is_chosen_by_what_the_caller_asked_for(db_ready):

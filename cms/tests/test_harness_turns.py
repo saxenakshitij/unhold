@@ -67,10 +67,10 @@ def test_an_account_request_is_not_routed_until_the_caller_is_verified(world):
     assert [i["code"] for i in row.pending_intents] == ["OUTSTANDING_BALANCE"]
 
 
-def test_a_lost_card_asks_for_the_mobile_not_the_card(world):
-    res = run(world, ScriptedEngine([coord(intents=["CARD_BLOCK"])]), "I lost my card, it ends 4242")
+def test_a_lost_card_never_asks_for_the_cards_own_digits(world):
+    res = run(world, ScriptedEngine([coord(intents=["CARD_BLOCK"])]), "I lost my card")
     assert res.reply == say("ASK_VERIFY_LOST_CARD", "en-IN")
-    assert "mobile" in res.reply and "card" not in res.reply.replace("lost card", "")
+    assert "date of birth" in res.reply and "father" in res.reply and "digits" not in res.reply
 
 
 @pytest.mark.parametrize("lang", ["hi-IN", "hinglish"])
@@ -114,17 +114,16 @@ def test_the_coordinators_raw_verification_output_is_never_traced(world):
     assert coordinator_spans and all("dob" not in json.dumps(s.span_metadata) for s in coordinator_spans)
 
 
-def test_details_given_one_at_a_time_are_not_enough(world):
+def test_any_one_detail_verifies_and_nothing_is_held_between_turns(world):
+    """PD-02: a single identifying detail is enough, said in its own turn."""
     engine = ScriptedEngine([
         coord(intents=["OUTSTANDING_BALANCE"]),
-        coord(verification={"dob": DOB}),                       # only the birth date
-        coord(verification={"mobile_last4": MOBILE_LAST4})])    # only the digits, next turn
+        coord(verification={"dob": DOB}),
+        spec("query_specialist", done("DONE", "You owe nothing right now."))])
     run(world, engine, "balance")
-    for text in ("my date of birth is " + DOB, "mobile " + MOBILE_LAST4):
-        res = run(world, engine, text)
-        assert res.reply == say("ASK_VERIFY", "en-IN") and res.state == "VERIFYING"
-    assert session_row(world.sid).verified_at is None
-    assert tool_calls(world.sid, "verify_caller") == []         # nothing was ever attempted
+    res = run(world, engine, "my date of birth is " + DOB)
+    assert session_row(world.sid).verified_at is not None and res.state != "VERIFYING"
+    assert len(tool_calls(world.sid, "verify_caller")) == 1
 
 
 def test_wrong_details_retry_then_lock_and_hand_off(world):

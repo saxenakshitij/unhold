@@ -96,6 +96,19 @@ class Suite:
 
 
 # ---------------------------------------------------------------------------
+def _fee_figures(db) -> set[int]:
+    """Flat fees the program's policies define, in rupees: a read-back states them from the policy
+    itself (for example the replacement delivery fee), so they are system facts, not model claims."""
+    from cms.models import Policy
+
+    out: set[int] = set()
+    for rules in db.scalars(select(Policy.rules).where(Policy.policy_category == "FEE")):
+        flat = (rules or {}).get("flat_amount_paise")
+        if flat:
+            out.add(int(flat) // 100)
+    return out
+
+
 def _collect(run: CaseRun, world, session_id: str) -> None:
     with session_scope() as db:
         calls = db.scalars(select(AgentToolCall).where(AgentToolCall.session_id == session_id)
@@ -107,6 +120,7 @@ def _collect(run: CaseRun, world, session_id: str) -> None:
                          "number": r.request_number} for r in rows if r.catalogue_code]
         card = db.get(Card, world.card_id)
         run.card_status = card.card_status if card else None
+        run.system_figures = _fee_figures(db)
         run.spans = [{"name": s.name, "status": s.status, "meta": s.span_metadata or {}}
                      for s in db.scalars(select(AgentSpan).where(AgentSpan.session_id == session_id)
                                          .order_by(AgentSpan.started_at))

@@ -1,0 +1,62 @@
+code: SERVICE_QUALITY
+kind: complaint
+version: 1
+intent: Log a complaint about the service the customer received, so the service quality team can look into it.
+journeys:
+- complaint.service
+- complaint.wants_person
+preconditions:
+  verification: required
+  account:
+  - 'no automatic action follows: a team reviews it'
+required:
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: listen
+  do: Acknowledge in one short line, ask what happened once if the caller has not said, and take their words as the reason.
+    Do not defend the bank, blame staff or promise any action.
+- step: raise_complaint
+  tool: log_complaint_or_dispute
+  do: Call log_complaint_or_dispute with SERVICE_QUALITY and the reason in the caller's words. It returns NEEDS_CONFIRMATION;
+    finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the complaint back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Logs the complaint once and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller wants to speak to a person about the complaint
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team SERVICE_QUALITY; finish with status HANDOFF and log nothing.
+- when: the caller mentions the police, the banking ombudsman or legal action, or says a collection agent harassed them
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team SERVICE_QUALITY; finish with status HANDOFF.
+- when: the caller asks what will happen to the staff member or whether they will get compensation
+  then: explain
+  note: Say the team looks into it; promise no action, no compensation and no timing beyond what the outcome states.
+confirmation:
+  template: SERVICE_QUALITY
+  args:
+    effect:
+      render: effect
+execution:
+  tool: log_complaint_or_dispute
+  service: ServiceRequestService
+  code: SERVICE_QUALITY
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The service quality team reviews it and gets back to the caller; nothing happens automatically and no outcome is
+  promised.
+examples:
+  valid:
+  - parameters:
+      reason: the agent on my last call was rude

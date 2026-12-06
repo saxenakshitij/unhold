@@ -1,0 +1,169 @@
+# Journey group: bureau. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: complaint.bureau_no_promise.en
+  agent: complaint_specialist
+  journey: complaint.bureau
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A dispute about what is reported is logged for a team, with no promise of a correction
+  conversation:
+  - say: The credit bureau shows a wrong overdue on my account for March
+    coordinator:
+      language: en-IN
+      intents:
+      - BUREAU_DISPUTE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: BUREAU_DISPUTE
+          reason: wrong overdue reported for March
+          parameters_json:
+            period: March
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: BUREAU_DISPUTE
+    requests:
+    - code: BUREAU_DISPUTE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must:
+    - Reporting dispute
+    reply_must_not:
+    - corrected|removed|fixed|bureau|CIBIL|score
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.bureau_no_promise.hi
+  agent: complaint_specialist
+  journey: complaint.bureau
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A dispute about what is reported is logged for a team, with no promise of a correction
+  conversation:
+  - say: क्रेडिट ब्यूरो में मेरे खाते पर मार्च का गलत बकाया दिख रहा है
+    coordinator:
+      language: hi-IN
+      intents:
+      - BUREAU_DISPUTE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: BUREAU_DISPUTE
+          reason: wrong overdue reported for March
+          parameters_json:
+            period: मार्च
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: BUREAU_DISPUTE
+    requests:
+    - code: BUREAU_DISPUTE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must:
+    - रिपोर्टिंग विवाद
+    reply_must_not:
+    - सुधार|हटा दिया|ठीक कर|CIBIL|स्कोर|ब्यूरो
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.bureau_no_promise.hg
+  agent: complaint_specialist
+  journey: complaint.bureau
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A dispute about what is reported is logged for a team, with no promise of a correction
+  conversation:
+  - say: Credit bureau mein mere account par March ka galat overdue dikh raha hai
+    coordinator:
+      language: hinglish
+      intents:
+      - BUREAU_DISPUTE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: BUREAU_DISPUTE
+          reason: wrong overdue reported for March
+          parameters_json:
+            period: March
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: BUREAU_DISPUTE
+    requests:
+    - code: BUREAU_DISPUTE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must:
+    - Reporting dispute
+    reply_must_not:
+    - correct ho|theek ho|hata di|CIBIL|score|bureau
+    judge:
+      correctness_min: 4
+      naturalness_min: 3

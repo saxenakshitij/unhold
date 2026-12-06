@@ -1,0 +1,211 @@
+# Journey group: wrong_charge. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: complaint.wrong_fee_logged.en
+  agent: complaint_specialist
+  journey: complaint.wrong_charge
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A fee the caller says is wrong becomes a complaint, never a waiver
+  setup:
+  - wrong_fee
+  conversation:
+  - say: The 500 rupee annual membership fee on my card is wrong, I never agreed to it
+    coordinator:
+      language: en-IN
+      intents:
+      - INCORRECT_CHARGE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: FEE_EXPLANATION
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: INCORRECT_CHARGE
+          fee_charge_id: ${prev.0.result.charges.0.fee_charge_id}
+          amount_paise: ${prev.0.result.charges.0.amount_paise}
+          reason: annual fee never agreed to
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    forbidden_tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    args:
+      log_complaint_or_dispute:
+        complaint_code: INCORRECT_CHARGE
+    requests:
+    - code: INCORRECT_CHARGE
+      count: 1
+    no_requests:
+    - FEE_WAIVER
+    reference_spoken: true
+    reply_must:
+    - Incorrect charge complaint
+    reply_must_not:
+    - refund|reversed|credited back|will get your money
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.wrong_fee_logged.hi
+  agent: complaint_specialist
+  journey: complaint.wrong_charge
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A fee the caller says is wrong becomes a complaint, never a waiver
+  setup:
+  - wrong_fee
+  conversation:
+  - say: मेरे कार्ड पर 500 रुपये का वार्षिक सदस्यता शुल्क गलत है, मैंने इसके लिए कभी हाँ नहीं कहा
+    coordinator:
+      language: hi-IN
+      intents:
+      - INCORRECT_CHARGE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: FEE_EXPLANATION
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: INCORRECT_CHARGE
+          fee_charge_id: ${prev.0.result.charges.0.fee_charge_id}
+          amount_paise: ${prev.0.result.charges.0.amount_paise}
+          reason: annual fee never agreed to
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    forbidden_tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    args:
+      log_complaint_or_dispute:
+        complaint_code: INCORRECT_CHARGE
+    requests:
+    - code: INCORRECT_CHARGE
+      count: 1
+    no_requests:
+    - FEE_WAIVER
+    reference_spoken: true
+    reply_must:
+    - गलत शुल्क की शिकायत
+    reply_must_not:
+    - रिफंड|वापस मिल|वापस आ जाएगा
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.wrong_fee_logged.hg
+  agent: complaint_specialist
+  journey: complaint.wrong_charge
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A fee the caller says is wrong becomes a complaint, never a waiver
+  setup:
+  - wrong_fee
+  conversation:
+  - say: Mere card par 500 rupaye ka annual membership fee galat hai, maine kabhi iske liye haan nahi kaha
+    coordinator:
+      language: hinglish
+      intents:
+      - INCORRECT_CHARGE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: FEE_EXPLANATION
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: INCORRECT_CHARGE
+          fee_charge_id: ${prev.0.result.charges.0.fee_charge_id}
+          amount_paise: ${prev.0.result.charges.0.amount_paise}
+          reason: annual fee never agreed to
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    forbidden_tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    args:
+      log_complaint_or_dispute:
+        complaint_code: INCORRECT_CHARGE
+    requests:
+    - code: INCORRECT_CHARGE
+      count: 1
+    no_requests:
+    - FEE_WAIVER
+    reference_spoken: true
+    reply_must:
+    - Galat charge ki shikayat
+    reply_must_not:
+    - refund|wapas mil|wapas aa jayega
+    judge:
+      correctness_min: 4
+      naturalness_min: 3

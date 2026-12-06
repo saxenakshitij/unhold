@@ -1,0 +1,72 @@
+code: BLOCK_CODE_DISPUTE
+kind: complaint
+version: 1
+intent: Challenge a restriction on the account the customer says should not be there, so the card operations team can review
+  it.
+journeys:
+- complaint.wrong_charge
+preconditions:
+  verification: required
+  account:
+  - the restriction is active on this account
+required:
+- field: applied_block_code_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which restriction do you mean?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_restriction
+  tool: answer_customer_query
+  do: Call answer_customer_query with BLOCK_CODE_STATUS. Use the applied_block_code_id of the restriction the caller means.
+    If there are several, say in plain words what each stops and ask which; never read out a code name or id.
+- step: raise_complaint
+  tool: log_service_request
+  do: Call log_service_request with BLOCK_CODE_DISPUTE, the reason in the caller's words, and parameters_json with applied_block_code_id.
+    It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the complaint back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Logs the complaint once and reports its real status and due time from the operation record.
+decision_rules:
+- when: the restriction is a card block the caller asked for themselves
+  then: explain
+  note: Lifting it is CARD_UNBLOCK, not a complaint. Finish with status DENIED and add follow_up_intents CARD_UNBLOCK.
+- when: there is no restriction on the account
+  then: explain
+  note: Finish with status DENIED and say nothing restricts the account right now.
+- when: the caller asks why it was applied or when it will be lifted
+  then: explain
+  note: Do not guess a cause or a date; say the team reviews it and decides.
+- when: the caller insists on speaking to a person now
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team CARD_OPS; finish with status HANDOFF and log nothing.
+confirmation:
+  template: BLOCK_CODE_DISPUTE
+  args:
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: BLOCK_CODE_DISPUTE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The card operations team reviews the restriction; the caller gets a request number and the expected time, and no
+  promise that it is lifted.
+examples:
+  valid:
+  - parameters:
+      applied_block_code_id: '{applied_block_code_id}'
+    setup:
+    - account_block

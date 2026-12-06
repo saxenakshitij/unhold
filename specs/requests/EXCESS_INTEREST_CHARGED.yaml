@@ -1,0 +1,88 @@
+code: EXCESS_INTEREST_CHARGED
+kind: complaint
+version: 1
+route_hint: too much EMI interest was billed (a claim); asking for interest to be removed as a favour is INTEREST_WAIVER
+intent: Complain that too much EMI interest was billed, so the loan team can review it.
+journeys:
+- complaint.wrong_charge
+preconditions:
+  verification: required
+  account:
+  - the interest is an EMI interest debit on this account
+required:
+- field: entry_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which EMI interest do you mean? I can see the recent interest charges on your loan.
+- field: amount_paise
+  type: paise
+  source: tool:answer_customer_query
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_interest
+  tool: answer_customer_query
+  do: Call answer_customer_query with RECENT_TRANSACTIONS. Find the EMI interest debit in postings (ledger_code EMI_INTEREST_RECEIVABLE,
+    direction D); use its entry_id and its own amount_paise. If several, name at most three by date and amount and ask which.
+    If there is none, say so and log nothing.
+- step: check_open
+  tool: answer_customer_query
+  do: Call answer_customer_query with TICKET_STATUS. If a EXCESS_INTEREST_CHARGED request is already open (not resolved or
+    rejected), ask once whether it is for this same interest; if yes, give its status and finish DONE without logging another.
+- step: raise_complaint
+  tool: log_complaint_or_dispute
+  do: Call log_complaint_or_dispute with EXCESS_INTEREST_CHARGED, the entry_id, its amount_paise and the reason in the caller's
+    words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the complaint back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Logs the complaint once and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller says too much interest was charged
+  then: proceed
+  note: 'That is a complaint: use EXCESS_INTEREST_CHARGED. Never quote what the right interest should be.'
+- when: the caller only wants the interest removed as a favour
+  then: explain
+  note: That is INTEREST_WAIVER. Finish with status DENIED, say a complaint is for interest charged wrongly, and add follow_up_intents
+    INTEREST_WAIVER.
+- when: there is no EMI interest on the account
+  then: explain
+  note: Finish with status DENIED and say there is no EMI interest to complain about.
+- when: the caller asks what will happen, or whether they will get money back
+  then: explain
+  note: Say the team reviews it and decides; give no outcome, no refund, no reversal and no figure of your own.
+- when: the caller insists on speaking to a person now
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team LOAN_OPS; finish with status HANDOFF and log nothing.
+confirmation:
+  template: EXCESS_INTEREST_CHARGED
+  args:
+    amount:
+      field: amount_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_complaint_or_dispute
+  service: ServiceRequestService
+  code: EXCESS_INTEREST_CHARGED
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The loan team reviews the interest; the caller gets a request number and the expected time, and no promise that
+  any is taken off.
+examples:
+  valid:
+  - parameters:
+      entry_id: '{entry_id}'
+      amount_paise: 25000
+    setup:
+    - emi_interest

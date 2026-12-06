@@ -1,0 +1,100 @@
+code: FRAUD
+kind: complaint
+version: 1
+route_hint: a posted purchase the customer says they did not make; no card block here, that is CARD_BLOCK
+intent: Report a card transaction the customer did not make so the disputes team can investigate it.
+journeys:
+- complaint.unrecognised
+- complaint.status_query
+preconditions:
+  verification: required
+  account:
+  - the transaction is a posted debit on this account
+  - no open fraud report exists for it already
+required:
+- field: entry_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which transaction is it? Tell me the amount or where it was made.
+- field: amount_paise
+  type: paise
+  source: tool:answer_customer_query
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_transaction
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with RECENT_TRANSACTIONS. Match the amount and merchant the caller gave. Use only a debit
+    (direction D): its entry_id and own amount_paise. If several fit, name at most three and ask which. Never guess. A pending
+    hold is not this.'
+- step: check_open
+  tool: answer_customer_query
+  do: Call answer_customer_query with TICKET_STATUS. If a FRAUD request is already open (not resolved or rejected), ask once
+    whether it is for this same transaction; if yes, give its status and finish DONE without logging another.
+- step: raise_complaint
+  tool: log_complaint_or_dispute
+  do: Call log_complaint_or_dispute with FRAUD, the entry_id, its amount_paise and the reason in the caller's words. Never
+    pass a card_id. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the complaint back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Logs the complaint once and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller did not make the transaction
+  then: proceed
+  note: Use FRAUD. Acknowledge in one short line, then identify the transaction; do not interrogate.
+- when: the caller made the purchase but has a problem with the merchant or the amount
+  then: explain
+  note: 'That is a dispute, not fraud: use DISPUTE_LOGGING or CHARGEBACK for it.'
+- when: the card was already blocked earlier in this call (the conversation shows a card block done)
+  then: proceed
+  note: 'Add no follow_up_intents at all: never offer the card block again.'
+- when: no card block was done in this call
+  then: offer
+  note: Never block it yourself. Add follow_up_intents CARD_BLOCK to your final answer so the system offers it after the report.
+- when: the caller reports several fraudulent transactions or a large amount
+  then: proceed
+  note: 'Log them one at a time as normal; no amount rule exists today and none must be invented (PD-03: when fraud goes straight
+    to a person is undecided).'
+- when: the caller asks what will happen, or whether they will get money back
+  then: explain
+  note: Say the team reviews it and decides; give no outcome, no refund, no reversal and no figure of your own.
+- when: the caller mentions the police, the banking ombudsman or legal action
+  then: hand_off
+  note: Call handoff_to_human with the reason and the owning team; finish with status HANDOFF. This is not a reason to skip
+    the complaint if the caller still wants it logged.
+- when: the caller insists on speaking to a person now
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team DISPUTES; finish with status HANDOFF and log nothing.
+confirmation:
+  template: FRAUD
+  args:
+    amount:
+      field: amount_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_complaint_or_dispute
+  service: ServiceRequestService
+  code: FRAUD
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The disputes team investigates; the caller gets a request number and the expected time, and no outcome is promised.
+  The card is stopped separately by CARD_BLOCK.
+examples:
+  valid:
+  - parameters:
+      entry_id: '{entry_id}'
+      amount_paise: 499900
+    setup:
+    - purchase

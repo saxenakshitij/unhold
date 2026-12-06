@@ -38,3 +38,9 @@ loan_cancellation: loan cancellation
 cancellation_period: cancellation period
 one_time_settlement: one-time settlement
 outstanding_principal: outstanding principal
+dispute: dispute
+chargeback: chargeback
+fraud_report: fraud report
+pending_hold: pending hold
+payment_reference: payment reference
+restriction: restriction on the account

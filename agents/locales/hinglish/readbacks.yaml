@@ -27,3 +27,13 @@ LOAN_CONVERSION: Main aapki purchase ko {tenure} mahine ki EMI mein convert kar 
 LOAN_FORECLOSURE: Main aapka EMI loan abhi band kar dunga. Outstanding principal {outstanding} hai, aur aapke loan terms ke hisaab se foreclosure charge aur GST usmein judega. {effect} Kya main aage badhoon?
 LOAN_CANCELLATION: Main aapka EMI loan cancel karne ka request karunga, jismein {outstanding} outstanding hai. Cancel karna sirf cancellation period ke andar possible hai, aur hamari team yeh check karegi. {effect} Kya main aage badhoon?
 ONE_TIME_SETTLEMENT: Main {settlement} ke one-time settlement ka request karunga, jo aapke total outstanding se {waiver} kam hai. {effect} Kya main aage badhoon?
+FRAUD: Main {amount} ke us transaction ki fraud report darj karunga jo aapne nahi kiya, taaki hamari disputes team use dekh sake. {effect} Kya main aage badhoon?
+UNRECOGNISED_AUTHORISATION: Main {amount} ke us pending hold ka dispute darj karunga jise aap nahi pehchante, taaki hamari disputes team use dekh sake. {effect} Kya main aage badhoon?
+CHARGEBACK: Main {amount} ke transaction ke liye chargeback darj karunga, taaki hamari disputes team uski review kar sake. Nateeja wahi tay karti hai. {effect} Kya main aage badhoon?
+DISPUTE_LOGGING: Main {amount} ke transaction ka dispute log karunga. Hamari disputes team use review karke agla step tay karegi. {effect} Kya main aage badhoon?
+INCORRECT_CHARGE: Main darj karunga ki aapke account par laga {amount} ka charge galat hai, taaki hamari card operations team uski review kar sake. {effect} Kya main aage badhoon?
+EXCESS_INTEREST_CHARGED: Main darj karunga ki {amount} ka EMI interest zyada laga hai, taaki hamari loan team uski review kar sake. {effect} Kya main aage badhoon?
+PAYMENT_NOT_REFLECTED: Main darj karunga ki aapka {amount} ka payment, reference {reference}, aapke account mein nahi dikh raha, taaki hamari card operations team use check kar sake. {effect} Kya main aage badhoon?
+BLOCK_CODE_DISPUTE: Main darj karunga ki aapke account par lagi rok nahi lagni chahiye thi, taaki hamari card operations team uski review kar sake. {effect} Kya main aage badhoon?
+BUREAU_DISPUTE: Main {period} ke liye jo report hua hai, uska dispute darj karunga, taaki hamari disputes team uski review kar sake. Main yeh nahi keh sakta ki kuch badlega ya nahi. {effect} Kya main aage badhoon?
+SERVICE_QUALITY: Main aapko mili service ke baare mein shikayat darj karunga, taaki hamari service quality team use dekh sake. {effect} Kya main aage badhoon?

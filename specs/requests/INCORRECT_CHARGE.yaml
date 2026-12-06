@@ -1,0 +1,88 @@
+code: INCORRECT_CHARGE
+kind: complaint
+version: 1
+route_hint: a fee or charge the customer says is wrong or never agreed to; a claim, not a waiver favour
+intent: Complain that a fee or charge on the account is wrong, so the card operations team can review it.
+journeys:
+- complaint.wrong_charge
+preconditions:
+  verification: required
+  account:
+  - the charge is on this account
+required:
+- field: fee_charge_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which charge do you mean? I can see the late payment charge and the annual fee.
+- field: amount_paise
+  type: paise
+  source: tool:answer_customer_query
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_charge
+  tool: answer_customer_query
+  do: Call answer_customer_query with FEE_EXPLANATION. Match the charge the caller means by type or amount; use its fee_charge_id
+    and its amount_paise (never total_paise, GST goes with the fee). If several fit, name at most three by type and amount
+    and ask which.
+- step: check_open
+  tool: answer_customer_query
+  do: Call answer_customer_query with TICKET_STATUS. If a INCORRECT_CHARGE request is already open (not resolved or rejected),
+    ask once whether it is for this same charge; if yes, give its status and finish DONE without logging another.
+- step: raise_complaint
+  tool: log_complaint_or_dispute
+  do: Call log_complaint_or_dispute with INCORRECT_CHARGE, the fee_charge_id, the amount_paise and the reason in the caller's
+    words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the complaint back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Logs the complaint once and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller says the charge is wrong, was never agreed to, or should not have been made
+  then: proceed
+  note: 'That is a complaint: use INCORRECT_CHARGE. Never raise a waiver for it.'
+- when: the caller only wants the charge taken off as a favour and does not say it is wrong
+  then: explain
+  note: That is a waiver (FEE_WAIVER). Finish with status DENIED, say a complaint is for a wrong charge, and add follow_up_intents
+    FEE_WAIVER.
+- when: the caller asks why the charge was made
+  then: explain
+  note: Say what the FEE_EXPLANATION result shows (type and amount) and nothing more; offer to log the complaint.
+- when: the caller asks what will happen, or whether they will get money back
+  then: explain
+  note: Say the team reviews it and decides; give no outcome, no refund, no reversal and no figure of your own.
+- when: the caller insists on speaking to a person now
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team CARD_OPS; finish with status HANDOFF and log nothing.
+confirmation:
+  template: INCORRECT_CHARGE
+  args:
+    amount:
+      field: amount_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_complaint_or_dispute
+  service: ServiceRequestService
+  code: INCORRECT_CHARGE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The card operations team reviews the charge; the caller gets a request number and the expected time, and no promise
+  that it is removed.
+examples:
+  valid:
+  - parameters:
+      fee_charge_id: '{fee_charge_id}'
+      amount_paise: 50000
+    setup:
+    - wrong_fee

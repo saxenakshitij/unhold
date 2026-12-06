@@ -1,0 +1,85 @@
+code: DISPUTE_LOGGING
+kind: request
+version: 1
+route_hint: dispute a purchase the customer made (double charge, wrong amount, not delivered); team decides next steps
+intent: Log a dispute on a transaction the customer made and has a problem with; the team decides whether a chargeback is
+  needed.
+journeys:
+- complaint.merchant_dispute
+preconditions:
+  verification: required
+  account:
+  - the transaction is a posted debit on this account
+required:
+- field: entry_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which transaction is it? Tell me the amount and where it was made.
+- field: amount_paise
+  type: paise
+  source: tool:answer_customer_query
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_transaction
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with RECENT_TRANSACTIONS. Match the amount and merchant the caller gave. Use only a debit
+    (direction D): its entry_id and own amount_paise. If several fit, name at most three and ask which. Never guess. If charged
+    twice, use the one the caller points at.'
+- step: check_open
+  tool: answer_customer_query
+  do: Call answer_customer_query with TICKET_STATUS. If a DISPUTE_LOGGING request is already open (not resolved or rejected),
+    ask once whether it is for this same transaction; if yes, give its status and finish DONE without logging another.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with DISPUTE_LOGGING, the reason in the caller's words, and parameters_json with the entry_id
+    and amount_paise. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the complaint back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Logs the complaint once and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller made the purchase but was charged twice, the wrong amount, or never got what they paid for
+  then: proceed
+  note: Log the dispute and let the team decide on a chargeback. Which of DISPUTE_LOGGING and CHARGEBACK voice raises by default
+    is undecided (PD-08); use the one the caller's words fit and say nothing about the other.
+- when: the caller did not make the purchase at all
+  then: explain
+  note: That is FRAUD, not a dispute.
+- when: the caller asks whether they will get the money back
+  then: explain
+  note: Say the disputes team reviews it and decides; give no outcome and no date.
+- when: the caller insists on speaking to a person now
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team DISPUTES; finish with status HANDOFF and log nothing.
+confirmation:
+  template: DISPUTE_LOGGING
+  args:
+    amount:
+      field: amount_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: DISPUTE_LOGGING
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The disputes team reviews the dispute and decides the next step, including any chargeback; no outcome is promised.
+examples:
+  valid:
+  - parameters:
+      entry_id: '{entry_id}'
+      amount_paise: 499900
+    setup:
+    - purchase

@@ -1,0 +1,101 @@
+code: CHARGEBACK
+kind: complaint
+version: 1
+route_hint: ask for a merchant chargeback on a purchase the customer made; overlaps DISPUTE_LOGGING
+intent: Raise a chargeback for a purchase the customer made and has a problem with, so the disputes team can review it.
+journeys:
+- complaint.merchant_dispute
+preconditions:
+  verification: required
+  account:
+  - the transaction is an authorised debit on this account
+  - the amount is not more than the transaction
+required:
+- field: entry_id
+  type: record_id
+  source: tool:answer_customer_query
+  ask: Which purchase is it? Tell me the amount and where it was made.
+- field: amount_paise
+  type: paise
+  source: tool:answer_customer_query
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_transaction
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with RECENT_TRANSACTIONS. Match the amount and merchant the caller gave. Use only a debit
+    (direction D): its entry_id and own amount_paise. If several fit, name at most three and ask which. Never guess. Use the
+    disputed amount, at most the transaction''s.'
+- step: check_open
+  tool: answer_customer_query
+  do: Call answer_customer_query with TICKET_STATUS. If a CHARGEBACK request is already open (not resolved or rejected), ask
+    once whether it is for this same transaction; if yes, give its status and finish DONE without logging another.
+- step: raise_complaint
+  tool: log_complaint_or_dispute
+  do: Call log_complaint_or_dispute with CHARGEBACK, the entry_id, the disputed amount_paise and the reason in the caller's
+    words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the complaint back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Logs the complaint once and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller did not make the purchase at all
+  then: explain
+  note: That is FRAUD, not a merchant dispute.
+- when: the amount is not more than the transaction
+  then: proceed
+  note: A part amount is fine if the caller asks for it. Which of DISPUTE_LOGGING and CHARGEBACK voice raises by default is
+    undecided (PD-08); use the one the caller's words fit and say nothing about the other.
+- when: the caller wants the charge taken off at once, or asks who will win
+  then: explain
+  note: Say the disputes team reviews it and decides; give no outcome and no refund date.
+- when: the caller insists on speaking to a person now
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team DISPUTES; finish with status HANDOFF and log nothing.
+confirmation:
+  template: CHARGEBACK
+  args:
+    amount:
+      field: amount_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_complaint_or_dispute
+  service: ServiceRequestService
+  code: CHARGEBACK
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The disputes team reviews the chargeback; the caller gets a request number and the expected time, and no outcome
+  is promised.
+examples:
+  valid:
+  - parameters:
+      entry_id: '{entry_id}'
+      amount_paise: 499900
+    setup:
+    - purchase
+  invalid:
+  - parameters:
+      entry_id: ent_does_not_exist
+      amount_paise: 100
+    setup:
+    - purchase
+    error: CHARGEBACK_REQUIRES_AUTHORISED_DEBIT
+  - parameters:
+      entry_id: '{entry_id}'
+      amount_paise: 999900
+    setup:
+    - purchase
+    error: CHARGEBACK_AMOUNT_EXCEEDED
+  - parameters: {}
+    error: CHARGEBACK_REQUIRES_AUTHORISED_DEBIT

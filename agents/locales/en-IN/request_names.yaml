@@ -40,7 +40,7 @@ TEMPORARY_ADDRESS_CHANGE: Temporary address change
 TEMP_CARD_BLOCK_UNBLOCK: Temporary card block
 UPI_HANDLE_TOGGLE: UPI handle on or off
 BLOCK_CODE_DISPUTE: Block code dispute
-BUREAU_DISPUTE: Credit report dispute
+BUREAU_DISPUTE: Reporting dispute
 CHARGEBACK: Chargeback
 EXCESS_INTEREST_CHARGED: Excess interest complaint
 FRAUD: Fraud report

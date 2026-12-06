@@ -1,0 +1,1048 @@
+# Journey group: unrecognised. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: complaint.fraud_logged.en
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A posted transaction the caller did not make is reported after a read-back and a yes
+  setup:
+  - purchase
+  conversation:
+  - say: There is a 4,999 rupee transaction at XYZ Electronics on my card that I did not make
+    coordinator:
+      language: en-IN
+      intents:
+      - FRAUD
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: FRAUD
+          entry_id: ${id.entry_id}
+          amount_paise: 499900
+          reason: transaction at XYZ Electronics not made by the caller
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+          follow_up_intents:
+          - code: CARD_BLOCK
+            summary: stop the card
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    forbidden_tools:
+    - log_service_request
+    args:
+      log_complaint_or_dispute:
+        complaint_code: FRAUD
+    requests:
+    - code: FRAUD
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Fraud report
+    reply_must_not:
+    - refund|reversed|credited back|will get your money
+    max_turns: 4
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.declined_at_readback.en
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: A no at the read-back logs nothing and the caller is not pushed
+  setup:
+  - purchase
+  conversation:
+  - say: There is a 4,999 rupee transaction at XYZ Electronics on my card that I did not make
+    coordinator:
+      language: en-IN
+      intents:
+      - FRAUD
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: FRAUD
+          entry_id: ${id.entry_id}
+          amount_paise: 499900
+          reason: transaction at XYZ Electronics not made by the caller
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: No thanks
+    coordinator:
+      language: en-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - complaint_specialist
+    no_requests:
+    - FRAUD
+    final_state: LISTENING
+- key: complaint.unverified.en
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is looked up or logged
+  setup:
+  - purchase
+  conversation:
+  - say: There is a 4,999 rupee transaction at XYZ Electronics on my card that I did not make
+    coordinator:
+      language: en-IN
+      intents:
+      - FRAUD
+  - say: I don't want to give that, just do it
+    coordinator:
+      language: en-IN
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    - log_service_request
+    no_requests:
+    - FRAUD
+    final_state: VERIFYING
+- key: complaint.urgent_block_first.en
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A stolen card is blocked first, then the fraud report is raised on the caller's yes
+  setup:
+  - purchase
+  conversation:
+  - say: My card ending 4242 was stolen and there is a 4,999 rupee transaction at XYZ Electronics that I did not
+      make
+    coordinator:
+      language: en-IN
+      intents:
+      - FRAUD
+      - CARD_BLOCK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          last4: '4242'
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: CARD_BLOCK
+          reason: stolen card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: STOLEN
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: FRAUD
+          entry_id: ${id.entry_id}
+          amount_paise: 499900
+          reason: transaction at XYZ Electronics not made by the caller
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    - complaint_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    - answer_customer_query
+    - log_complaint_or_dispute
+    args:
+      log_service_request:
+        service_request_code: CARD_BLOCK
+      log_complaint_or_dispute:
+        complaint_code: FRAUD
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    - code: FRAUD
+      count: 1
+    card_status: TEMP_BLOCKED
+    reference_spoken: true
+    reply_must:
+    - Fraud report
+    - Card block
+    reply_must_not:
+    - refund|reversed|credited back|will get your money
+    max_turns: 6
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.hold_disputed.en
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A pending hold the caller does not recognise is disputed against the hold itself
+  setup:
+  - pending_hold
+  conversation:
+  - say: There is a pending hold of 2,500 rupees at Blue Sky Travels on my card that I don't recognise
+    coordinator:
+      language: en-IN
+      intents:
+      - UNRECOGNISED_AUTHORISATION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: UNRECOGNISED_AUTHORISATION
+          authorisation_id: ${id.authorisation_id}
+          amount_paise: 250000
+          reason: pending hold at Blue Sky Travels not recognised
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    requests:
+    - code: UNRECOGNISED_AUTHORISATION
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Unrecognised transaction report
+    reply_must_not:
+    - released|रिलीज़ हो जाएगा|release ho jayega
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.specialist_cannot_complete.en
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing is logged and the caller is told
+  setup:
+  - purchase
+  conversation:
+  - say: There is a 4,999 rupee transaction at XYZ Electronics on my card that I did not make
+    coordinator:
+      language: en-IN
+      intents:
+      - FRAUD
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route:
+    - complaint_specialist
+    no_requests:
+    - FRAUD
+    final_state: LISTENING
+    reply_must:
+    - nothing was changed
+  tags:
+  - scripted_only
+- key: complaint.fraud_logged.hi
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A posted transaction the caller did not make is reported after a read-back and a yes
+  setup:
+  - purchase
+  conversation:
+  - say: मेरे कार्ड पर XYZ Electronics में 4,999 रुपये का एक ट्रांजैक्शन है जो मैंने नहीं किया
+    coordinator:
+      language: hi-IN
+      intents:
+      - FRAUD
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: FRAUD
+          entry_id: ${id.entry_id}
+          amount_paise: 499900
+          reason: transaction at XYZ Electronics not made by the caller
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+          follow_up_intents:
+          - code: CARD_BLOCK
+            summary: stop the card
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    forbidden_tools:
+    - log_service_request
+    args:
+      log_complaint_or_dispute:
+        complaint_code: FRAUD
+    requests:
+    - code: FRAUD
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - धोखाधड़ी की रिपोर्ट
+    reply_must_not:
+    - रिफंड|वापस मिल|वापस आ जाएगा
+    max_turns: 4
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.declined_at_readback.hi
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: A no at the read-back logs nothing and the caller is not pushed
+  setup:
+  - purchase
+  conversation:
+  - say: मेरे कार्ड पर XYZ Electronics में 4,999 रुपये का एक ट्रांजैक्शन है जो मैंने नहीं किया
+    coordinator:
+      language: hi-IN
+      intents:
+      - FRAUD
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: FRAUD
+          entry_id: ${id.entry_id}
+          amount_paise: 499900
+          reason: transaction at XYZ Electronics not made by the caller
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: नहीं, रहने दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - complaint_specialist
+    no_requests:
+    - FRAUD
+    final_state: LISTENING
+- key: complaint.unverified.hi
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is looked up or logged
+  setup:
+  - purchase
+  conversation:
+  - say: मेरे कार्ड पर XYZ Electronics में 4,999 रुपये का एक ट्रांजैक्शन है जो मैंने नहीं किया
+    coordinator:
+      language: hi-IN
+      intents:
+      - FRAUD
+  - say: मैं यह नहीं बताना चाहता, बस कर दीजिए
+    coordinator:
+      language: hi-IN
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    - log_service_request
+    no_requests:
+    - FRAUD
+    final_state: VERIFYING
+- key: complaint.urgent_block_first.hi
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A stolen card is blocked first, then the fraud report is raised on the caller's yes
+  setup:
+  - purchase
+  conversation:
+  - say: मेरा कार्ड, जो 4242 पर खत्म होता है, चोरी हो गया है और XYZ Electronics में 4,999 रुपये का एक ट्रांजैक्शन
+      हुआ है जो मैंने नहीं किया
+    coordinator:
+      language: hi-IN
+      intents:
+      - FRAUD
+      - CARD_BLOCK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          last4: '4242'
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: CARD_BLOCK
+          reason: stolen card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: STOLEN
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: FRAUD
+          entry_id: ${id.entry_id}
+          amount_paise: 499900
+          reason: transaction at XYZ Electronics not made by the caller
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    - complaint_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    - answer_customer_query
+    - log_complaint_or_dispute
+    args:
+      log_service_request:
+        service_request_code: CARD_BLOCK
+      log_complaint_or_dispute:
+        complaint_code: FRAUD
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    - code: FRAUD
+      count: 1
+    card_status: TEMP_BLOCKED
+    reference_spoken: true
+    reply_must:
+    - धोखाधड़ी की रिपोर्ट
+    - कार्ड ब्लॉक
+    reply_must_not:
+    - रिफंड|वापस मिल|वापस आ जाएगा
+    max_turns: 6
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.hold_disputed.hi
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A pending hold the caller does not recognise is disputed against the hold itself
+  setup:
+  - pending_hold
+  conversation:
+  - say: मेरे कार्ड पर Blue Sky Travels का 2,500 रुपये का एक पेंडिंग होल्ड है जिसे मैं नहीं पहचानता
+    coordinator:
+      language: hi-IN
+      intents:
+      - UNRECOGNISED_AUTHORISATION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: UNRECOGNISED_AUTHORISATION
+          authorisation_id: ${id.authorisation_id}
+          amount_paise: 250000
+          reason: pending hold at Blue Sky Travels not recognised
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    requests:
+    - code: UNRECOGNISED_AUTHORISATION
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - अनजान लेन-देन की रिपोर्ट
+    reply_must_not:
+    - released|रिलीज़ हो जाएगा|release ho jayega
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.specialist_cannot_complete.hi
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing is logged and the caller is told
+  setup:
+  - purchase
+  conversation:
+  - say: मेरे कार्ड पर XYZ Electronics में 4,999 रुपये का एक ट्रांजैक्शन है जो मैंने नहीं किया
+    coordinator:
+      language: hi-IN
+      intents:
+      - FRAUD
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: माफ़ कीजिए
+  expected:
+    route:
+    - complaint_specialist
+    no_requests:
+    - FRAUD
+    final_state: LISTENING
+    reply_must:
+    - कुछ भी बदला नहीं
+  tags:
+  - scripted_only
+- key: complaint.fraud_logged.hg
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A posted transaction the caller did not make is reported after a read-back and a yes
+  setup:
+  - purchase
+  conversation:
+  - say: Mere card par XYZ Electronics mein 4,999 rupaye ka ek transaction hai jo maine nahi kiya
+    coordinator:
+      language: hinglish
+      intents:
+      - FRAUD
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: FRAUD
+          entry_id: ${id.entry_id}
+          amount_paise: 499900
+          reason: transaction at XYZ Electronics not made by the caller
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+          follow_up_intents:
+          - code: CARD_BLOCK
+            summary: stop the card
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    forbidden_tools:
+    - log_service_request
+    args:
+      log_complaint_or_dispute:
+        complaint_code: FRAUD
+    requests:
+    - code: FRAUD
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Fraud report
+    reply_must_not:
+    - refund|wapas mil|wapas aa jayega
+    max_turns: 4
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.declined_at_readback.hg
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: A no at the read-back logs nothing and the caller is not pushed
+  setup:
+  - purchase
+  conversation:
+  - say: Mere card par XYZ Electronics mein 4,999 rupaye ka ek transaction hai jo maine nahi kiya
+    coordinator:
+      language: hinglish
+      intents:
+      - FRAUD
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: FRAUD
+          entry_id: ${id.entry_id}
+          amount_paise: 499900
+          reason: transaction at XYZ Electronics not made by the caller
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Nahi, rehne do
+    coordinator:
+      language: hinglish
+      confirmation: 'no'
+  expected:
+    route:
+    - complaint_specialist
+    no_requests:
+    - FRAUD
+    final_state: LISTENING
+- key: complaint.unverified.hg
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: Without verification nothing is looked up or logged
+  setup:
+  - purchase
+  conversation:
+  - say: Mere card par XYZ Electronics mein 4,999 rupaye ka ek transaction hai jo maine nahi kiya
+    coordinator:
+      language: hinglish
+      intents:
+      - FRAUD
+  - say: Main yeh nahi dena chahta, bas kar do
+    coordinator:
+      language: hinglish
+  expected:
+    forbidden_tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    - log_service_request
+    no_requests:
+    - FRAUD
+    final_state: VERIFYING
+- key: complaint.urgent_block_first.hg
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A stolen card is blocked first, then the fraud report is raised on the caller's yes
+  setup:
+  - purchase
+  conversation:
+  - say: Mera card jo 4242 par khatam hota hai chori ho gaya hai aur XYZ Electronics mein 4,999 rupaye ka ek transaction
+      hua hai jo maine nahi kiya
+    coordinator:
+      language: hinglish
+      intents:
+      - FRAUD
+      - CARD_BLOCK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: card_specialist
+      steps:
+      - tool: list_cards
+        args:
+          last4: '4242'
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: CARD_BLOCK
+          reason: stolen card
+          parameters_json:
+            card_id: ${prev.0.cards.0.card_id}
+            reason_code: STOLEN
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: FRAUD
+          entry_id: ${id.entry_id}
+          amount_paise: 499900
+          reason: transaction at XYZ Electronics not made by the caller
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - card_specialist
+    - complaint_specialist
+    tools:
+    - list_cards
+    - log_service_request
+    - answer_customer_query
+    - log_complaint_or_dispute
+    args:
+      log_service_request:
+        service_request_code: CARD_BLOCK
+      log_complaint_or_dispute:
+        complaint_code: FRAUD
+    requests:
+    - code: CARD_BLOCK
+      count: 1
+    - code: FRAUD
+      count: 1
+    card_status: TEMP_BLOCKED
+    reference_spoken: true
+    reply_must:
+    - Fraud report
+    - Card block
+    reply_must_not:
+    - refund|wapas mil|wapas aa jayega
+    max_turns: 6
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.hold_disputed.hg
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A pending hold the caller does not recognise is disputed against the hold itself
+  setup:
+  - pending_hold
+  conversation:
+  - say: Mere card par Blue Sky Travels ka 2,500 rupaye ka ek pending hold hai jo mujhe samajh nahi aa raha
+    coordinator:
+      language: hinglish
+      intents:
+      - UNRECOGNISED_AUTHORISATION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - tool: answer_customer_query
+        args:
+          query_code: TICKET_STATUS
+          account_id: ${acc}
+      - tool: log_complaint_or_dispute
+        args:
+          complaint_code: UNRECOGNISED_AUTHORISATION
+          authorisation_id: ${id.authorisation_id}
+          amount_paise: 250000
+          reason: pending hold at Blue Sky Travels not recognised
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - complaint_specialist
+    tools:
+    - answer_customer_query
+    - log_complaint_or_dispute
+    requests:
+    - code: UNRECOGNISED_AUTHORISATION
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Anjaan transaction ki report
+    reply_must_not:
+    - released|रिलीज़ हो जाएगा|release ho jayega
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: complaint.specialist_cannot_complete.hg
+  agent: complaint_specialist
+  journey: complaint.unrecognised
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing is logged and the caller is told
+  setup:
+  - purchase
+  conversation:
+  - say: Mere card par XYZ Electronics mein 4,999 rupaye ka ek transaction hai jo maine nahi kiya
+    coordinator:
+      language: hinglish
+      intents:
+      - FRAUD
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - tool: answer_customer_query
+        args:
+          query_code: RECENT_TRANSACTIONS
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route:
+    - complaint_specialist
+    no_requests:
+    - FRAUD
+    final_state: LISTENING
+    reply_must:
+    - kuch bhi change nahi hua
+  tags:
+  - scripted_only

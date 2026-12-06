@@ -1,0 +1,79 @@
+code: PAYMENT_NOT_REFLECTED
+kind: complaint
+version: 1
+intent: Report a repayment the customer made that does not show on the account, so the card operations team can check it.
+journeys:
+- complaint.payment_missing
+preconditions:
+  verification: required
+  account:
+  - the caller has the payment reference (UTR) from their bank
+required:
+- field: amount_paise
+  type: paise
+  source: caller
+  ask: How much did you pay?
+- field: reference
+  type: text
+  source: caller
+  ask: What is the payment reference or UTR number from your bank?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: collect_payment
+  do: Ask for the amount paid and the payment reference (UTR), and the date if the caller offers it (put the date in the reason).
+    Say once that a payment can take a little while to show, but log it if the caller still wants that.
+- step: raise_complaint
+  tool: log_service_request
+  do: Call log_service_request with PAYMENT_NOT_REFLECTED, the reason in the caller's words, and parameters_json with amount_paise
+    (rupees x 100) and reference exactly as said. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the complaint back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Logs the complaint once and reports its real status and due time from the operation record.
+decision_rules:
+- when: the caller cannot find the payment reference
+  then: ask
+  note: Ask once where they paid from and suggest checking their bank app or message; do not log without a reference.
+- when: the payment was made only a short while ago
+  then: explain
+  note: Say it can take a little while to show, name no exact days, and still log it if the caller wants.
+- when: the caller asks whether the amount will be credited
+  then: explain
+  note: Say the team checks the payment with the bank and updates the account; never say it will be credited.
+- when: the caller insists on speaking to a person now
+  then: hand_off
+  note: Call handoff_to_human with the reason and target_team CARD_OPS; finish with status HANDOFF and log nothing.
+confirmation:
+  template: PAYMENT_NOT_REFLECTED
+  args:
+    amount:
+      field: amount_paise
+      render: amount
+    reference:
+      field: reference
+      render: digits
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: PAYMENT_NOT_REFLECTED
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The card operations team checks the payment with the bank; the caller gets a request number and the expected time,
+  and no promise that it is credited.
+examples:
+  valid:
+  - parameters:
+      amount_paise: 500000
+      reference: UTR123456789012

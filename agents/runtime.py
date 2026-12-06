@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -50,7 +51,9 @@ from agents.tools import (
 )
 from cms.core.db import session_scope
 from cms.core.ids import new
+from cms.core.pii import mask_text
 from cms.models import Account, OutboundCampaignTask, VoiceAction, VoiceAgent, VoiceSession, VoiceTurn
+from cms.services.conversation_store import ConversationStore
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +105,18 @@ _AGENT_META = {
     ),
 }
 _AGENT_META.update(risk_and_offers.AGENT_META)
+_AGENT_META["OF_OFFERS"] = (
+    "outbound.of_offers",
+    "Product Offer Studio Agent",
+    "Outbound product-offer agent configured in Agent Studio (talk track, offer fields, intent capture)",
+    ["OFFER_PRESENTMENT", "INTENT_CAPTURE"],
+)
+_AGENT_META["CV_COLLECTIONS"] = (
+    "outbound.cv_collections",
+    "Collections Studio Agent",
+    "Outbound collections agent configured in Agent Studio (stages, fields, actions, guardrails)",
+    ["COLLECTIONS", "PTP_CAPTURE", "CALLBACK", "PAYMENT_LINK"],
+)
 
 
 def _supported_languages() -> list[str]:
@@ -174,8 +189,14 @@ def _ensure_voice_session(
         return vs.voice_session_id, agent.agent_code
 
 
-def _build_agent(mode: str, *, live: bool = False):
+def _build_agent(mode: str, *, live: bool = False, task_id: str | None = None):
     mdl = ADK_LIVE_MODEL if live else ADK_TEXT_MODEL
+    if mode == "CV_COLLECTIONS":
+        from agents import collections_sim
+        return collections_sim.build_agent(task_id, model=mdl)
+    if mode == "OF_OFFERS":
+        from agents import offer_sim
+        return offer_sim.build_agent(task_id, model=mdl)
     if mode in ("PRE_DUE_REMINDER", "OUTBOUND_PRE_DUE_REMINDER"):
         return build_pre_due_reminder_agent(model=mdl)
     if mode in ("COLLECTIONS_OTS", "OUTBOUND_COLLECTIONS_OTS"):
@@ -283,6 +304,12 @@ def _local_policy_fallback(
     low = message.lower()
     actions: list[dict[str, Any]] = []
 
+    if mode == "CV_COLLECTIONS":
+        from agents import collections_sim
+        return collections_sim.fallback(account_id, message, task_id)
+    if mode == "OF_OFFERS":
+        from agents import offer_sim
+        return offer_sim.fallback(account_id, message, task_id)
     if mode == "SURPLUS_REFUND":
         return _surplus_fallback(message, task_id)
     if mode == "DISPUTE_FORM":
@@ -535,7 +562,7 @@ def _finalize_turn_sync(vs_id: str, reply_text: str) -> list[dict[str, Any]]:
     with session_scope() as db:
         vs = db.get(VoiceSession, vs_id)
         if vs:
-            vs.summary = reply_text[:400]
+            vs.summary = mask_text(reply_text)[:400]
             if not vs.outcome:
                 vs.outcome = "RESOLVED"
         actions = list(
@@ -565,27 +592,13 @@ def _append_voice_turn_sync(
     *,
     voice_action_id: str | None = None,
 ) -> dict[str, Any]:
-    """Persist one live utterance or tool event in order on VoiceTurn."""
+    """Persist one live utterance or tool event in order on VoiceTurn (masked)."""
     clean = (text or "").strip()
     if not clean:
         return {}
     with session_scope() as db:
-        last_seq = db.scalar(
-            select(func.coalesce(func.max(VoiceTurn.sequence_no), 0)).where(
-                VoiceTurn.session_id == vs_id
-            )
-        )
-        turn = VoiceTurn(
-            turn_id=new("voice_turn"),
-            session_id=vs_id,
-            sequence_no=int(last_seq or 0) + 1,
-            speaker=speaker.upper()[:12],
-            text=clean[:4000],
-            voice_action_id=voice_action_id,
-            spoken_at=datetime.now(timezone.utc),
-        )
-        db.add(turn)
-        db.flush()
+        turn = ConversationStore(db).append_turn(
+            vs_id, speaker.upper()[:12], clean, voice_action_id=voice_action_id)
         return {
             "turn_id": turn.turn_id,
             "sequence_no": turn.sequence_no,
@@ -600,14 +613,8 @@ def _close_voice_session_sync(vs_id: str) -> None:
         vs = db.get(VoiceSession, vs_id)
         if not vs:
             return
-        now = datetime.now(timezone.utc)
-        if vs.session_status == "ACTIVE":
-            vs.session_status = "COMPLETED"
-            vs.ended_at = now
-        if vs.started_at and vs.ended_at:
-            start = vs.started_at if vs.started_at.tzinfo else vs.started_at.replace(tzinfo=timezone.utc)
-            end = vs.ended_at if vs.ended_at.tzinfo else vs.ended_at.replace(tzinfo=timezone.utc)
-            vs.duration_seconds = max(0, int((end - start).total_seconds()))
+        if vs.session_status == "ACTIVE" or vs.ended_at is None:
+            ConversationStore(db).close_session(vs_id)
         actions = list(
             db.scalars(
                 select(VoiceAction)
@@ -650,6 +657,40 @@ async def _set_session_state(adk_session, delta: dict[str, Any]) -> None:
         logger.exception("could not update agent session state %s", delta)
 
 
+def _record_turn_sync(vs_id: str, speaker: str, text: str,
+                      agent_code: str | None = None) -> str | None:
+    """Store one masked utterance. Tracing must never break a customer turn."""
+    try:
+        with session_scope() as db:
+            return ConversationStore(db).append_turn(
+                vs_id, speaker, text, agent_code=agent_code).turn_id
+    except Exception:
+        logger.exception("could not record %s turn for %s", speaker, vs_id)
+        return None
+
+
+def _record_tool_calls_sync(vs_id: str, agent_code: str, turn_id: str | None,
+                            calls: list[dict[str, Any]]) -> None:
+    """Store each tool call with its arguments (when the engine exposes them),
+    result, outcome and latency. Failures are logged, never raised."""
+    for call in calls:
+        try:
+            result = call.get("result")
+            failed = isinstance(result, dict) and result.get("ok") is False
+            with session_scope() as db:
+                ConversationStore(db).record_tool_call(
+                    vs_id, agent_code=agent_code, tool_name=call["tool"],
+                    arguments=call.get("arguments"), result=result,
+                    status="ERROR" if failed else "OK", turn_id=turn_id,
+                    error_code=str(result.get("error"))[:48] if failed and result.get("error") else None,
+                    latency_ms=call.get("latency_ms"),
+                    operation_id=result.get("operation_id") if isinstance(result, dict) else None,
+                    service_request_id=(result.get("service_request_id")
+                                        if isinstance(result, dict) else None))
+        except Exception:
+            logger.exception("could not record tool call %s for %s", call.get("tool"), vs_id)
+
+
 async def run_agent_turn(
     account_id: str,
     message: str,
@@ -680,13 +721,18 @@ async def run_agent_turn(
     tok_acc = CURRENT_ACCOUNT_ID.set(account_id)
 
     try:
+        customer_turn_id = await asyncio.to_thread(_record_turn_sync, vs_id, "CUSTOMER", message)
         policy_brief = await asyncio.to_thread(build_program_policy_brief, account_id)
         task_brief = await asyncio.to_thread(build_outbound_task_brief, task_id) if task_id else ""
-        engine_used = "google_adk_gemini" if has_gemini_api_key() else "adk_local_policy_router"
+        from agents.collections_sim import FORCE_FALLBACK
+        use_model = has_gemini_api_key() and not FORCE_FALLBACK.get()
+        engine_used = "google_adk_gemini" if use_model else "adk_local_policy_router"
         tool_traces: list[dict[str, Any]] = []
+        #: What gets stored: tool_traces plus arguments and latency. Kept apart so the
+        #: /chat response shape does not change.
+        recorded_calls: list[dict[str, Any]] = []
         reply_text = ""
 
-        await asyncio.to_thread(_append_voice_turn_sync, vs_id, "CUSTOMER", message)
         lang = await asyncio.to_thread(DEFAULT_GATEWAY.session_language, account_id, vs_id,
                                        message, language)
         check = await asyncio.to_thread(guardrails.begin_turn, account_id, vs_id, message, lang)
@@ -700,8 +746,8 @@ async def run_agent_turn(
             # politely refuse without invoking any tools or mutating account state.
             engine_used = "out_of_scope_guard"
             reply_text = check.out_of_scope_reply
-        elif has_gemini_api_key():
-            agent = _build_agent(mode_u, live=False)
+        elif use_model:
+            agent = _build_agent(mode_u, live=False, task_id=task_id)
             runner = Runner(
                 agent=agent,
                 app_name=ADK_APP_NAME,
@@ -728,6 +774,7 @@ async def run_agent_turn(
 
             content = types.Content(role="user", parts=[types.Part(text=message)])
             chunks: list[str] = []
+            pending: dict[str, list[tuple[dict[str, Any], float]]] = {}
             async for event in runner.run_async(
                 user_id=account_id,
                 session_id=vs_id,
@@ -738,17 +785,31 @@ async def run_agent_turn(
                     for part in event.content.parts:
                         if getattr(part, "text", None):
                             chunks.append(part.text)
+                        if getattr(part, "function_call", None):
+                            fc = part.function_call
+                            pending.setdefault(fc.name, []).append(
+                                (dict(fc.args or {}), time.monotonic()))
                         if getattr(part, "function_response", None):
                             fr = part.function_response
                             tool_traces.append({"tool": fr.name, "result": fr.response})
+                            args, started = (pending.get(fr.name) or [({}, None)]).pop(0)
+                            recorded_calls.append({
+                                "tool": fr.name, "result": fr.response, "arguments": args,
+                                "latency_ms": (int((time.monotonic() - started) * 1000)
+                                               if started is not None else None)})
             reply_text = "\n".join(c for c in chunks if c).strip() or "Action completed."
         else:
             reply_text, tool_traces = await asyncio.to_thread(
                 _local_policy_fallback, account_id, message, mode=mode_u, task_id=task_id
             )
+            # The keyword router does not expose call arguments: stored as not captured.
+            recorded_calls = [{"tool": t["tool"], "result": t.get("result"), "arguments": None}
+                              for t in tool_traces]
 
         CURRENT_TURN_GUARD.reset(tok_guard)
-        await asyncio.to_thread(_append_voice_turn_sync, vs_id, "AGENT", reply_text)
+        await asyncio.to_thread(_record_tool_calls_sync, vs_id, agent_code,
+                                customer_turn_id, recorded_calls)
+        await asyncio.to_thread(_record_turn_sync, vs_id, "AGENT", reply_text, agent_code)
         confidence = await asyncio.to_thread(guardrails.end_turn, vs_id, check, tool_traces)
         logged_actions = await asyncio.to_thread(_finalize_turn_sync, vs_id, reply_text)
 
@@ -768,6 +829,26 @@ async def run_agent_turn(
         CURRENT_AGENT_CODE.reset(tok_agent)
         CURRENT_CALLER_VERIFIED.reset(tok_ver)
         CURRENT_ACCOUNT_ID.reset(tok_acc)
+
+
+def _live_kickoff(mode: str, vs_id: str, kba: bool) -> str:
+    """The first instruction of a live call: inbound answers, outbound places the call."""
+    if mode == "INBOUND":
+        return ("The call has just connected. Immediately greet the caller warmly in one short sentence "
+                "and ask the pre-selected first security question from your instructions right away."
+                if kba else
+                "The call has just connected. Immediately greet the caller warmly in one short sentence "
+                "and ask how you can help.")
+    with session_scope() as db:
+        spoken = db.scalar(select(func.count()).select_from(VoiceTurn).where(
+            VoiceTurn.session_id == vs_id, VoiceTurn.speaker.in_(("CUSTOMER", "AGENT"))))
+    if spoken:
+        return ("This outbound call continues by voice from here. Do not greet or introduce yourself again "
+                "and do not repeat completed stages: continue the conversation from the last thing said, "
+                "following your instructions.")
+    return ("You are placing this outbound call and the customer has just answered. Open the call exactly "
+            "as your opening stage says: introduce yourself and the bank, say the call is recorded, and "
+            "confirm you are speaking with the customer before sharing any details.")
 
 
 async def run_live_voice_session(
@@ -851,7 +932,7 @@ async def run_live_voice_session(
             "engine": "gemini_live",
             "model": ADK_LIVE_MODEL,
         })
-        agent = _build_agent(mode_u, live=True)
+        agent = _build_agent(mode_u, live=True, task_id=task_id)
         runner = Runner(agent=agent, app_name=ADK_APP_NAME, session_service=_SESSION_SERVICE)
 
         def _preselect_kba():
@@ -875,34 +956,45 @@ async def run_live_voice_session(
             persona_instruction_block,
         )
         persona = choose_voice_persona()
-        await _SESSION_SERVICE.create_session(
-            app_name=ADK_APP_NAME,
-            user_id=account_id,
-            session_id=vs_id,
-            state={
-                "account_id": account_id,
-                "program_policy_brief": policy_brief,
-                "outbound_task_brief": task_brief,
-                "is_live_voice": True,
-                "language": lang,
-                "initial_kba_question": init_kba,
-                "voice_persona_brief": persona_instruction_block(persona),
-            },
-        )
-        active_queue: list[LiveRequestQueue] = [LiveRequestQueue()]
-        # Proactively trigger an instant opening greeting so the caller hears the agent immediately
-        # without waiting for VAD silence or an extra tool round-trip.
         gender_word = "feminine" if persona.gender == "FEMALE" else "masculine"
-        kickoff = (
-            f"The call has just connected. Immediately open with your name FIRST: "
-            f"'Hello, I'm {persona.name}, thank you for calling Sunrise Bank, how may I assist you?' "
-            f"(or its exact {gender_word} equivalent in the caller's language; NEVER say 'from Unhold') "
-            "and ask the pre-selected first security question from your instructions right away."
-            if init_kba
-            else f"The call has just connected. Immediately open with your name FIRST: "
-            f"'Hello, I'm {persona.name}, thank you for calling Sunrise Bank, how may I assist you?' "
-            f"(or its exact {gender_word} equivalent in the caller's language; NEVER say 'from Unhold')."
-        ) + (
+        live_state = {
+            "account_id": account_id,
+            "program_policy_brief": policy_brief,
+            "outbound_task_brief": task_brief,
+            "is_live_voice": True,
+            "language": lang,
+            "initial_kba_question": init_kba,
+            # The inbound persona block scripts a "thank you for calling" greeting, which an
+            # outbound agent placing the call must not use.
+            "voice_persona_brief": persona_instruction_block(persona) if mode_u == "INBOUND" else "",
+        }
+        # A call that began as typed turns already has an agent session under this id:
+        # continue it by voice instead of failing to create it again.
+        existing = await _SESSION_SERVICE.get_session(
+            app_name=ADK_APP_NAME, user_id=account_id, session_id=vs_id)
+        if existing:
+            await _set_session_state(existing, live_state)
+        else:
+            await _SESSION_SERVICE.create_session(
+                app_name=ADK_APP_NAME, user_id=account_id, session_id=vs_id, state=live_state)
+        active_queue: list[LiveRequestQueue] = [LiveRequestQueue()]
+        # Proactively trigger an instant opening line so the other party hears the agent immediately
+        # without waiting for VAD silence or an extra tool round-trip.
+        if mode_u == "INBOUND":
+            opening = (
+                f"The call has just connected. Immediately open with your name FIRST: "
+                f"'Hello, I'm {persona.name}, thank you for calling Sunrise Bank, how may I assist you?' "
+                f"(or its exact {gender_word} equivalent in the caller's language; NEVER say 'from Unhold') "
+                "and ask the pre-selected first security question from your instructions right away."
+                if init_kba
+                else f"The call has just connected. Immediately open with your name FIRST: "
+                f"'Hello, I'm {persona.name}, thank you for calling Sunrise Bank, how may I assist you?' "
+                f"(or its exact {gender_word} equivalent in the caller's language; NEVER say 'from Unhold')."
+            )
+        else:
+            opening = (_live_kickoff(mode_u, vs_id, bool(init_kba))
+                       + f" Your name on this call is {persona.name}.")
+        kickoff = opening + (
             f" Open in {speech.label} using {gender_word} first-person grammar, keep a strictly Indian "
             "accent in every language (including if switching back to English), and immediately adapt "
             "to whatever language the caller speaks or requests."
@@ -1136,6 +1228,8 @@ async def run_live_voice_session(
                                         break
                                     summary_txt = f"[TOOL {fr.name}]" + (f" created {sr_alias}" if sr_alias else "")
                                     _safe_turn("SYSTEM", summary_txt)
+                                    await asyncio.to_thread(_record_tool_calls_sync, vs_id, agent_code, None,
+                                                            [{"tool": fr.name, "result": resp_obj, "arguments": None}])
                                     if fr.name == "end_voice_call" and resp_obj.get("ok"):
                                         agent_hangup_requested = True
 

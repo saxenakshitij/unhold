@@ -16,6 +16,7 @@ def test_chart_is_balanced_by_construction():
     codes = [d.code.value for d in CHART]
     assert len(codes) == len(set(codes)) == 20  # 18 + rewards liability and expense
     assert "PRINCIPAL" in codes and "GST_CGST" in codes and "SURPLUS" in codes
+    assert "REWARDS_LIABILITY" in codes and "REWARDS_EXPENSE" in codes
     # assets debit-first, income and liabilities credit-first
     from cms.domain.chart import BY_CODE
 
@@ -23,6 +24,8 @@ def test_chart_is_balanced_by_construction():
     assert BY_CODE["FEE"].normal_side == "C"
     assert BY_CODE["REPAYMENT"].normal_side == "C"
     assert BY_CODE["SURPLUS"].normal_side == "C"
+    assert BY_CODE["REWARDS_LIABILITY"].normal_side == "C"
+    assert BY_CODE["REWARDS_EXPENSE"].normal_side == "D"
 
 
 def test_authorisation_posts_nothing(account, session):

@@ -1593,7 +1593,12 @@ document.addEventListener("click", (e) => {
   const dir = e.target.closest("[data-call-dir]");
   if (dir) { state.callDirection = dir.dataset.callDir; renderCalls(); return; }
   const back = e.target.closest("[data-call-back]");
-  if (back) { state.selectedCallId = null; renderCalls(); return; }
+  if (back) {
+    state.selectedCallId = null;
+    if (/-sessions$/.test(String(state.view || "")) && typeof renderCvSessions === "function") return renderCvSessions();
+    renderCalls();
+    return;
+  }
   const agDetail = e.target.closest("[data-agent-detail]");
   if (agDetail) { showAgentDetail(agDetail.dataset.agentDetail); return; }
   const agBack = e.target.closest("[data-agent-back]");
@@ -1657,7 +1662,10 @@ document.addEventListener("submit", async (e) => {
 
 showCallDetail = async function showCallDetailWB(sessionId) {
   state.selectedCallId = sessionId;
-  const body = $("#calls-body");
+  // The Collections Voice and Offer Calls "Sessions" screens reuse this detail view in their own page,
+  // with a campaign-outcome strip (state.sessionContextHtml) above the shared session detail.
+  const outbound = /-sessions$/.test(String(state.view || ""));
+  const body = outbound ? $(`#${state.view}-body`) : $("#calls-body");
   if (!body) return;
   body.innerHTML = skeleton("kpis") + skeleton("table", 6);
   const data = await api(`${CMS}/unhold/sessions/${sessionId}`);
@@ -1692,11 +1700,12 @@ showCallDetail = async function showCallDetailWB(sessionId) {
         ${s.account_id ? `<button class="btn btn-secondary btn-sm" data-open-acct="${esc(s.account_id)}">Open Customer Account →</button>` : ""}
       </div>
     </div>
+    ${outbound ? (state.sessionContextHtml || "") : ""}
 
     <div class="card" style="margin-bottom:16px">
       <div class="card-head" style="margin-bottom:10px">
         <div>
-          <h2>${esc(humanize(s.intent || "Live Voice Conversation"))} · <a href="#" class="entity-link" data-open-agent="${esc(s.agent_id)}">${esc(data.agent?.name || s.agent_id)}</a></h2>
+          <h2>${esc(({ CV_COLLECTIONS: "Collections call", OF_OFFERS: "Offer call" })[s.intent] || humanize(s.intent || "Live Voice Conversation"))} · <a href="#" class="entity-link" data-open-agent="${esc(s.agent_id)}">${esc(data.agent?.name || s.agent_id)}</a></h2>
           <p class="hint">${esc(s.summary || "Full conversation audit, service requests raised, action confidence, mood, satisfaction, and human QA evaluation.")}</p>
         </div>
         <span class="muted mono" style="font-size:12px">${shortDateTime(s.started_at)} · ${Math.floor((s.duration_seconds || 0) / 60)}m ${(s.duration_seconds || 0) % 60}s · ${esc(s.direction || "INBOUND")} · ${esc(s.channel || "VOICE")}</span>

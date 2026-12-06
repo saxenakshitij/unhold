@@ -67,6 +67,16 @@ class Settings:
     #: role. Off locally so the demo console works without a login.
     enforce_rbac: bool = os.getenv("CMS_ENFORCE_RBAC", "0") == "1"
 
+    #: Transcripts, tool-call traces and spans older than this are purged; session
+    #: summaries, voice actions and CMS records are kept. Confirm with compliance.
+    transcript_retention_days: int = _int("CMS_TRANSCRIPT_RETENTION_DAYS", 90)
+
+    #: Caller verification (DOB plus card or mobile last four).
+    verification_max_attempts: int = _int("CMS_VERIFY_MAX_ATTEMPTS", 3)
+    verification_cooldown_failures: int = _int("CMS_VERIFY_COOLDOWN_FAILURES", 5)
+    verification_cooldown_hours: int = _int("CMS_VERIFY_COOLDOWN_HOURS", 24)
+    verification_resume_minutes: int = _int("CMS_VERIFY_RESUME_MINUTES", 5)
+
     #: Browser origins allowed to call the API. The console is same-origin, so the
     #: default is the local UI rather than "*".
     allowed_origins: list[str] = field(default_factory=lambda: [

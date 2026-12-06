@@ -80,7 +80,7 @@ def add_account(simulation_id: str, payload: SimulationAccountAdd,
             customer_name=payload.customer_name,
             mobile=payload.mobile,
             allocated_limit_paise=payload.allocated_limit_paise,
-            cash_limit_paise=cash_limit)
+            cash_limit_paise=cash_limit, dob=payload.dob)
         return {"account_id": account.account_id, "program_id": account.program_id}
 
     return run_operation(session, operation_type="SIM_ADD_ACCOUNT", key=key,

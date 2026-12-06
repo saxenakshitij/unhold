@@ -125,6 +125,16 @@ def build_outbound_task_brief(task_id: str) -> str:
         t = session.get(OutboundCampaignTask, task_id)
         if not t:
             return ""
+        if t.campaign_type in ("OF_OFFER", "OF_TEST"):
+            from agents.offer_sim import context_brief as of_brief, task_context as of_ctx
+
+            ctx = of_ctx(task_id)
+            return of_brief(ctx) if ctx else ""
+        if t.campaign_type in ("CV_COLLECTIONS", "CV_TEST"):
+            from agents.collections_sim import context_brief, task_context
+
+            ctx = task_context(task_id)
+            return context_brief(ctx) if ctx else ""
         head = (f"OUTBOUND TASK: {t.task_id}\n"
                 f"Campaign Type: {t.campaign_type} (Policy: {t.policy_code})\n"
                 f"Trigger: {t.trigger_reason}\n")
@@ -217,7 +227,14 @@ def make_dynamic_instruction(role_header: str):
                 "AND after switching mid-call from Hindi, Hinglish, or any regional Indian language back to English — "
                 "you MUST strictly keep a natural Indian English accent (Indian pronunciation, cadence, and phrasing; "
                 "NEVER drift into an American, British, or Australian accent). Say amounts the Indian way "
-                "('rupees 12,450', 'lakhs'). In every Indian language, speak like a native Indian speaker."
+                "('rupees 12,450', 'lakhs'). In every Indian language, speak like a native Indian speaker.\n"
+                "\n--- ACTIONS ON A LIVE CALL (MANDATORY) ---\n"
+                "Nothing is recorded, booked, sent or changed unless you call its tool. As soon as the "
+                "customer confirms something (an offer decision, a promise to pay, a callback time, a "
+                "request), call the matching tool FIRST and wait for its result; only then tell the "
+                "customer it is done. If the tool returns ok=false, say it could not be done and why. "
+                "Never say you have recorded, noted, booked, scheduled or sent anything without a "
+                "successful tool result on this call."
             )
         from agents.multilingual import instruction as _language_instruction
 

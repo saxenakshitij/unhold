@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unhold System Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Red+Hat+Mono:wght@400;500&family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+:root{
+ color-scheme:light;
+ --cover:#1c2b4a;--cover-ink:#e9eef7;--cover-soft:#b9c6dc;
+ --p0:#f7faf8;--p1:#edf3f0;--p2:#e2ebe7;--p3:#d2dfda;
+ --rule:#bccbd8;--rule-2:#8ea5bb;
+ --ink:#17243b;--ink-2:#3c4c66;--ink-3:#56657b;
+ --print:#2f2b6e;--stamp:#4a3d9c;--gap:#a3262a;
+ --work:#2856a6;--cfg:#8a6a00;--agt:#c04a1a;--cv:#18794e;--of:#8b2c74;--sim:#55606d;
+ --sans:"Libre Franklin",system-ui,sans-serif;--serif:"Source Serif 4",Georgia,serif;
+ --code:"Red Hat Mono",ui-monospace,monospace;--dot:"DotGothic16","Red Hat Mono",monospace;
+ --tint:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='14'%3E%3Cpath d='M0 7 Q12 1 24 7 T48 7 T72 7 T96 7' fill='none' stroke='%2318794e' stroke-opacity='.075' stroke-width='1'/%3E%3C/svg%3E");
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:64px;scrollbar-color:var(--rule-2) var(--p2)}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;font-family:var(--sans);color:var(--ink);background:var(--cover);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+::selection{background:#c9d8f2;color:var(--ink)}
+:focus-visible{outline:2px solid var(--stamp);outline-offset:2px;border-radius:2px}
+a{color:var(--work);text-underline-offset:3px}
+button{font:inherit;color:inherit}
+code{font-family:var(--code);font-size:.86em;color:var(--print);overflow-wrap:anywhere}
+
+/* cover */
+.cover{background:var(--cover);color:var(--cover-ink);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 1h4M4 5h4' stroke='%23ffffff' stroke-opacity='.05' stroke-width='1.4'/%3E%3Cpath d='M1 4v4M5 0v4' stroke='%23000000' stroke-opacity='.16' stroke-width='1.4'/%3E%3C/svg%3E")}
+.cover-in{max-width:1320px;margin:0 auto;padding:26px max(3vw,16px) 0}
+.brand{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:10px 48px}
+.brand h1{margin:0;font-size:clamp(28px,3vw,40px);font-weight:800;letter-spacing:-.02em;line-height:1.06;text-wrap:balance;max-width:19ch}
+.brand p{margin:0 0 4px;color:var(--cover-soft);font-size:15.5px;max-width:58ch}
+.facts{display:flex;flex-wrap:wrap;gap:6px 24px;margin:16px 0 16px;font-size:14px;color:var(--cover-soft)}
+.facts b{font-family:var(--dot);font-weight:400;font-size:18px;color:#fff;margin-right:6px;font-variant-numeric:tabular-nums}
+.tabs{position:sticky;top:0;z-index:20;background:var(--cover);border-bottom:1px solid #0f1a30}
+.tabs-in{max-width:1320px;margin:0 auto;padding:0 max(3vw,16px);display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tabs a{flex:none;display:block;padding:10px 15px 9px;margin-top:8px;border-radius:5px 5px 0 0;background:#2b3c5e;color:var(--cover-ink);text-decoration:none;font-size:14px;font-weight:600;border:1px solid #3a4d73;border-bottom:0}
+.tabs a:hover{background:#34476d}
+.tabs a[aria-current="true"]{background:var(--p1);color:var(--ink);border-color:var(--p1)}
+
+/* pages */
+.page{background:var(--p1);background-image:var(--tint)}
+.page.alt{background-color:var(--p2)}
+.page-in{max-width:1320px;margin:0 auto;padding:56px max(3vw,16px) 64px}
+.page h2{font-size:clamp(26px,2.6vw,34px);letter-spacing:-.015em;line-height:1.12;margin:0 0 10px;font-weight:800;text-wrap:balance}
+.lede{font-family:var(--serif);font-size:18px;line-height:1.6;color:var(--ink-2);max-width:68ch;margin:0 0 28px}
+h3{font-size:19px;margin:0 0 6px;line-height:1.25}
+.sheet{background:var(--p0);border:1px solid var(--rule);border-radius:4px;box-shadow:0 1px 0 var(--rule),0 12px 26px -20px rgba(23,36,59,.4)}
+
+/* tags and stamps */
+.stamp{display:inline-block;border:2px solid currentColor;border-radius:3px;padding:0 7px;font:700 11px/1.6 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--stamp);transform:rotate(-2.5deg);white-space:nowrap;vertical-align:1px}
+.stamp.red{color:var(--gap)}
+.stamp.green{color:var(--cv)}
+.tag{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--c,var(--ink)) 12%,var(--p0));color:color-mix(in srgb,var(--c,var(--ink)) 82%,#000);border:1px solid color-mix(in srgb,var(--c,var(--ink)) 30%,transparent)}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.pick button{background:var(--p0);border:1px solid var(--rule-2);border-radius:999px;padding:7px 15px;font-size:14px;font-weight:600;cursor:pointer}
+.pick button:hover{border-color:var(--ink)}
+.pick button[aria-pressed="true"]{background:var(--ink);color:var(--p0);border-color:var(--ink)}
+.linkbtn{background:none;border:0;padding:0;color:var(--work);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,var(--work) 40%,transparent);text-align:left}
+.linkbtn:hover{text-decoration-color:currentColor}
+
+/* map spread */
+#map .page-in{padding-top:30px}
+.maphead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 36px;align-items:baseline;margin-bottom:18px}
+.maphead .lede{margin:0;font-size:17px;max-width:62ch}
+.spread{display:grid;grid-template-columns:minmax(0,1fr) 430px;align-items:start}
+.leftpage{border-radius:4px 0 0 4px;padding:18px 14px 12px}
+.rightpage{border-radius:0 4px 4px 0;position:sticky;top:60px;max-height:calc(100vh - 76px);overflow:auto;padding:26px 28px 28px;background:var(--p0);border:1px solid var(--rule);border-left:2px solid var(--rule-2);scrollbar-width:thin}
+#mm{display:block;width:100%;height:auto;font-family:var(--sans)}
+#mm .leaf{cursor:pointer}
+#mm .leaf text{font-size:15px;fill:var(--ink)}
+#mm .leaf .hit{fill:transparent}
+#mm .leaf:hover .hit{fill:var(--p2)}
+#mm .leaf.on .hit{fill:color-mix(in srgb,var(--c) 16%,var(--p0));stroke:var(--c)}
+#mm .leaf.on text{font-weight:700}
+#mm .leaf.rel .hit{fill:color-mix(in srgb,var(--c) 9%,var(--p0))}
+#mm .leaf.rel text{font-weight:600}
+#mm .br{cursor:pointer}
+#mm .br text{fill:#fff;font-weight:800;font-size:13.5px;letter-spacing:.06em;text-transform:uppercase}
+#mm .br.on rect{stroke:var(--ink);stroke-width:2.5}
+#mm .root{cursor:pointer}
+#mm .edge{fill:none;stroke-width:2;stroke-linecap:round;transition:opacity .2s}
+#mm .trunk{stroke-width:3.5}
+#mm .leaf,#mm .br{transition:opacity .2s}
+#mm.focus .edge.dim{opacity:.22}#mm.focus .leaf.dim,#mm.focus .br.dim{opacity:.42}
+#mm .xl{fill:none;stroke:var(--stamp);stroke-width:1.6;stroke-dasharray:4 4;opacity:.8}
+#mm [tabindex]:focus{outline:none}
+#mm .leaf:focus-visible .hit,#mm .br:focus-visible rect,#mm .root:focus-visible rect{stroke:var(--stamp);stroke-width:2.5}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--ink-2);padding:8px 10px 0;border-top:1px solid var(--rule);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px;border:2px solid var(--agt);border-radius:50%}
+.legend i.f{background:var(--agt)}
+.legend i.s{border-radius:2px;background:var(--cv);border-color:var(--cv)}
+.legend .dash{display:inline-block;width:22px;border-top:2px dashed var(--stamp);vertical-align:3px;margin-right:6px}
+.outline{display:none}
+
+/* account page */
+.acct .crumb{font-size:13px;color:var(--ink-3);font-weight:600;margin-bottom:6px}
+.acct h3{font-size:26px;letter-spacing:-.01em;margin:4px 0 8px}
+.acct .code-name{font-family:var(--code);font-size:13px;color:var(--print);margin:-4px 0 10px}
+.acct p.say{font-family:var(--serif);font-size:17px;line-height:1.55;margin:0 0 16px;color:var(--ink)}
+.acct h4{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin:22px 0 6px;font-weight:700}
+.acct ul.do{margin:0;padding-left:18px;font-size:15px}
+.acct ul.do li{margin:4px 0}
+.ruled{width:100%;border-collapse:collapse;font-size:14px}
+.ruled th,.ruled td{text-align:left;vertical-align:top;padding:7px 8px 7px 0;border-bottom:1px solid var(--rule)}
+.ruled th{width:92px;font-size:12px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em;padding-top:9px}
+.ruled td code{display:block;margin:1px 0}
+.gapnote{margin-top:18px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--gap) 35%,transparent);background:color-mix(in srgb,var(--gap) 6%,var(--p0));border-radius:4px;font-size:14.5px}
+.gapnote .stamp{margin-right:8px}
+.toolrow{padding:7px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.toolrow code{font-size:13px;font-weight:500}
+.toolrow span{display:block;color:var(--ink-2)}
+
+/* workflow passbook */
+.flowgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;align-items:start}
+.pb{overflow:hidden}
+.pb table{width:100%;border-collapse:collapse;table-layout:fixed}
+.pb thead th{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-2);font-weight:700;text-align:center;padding:10px 4px;border-bottom:2px solid var(--rule-2);background:var(--p2);line-height:1.25}
+.pb thead th.l{text-align:left;padding-left:12px}
+.pb col.n{width:52px}.pb col.lane{width:10.5%}
+.pb tbody td{border-bottom:1px solid var(--rule);padding:0;vertical-align:middle;position:relative}
+.pb tbody td+td{border-left:1px solid color-mix(in srgb,var(--rule) 60%,transparent)}
+.pb tbody tr{cursor:pointer}
+.pb tbody tr:hover td{background:color-mix(in srgb,var(--p2) 70%,transparent)}
+.pb tbody tr[aria-selected="true"] td{background:color-mix(in srgb,var(--fc) 11%,var(--p0))}
+.pb tbody tr:focus{outline:none}
+.pb tbody tr:focus-visible td{box-shadow:inset 0 2px 0 var(--stamp),inset 0 -2px 0 var(--stamp)}
+.pb .num{font-family:var(--dot);font-size:16px;color:var(--print);text-align:center;padding:9px 0}
+.pb .part{padding:9px 12px;font-size:14.5px;line-height:1.35}
+.pb .part b{font-weight:600}
+.pb .mk{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--fc);box-shadow:0 0 0 3px var(--p0)}
+.pb tr.flag td.num::after{content:"";position:absolute;left:0;top:0;border-style:solid;border-width:14px 14px 0 0;border-color:var(--gap) transparent transparent transparent}
+.pb.printing tbody tr{animation:printline .55s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--i)*65ms)}
+@keyframes printline{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion:reduce){.pb.printing tbody tr{animation:none}}
+.stepcard{padding:22px 22px 20px;position:sticky;top:64px}
+.stepcard .ctr{font-family:var(--dot);color:var(--print);font-size:15px}
+.stepcard h3{font-size:22px;margin:6px 0 8px}
+.stepcard p{font-family:var(--serif);font-size:16.5px;line-height:1.55;margin:0 0 14px}
+.stepcard .where{font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--ink-3);margin:12px 0 4px}
+.stepcard .refs code{display:block;padding:4px 0;border-bottom:1px dotted var(--rule)}
+.ctl{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--p0);border-radius:4px;padding:8px 16px;font-weight:700;font-size:14px;cursor:pointer}
+.btn:hover{background:#26375a}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.ghost:hover{background:var(--p2)}
+.btn:disabled{opacity:.35;cursor:default}
+.stopped{font-size:13px;color:var(--gap);font-weight:600;margin-top:10px;min-height:1.4em}
+
+/* agent turn */
+.turn{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;align-items:start}
+.pipe{list-style:none;margin:0;padding:0}
+.pipe li{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:2px 12px;padding:12px 16px 12px 0;border-bottom:1px solid var(--rule);align-items:start}
+.pipe li:last-child{border-bottom:0}
+.pipe li .n{font-family:var(--dot);color:var(--print);font-size:17px;text-align:center;padding-top:1px;grid-row:span 3}
+.pipe li b{font-size:15.5px}
+.pipe li p{margin:2px 0 0;font-size:14.5px;color:var(--ink-2);grid-column:2}
+.pipe li .refs{grid-column:2;font-size:13px;margin-top:4px;display:flex;flex-wrap:wrap;gap:2px 12px}
+.pipe li.skip>:not(.st){opacity:.4}
+.pipe li.hot{background:color-mix(in srgb,var(--agt) 8%,var(--p0))}
+.said{padding:22px;position:sticky;top:64px}
+.said blockquote{margin:0 0 16px;font-family:var(--serif);font-size:20px;line-height:1.45}
+.said .result{border-top:1px solid var(--rule);padding-top:10px;font-size:14.5px}
+.said .result>div{padding:7px 0;border-bottom:1px solid var(--rule)}
+.said .result>div:last-child{border-bottom:0}
+.said .k{display:block;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+.said .result code{display:block}
+
+/* agents and tools */
+.agwrap{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px;align-items:start}
+.roster{padding:6px 0}
+.roster h4{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin:14px 16px 4px}
+.roster button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--rule);padding:8px 16px;font-size:14.5px;cursor:pointer}
+.roster button:hover{background:var(--p2)}
+.roster button[aria-pressed="true"]{background:color-mix(in srgb,var(--agt) 12%,var(--p0));font-weight:700}
+.roster button i{flex:none;width:10px;height:10px;border-radius:50%;border:2px solid var(--agt)}
+.roster button i.f{background:var(--agt)}
+.roster button i.s{border-radius:2px;background:var(--cv);border-color:var(--cv)}
+.agpage{padding:24px 26px}
+.tooltable{width:100%;border-collapse:collapse;font-size:14px}
+.tooltable th{text-align:left;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);padding:9px 10px;border-bottom:2px solid var(--rule-2);background:var(--p2)}
+.tooltable td{padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+.tooltable td:first-child{white-space:nowrap}
+.tooltable tr.hl td{background:color-mix(in srgb,var(--agt) 9%,var(--p0))}
+.scroll{overflow-x:auto}
+
+/* config */
+.calc{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.calc .sheet{padding:22px}
+.calc h3 code{font-size:16px}
+input[type=range]{width:100%;accent-color:var(--work);margin:10px 0}
+.big{font-size:38px;font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:4px 0 6px}
+.slab{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;margin-top:14px;font-size:13.5px;font-variant-numeric:tabular-nums}
+.slab .bar{height:10px;border-radius:2px;background:color-mix(in srgb,var(--c) 22%,var(--p2))}
+.slab .bar.on{background:var(--c)}
+.chk{list-style:none;padding:0;margin:6px 0 0;font-size:14.5px}
+.chk li{padding:4px 0 4px 26px;position:relative}
+.chk li::before{content:"";position:absolute;left:5px;top:8px;width:6px;height:11px;border:solid var(--cv);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.states{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
+.states span.s{padding:6px 12px;border:1.5px solid var(--rule-2);border-radius:3px;font-size:13.5px;font-weight:600;background:var(--p0)}
+.states span.s.on{background:var(--cv);color:#fff;border-color:var(--cv)}
+.states span.ar{width:18px;border-top:2px solid var(--rule-2);position:relative}
+.states span.ar::after{content:"";position:absolute;right:-2px;top:-6px;border:5px solid transparent;border-left:7px solid var(--rule-2)}
+table.plain{width:100%;border-collapse:collapse;font-size:14.5px}
+table.plain th{text-align:left;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);padding:9px 10px;border-bottom:2px solid var(--rule-2)}
+table.plain td{padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+
+/* architecture */
+.layer{display:grid;grid-template-columns:220px minmax(0,1fr);border-bottom:1px solid var(--rule)}
+.layer:last-child{border-bottom:0}
+.layer>div:first-child{padding:16px 18px;background:var(--p2);border-right:1px solid var(--rule)}
+.layer>div:first-child b{display:block;font-size:16px}
+.layer>div:first-child span{font-size:13px;color:var(--ink-2)}
+.layer>div:last-child{padding:14px 18px;font-size:14.5px}
+.layer .row{display:flex;flex-wrap:wrap;gap:6px}
+.unit{display:inline-flex;align-items:baseline;gap:6px;border:1px solid var(--rule);background:var(--p0);border-radius:3px;padding:4px 9px;font-size:13.5px}
+.unit b{font-family:var(--dot);font-weight:400;color:var(--print);font-variant-numeric:tabular-nums}
+.unit code{font-size:12.5px}
+.unit.off{border-style:dashed;color:var(--ink-3);background:transparent}
+.layer p{margin:10px 0 0;color:var(--ink-2);font-size:14px;max-width:84ch}
+.down{height:0}
+
+/* gaps */
+.tally{display:flex;height:12px;border-radius:2px;overflow:hidden;margin:4px 0 8px;max-width:760px}
+.tally i{display:block}
+.tallykey{display:flex;gap:20px;font-size:14px;margin-bottom:20px;flex-wrap:wrap}
+.tallykey b{font-family:var(--dot);font-weight:400;font-size:18px;margin-right:5px}
+.gaprow{display:grid;grid-template-columns:96px minmax(0,1fr) 230px;gap:4px 18px;padding:14px 18px;border-bottom:1px solid var(--rule);align-items:start}
+.gaprow:last-child{border-bottom:0}
+.gaprow h4{margin:0 0 3px;font-size:16px}
+.gaprow p{margin:0;font-size:15px;color:var(--ink-2);font-family:var(--serif);line-height:1.5;max-width:72ch}
+.gaprow .where{font-size:13.5px;color:var(--ink-2)}
+.gaprow .where b{display:block;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+
+footer{background:var(--cover);color:var(--cover-soft);font-size:14px}
+footer .in{max-width:1320px;margin:0 auto;padding:26px max(3vw,16px) 34px;display:flex;flex-wrap:wrap;gap:8px 28px}
+
+@media (max-width:1100px){
+ .spread{grid-template-columns:1fr}
+ .leftpage{border-radius:4px 4px 0 0}
+ .rightpage{position:static;max-height:none;border-radius:0 0 4px 4px;border-left:1px solid var(--rule);border-top:2px solid var(--rule-2)}
+ .flowgrid,.turn{grid-template-columns:1fr}
+ .stepcard,.said{position:static}
+ .said{order:-1}
+ .agwrap{grid-template-columns:1fr}
+ .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+ .roster h4{grid-column:1/-1}
+}
+@media (max-width:1100px){.maphead{grid-template-columns:1fr}}
+@media (max-width:760px){
+ .brand{grid-template-columns:1fr}
+ .page-in{padding:40px 14px 48px}
+ #mm,.legend{display:none}
+ .outline{display:block}
+ .outline details{border-bottom:1px solid var(--rule)}
+ .outline details:last-child{border-bottom:0}
+ .outline summary{padding:12px 4px;font-weight:800;font-size:15px;cursor:pointer;color:var(--c)}
+ .outline .items{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 14px}
+ .outline .items button{border:1px solid var(--rule-2);background:var(--p0);border-radius:3px;padding:7px 10px;font-size:14px;cursor:pointer}
+ .outline .items button[aria-pressed="true"]{background:var(--c);color:#fff;border-color:var(--c)}
+ .outline .rootbtn{width:100%;text-align:left;border:1.5px solid var(--ink);background:var(--p0);border-radius:3px;padding:10px 12px;font-weight:800;font-size:17px;margin:4px 0 6px;cursor:pointer}
+ .leftpage{padding:8px 12px}
+ .rightpage{padding:20px 16px}
+ .pb col.n{width:32px}.pb col.lane{width:12.5%}
+ .pb thead th{font-size:9.5px;letter-spacing:.02em;padding:8px 0;writing-mode:vertical-rl;transform:rotate(180deg);height:96px;text-align:left}
+ .pb thead th.l,.pb thead th.nh{writing-mode:horizontal-tb;transform:none;height:auto}
+ .pb thead th.nh{padding-left:4px}
+ .pb .num{font-size:14px}
+ .pb .part{font-size:13.5px;padding:8px}
+ .pb .mk{width:11px;height:11px;margin:-5.5px 0 0 -5.5px}
+ .calc{grid-template-columns:1fr}
+ .layer{grid-template-columns:1fr}
+ .layer>div:first-child{border-right:0;border-bottom:1px solid var(--rule)}
+ .gaprow{grid-template-columns:1fr}
+ table.stack thead{display:none}
+ table.stack tr{display:block;border-bottom:1px solid var(--rule);padding:6px 0}
+ table.stack td{display:block;border:0;padding:3px 10px;white-space:normal!important}
+ table.stack td::before{content:attr(data-l);display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+ .tabs a{padding:9px 11px 8px;font-size:13.5px}
+ .big{font-size:32px}
+}
+</style>
+</head>
+<body>
+<header class="cover">
+ <div class="cover-in">
+  <div class="brand">
+   <h1>How Unhold works, screen by screen and call by call</h1>
+   <p>One credit core keeps the money. A staff console sits on top of it. Voice and chat agents answer customers and act on their accounts. This map shows every screen, every workflow, and what runs in the backend when you use them.</p>
+  </div>
+  <div class="facts" aria-label="Size of the application">
+   <span><b>27</b>console screens</span><span><b>14</b>runtime agents</span><span><b>26</b>agent tools</span><span><b>302</b>API endpoints</span><span><b>94</b>database tables</span><span><b>104</b>request types</span>
+  </div>
+ </div>
+</header>
+<nav class="tabs" aria-label="Sections"><div class="tabs-in">
+ <a href="#map">Mind map</a><a href="#flows">Workflows</a><a href="#turn">Inside an agent turn</a><a href="#agents">Agents and tools</a><a href="#config">Configuration</a><a href="#system">Architecture</a><a href="#missing">What's missing</a>
+</div></nav>
+
+<main>
+<section class="page" id="map" aria-labelledby="map-h"><div class="page-in">
+ <div class="maphead"><h2 id="map-h">The whole application on one page</h2>
+ <p class="lede">The console's six menu groups and the fourteen agents behind them. Pick a screen or an agent to see what it does, what it calls in the backend and what it is connected to.</p></div>
+ <div class="spread">
+  <div class="leftpage sheet">
+   <svg id="mm" role="group" aria-label="Mind map of Unhold"></svg>
+   <div class="legend" aria-hidden="true"><span><i class="f"></i>Inbound agent</span><span><i></i>Outbound agent (batch tasks)</span><span><i class="s"></i>Built in a Studio</span><span><span class="dash"></span>Connected to the selected item</span></div>
+   <div class="outline" id="outline"></div>
+  </div>
+  <aside class="rightpage acct" id="acct" aria-live="polite"></aside>
+ </div>
+</div></section>
+
+<section class="page alt" id="flows" aria-labelledby="flows-h"><div class="page-in">
+ <h2 id="flows-h">Workflows, printed entry by entry</h2>
+ <p class="lede">Pick a workflow. Each line is one step, marked in the column of whoever acts: the customer, an agent, the policy engine, console staff, or the ledger and database. Select a line to see the exact endpoint, function and table behind it.</p>
+ <div class="pick" id="flowpick" role="group" aria-label="Workflow"></div>
+ <div class="flowgrid">
+  <div class="pb sheet" id="pb"></div>
+  <div class="stepcard sheet" id="stepcard" aria-live="polite"></div>
+ </div>
+</div></section>
+
+<section class="page" id="turn" aria-labelledby="turn-h"><div class="page-in">
+ <h2 id="turn-h">Inside one agent turn</h2>
+ <p class="lede">Every customer message, typed or spoken, goes through the same pipeline in <code>agents/runtime.py</code>. Pick what the customer says to see which steps run, which agent answers, which tools it calls and what gets written.</p>
+ <div class="pick" id="saypick" role="group" aria-label="What the customer says"></div>
+ <div class="turn">
+  <ol class="pipe sheet" id="pipe"></ol>
+  <div class="said sheet" id="said" aria-live="polite"></div>
+ </div>
+</div></section>
+
+<section class="page alt" id="agents" aria-labelledby="agents-h"><div class="page-in">
+ <h2 id="agents-h">Agents and the tools they call</h2>
+ <p class="lede">Fourteen agents run on Google ADK with Gemini. Without a Gemini key, a keyword router calls the same tools, so the demo still moves money correctly. A tool can only act on the account the conversation is about.</p>
+ <div class="agwrap">
+  <div class="roster sheet" id="roster" role="group" aria-label="Agents"></div>
+  <div class="agpage sheet acct" id="agpage" aria-live="polite"></div>
+ </div>
+ <h3 style="margin:44px 0 4px">Every tool</h3>
+ <p style="margin:0 0 10px;color:var(--ink-2);font-size:15px">The selected agent's tools are highlighted.</p>
+ <div class="sheet scroll"><table class="tooltable stack" id="tools"><thead><tr><th>Tool</th><th>What it does</th><th>Main tables it writes</th><th>Used by</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="page" id="config" aria-labelledby="config-h"><div class="page-in">
+ <h2 id="config-h">How a configuration decides the outcome</h2>
+ <p class="lede">Rules live in versioned policies and in code, not in the model. These use the live Sapphiro Credit Card policies from the demo database. Move the slider to see what the engine would decide.</p>
+ <div class="pick" id="cfgpick" role="group" aria-label="Configuration"></div>
+ <div id="cfg"></div>
+</div></section>
+
+<section class="page alt" id="system" aria-labelledby="system-h"><div class="page-in">
+ <h2 id="system-h">Architecture, from the customer to the database</h2>
+ <p class="lede">One FastAPI process serves the console, the API and the agents. Everything runs in-process against one SQLite file, and amounts are stored as integer paise in double-entry vouchers.</p>
+ <div class="sheet" id="layers"></div>
+</div></section>
+
+<section class="page" id="missing" aria-labelledby="missing-h"><div class="page-in">
+ <h2 id="missing-h">What's missing, and what to build next</h2>
+ <p class="lede">The demo runs end to end on real state, but these parts are simulated, not built, or inconsistent. The ones marked Pilot block a real bank pilot.</p>
+ <div class="tally" id="tally" aria-hidden="true"></div>
+ <div class="tallykey" id="tallykey"></div>
+ <div class="pick" id="gappick" role="group" aria-label="Filter"></div>
+ <div class="sheet" id="gaps"></div>
+</div></section>
+</main>
+
+<footer><div class="in">
+ <span>Built from the code at commit de71926 on the outbound branch.</span>
+ <span>458 of 460 automated tests pass; 2 Voice Agents dashboard tests fail.</span>
+ <span>All customers and figures are synthetic demo data for the fictional Sunrise Small Finance Bank.</span>
+</div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+const pad=n=>String(n).padStart(2,'0');
+
+/* ---------- data: branches, screens, agents ---------- */
+const BR=[
+ {id:'work',name:'Work',side:1,hex:'#2856a6',desc:'Daily operations: find a customer, raise and approve requests, work overdue accounts, disputes, offers and blocks.'},
+ {id:'cfg',name:'Configure',side:1,hex:'#8a6a00',desc:'Programs, versioned policies, block codes, access, and the audit trail of every write.'},
+ {id:'agt',name:'Agents',side:1,hex:'#c04a1a',desc:'The console screens for the voice estate: agents, outbound tasks, sessions, footprint, and the agent policies they read.'},
+ {id:'sim',name:'Simulate',side:1,hex:'#55606d',desc:'Time and batch: advance a book day by day through the real end-of-day and start-of-day jobs.'},
+ {id:'cv',name:'Collections Voice',side:-1,hex:'#18794e',desc:'Build, approve and publish collections agents, then run campaigns on a simulated dialler and watch the outcomes.'},
+ {id:'of',name:'Offer Calls',side:-1,hex:'#8b2c74',desc:'Present pre-approved offers by phone and record the customer\'s confirmed intent. Intent is not fulfilment.'},
+ {id:'run',name:'Runtime agents',side:-1,hex:'#c04a1a',desc:'The fourteen agents that talk to customers. Inbound agents answer; outbound agents are dialled for batch tasks; Studio agents are assembled from a published version.'}
+];
+/* screen: [id, branch, name, purpose, can[], calls[], runs[], tables[], agents[], gap] */
+const SC=[
+ ['home','work','Home','Your approvals, SLA breaches and follow-ups for today.',['KPIs: approvals waiting on you, assigned to me, SLA breached, collections follow-ups, open disputes','Needs-attention list (SLA at risk) and waiting-for-approval list','Counters on every menu item'],['GET /api/cms/v1/home'],['r_workbench home summary','sr_workflow.sla_state'],['service_request','collection_action','dispute'],[],'No per-team dashboards; the KPIs are for the operator who is acting.'],
+ ['a360','work','Account 360','Find a customer, answer questions and act on the account.',['Search by name, mobile or CIF; customer and account panels','Balances, bills and statements, transactions, cards, UPI handles, limits and loans','Raise any of the 104 request types; apply a temporary block','Care-signal banner, open offers strip, and the language agents use with this customer'],['GET /api/crm/v1/customers','GET /api/crm/v1/accounts/{id}/context','GET /api/cms/v1/accounts/{id}/view','POST /api/crm/v1/service-requests','POST /api/cms/v1/bills/{id}/email'],['customers, accounts, billing, statements','ServiceRequestService.create','sr_policy (eligibility and slabs)'],['customer','account','card','ledger_entry','bill','service_request','customer_signal'],['g_coord','g_query','g_req','g_card'],'Statement re-send exists here, but the Statement E-mails delivery page was removed.'],
+ ['sr','work','Service Requests','Pick up your team\'s requests and keep them inside SLA.',['Queues: mine, my team, breached; filters','Request detail: timeline, notes, assignment, escalation','Catalogue-driven: straight-through (STP) requests close themselves; the rest wait here'],['GET /api/crm/v1/service-requests','PATCH /api/crm/v1/service-requests/{id}','POST /api/crm/v1/service-requests/{id}/assign','POST /api/crm/v1/service-requests/{id}/escalate','POST /api/crm/v1/service-requests/{id}/notes'],['ServiceRequestService','sr_workflow.assign / escalate / sla_state'],['service_request','service_request_note'],['g_req','g_disp'],'No bulk actions in the UI, and SLA timers are not shown as a live clock.'],
+ ['appr','work','Approvals & Back Office','The checker queue for requests someone else raised.',['Waiting on me, all, raised by me','Preview the ledger effect before approving','Maker and checker must be different people; direct postings and settlements for permitted roles','Resolving some NSTP requests queues an outbound follow-up call'],['GET /api/crm/v1/service-requests/{id}/preview','PATCH /api/crm/v1/service-requests/{id} (RESOLVED or REJECTED)','POST /api/cms/v1/admin/operations/direct-settlement'],['sr_workflow.preview','ServiceRequestService.resolve','ledger (voucher posting)'],['service_request','operation','ledger_voucher','ledger_entry','outbound_campaign_task'],[],'The NSTP follow-up call has no agent of its own; it falls back to the inbound coordinator. No delegation or out-of-office routing.'],
+ ['coll','work','Collections','Work overdue accounts.',['Queue by bucket and days past due (DPD); account detail','Log contacts, record promises to pay (open, kept, broken), assign, add notes','One-time settlement (OTS) and write-off requests','Promises and follow-ups created by voice campaigns appear here'],['GET /api/cms/v1/collections/queue','GET /api/cms/v1/collections/accounts/{id}','POST …/contacts · …/ptp · …/ots · …/write-off'],['collections','delinquency'],['collection_action','collection_assignment','ots_case','current_account_delinquency'],['g_predue','g_coll','g_cv'],'Two collections calling paths overlap: legacy batch tasks and Collections Voice campaigns.'],
+ ['disp','work','Disputes','Chargebacks, fraud and wrong charges.',['Dispute lifecycle stages, provisional credit and holds','The dispute form captured by the outbound agent','Resolve, with the ledger adjustment'],['GET /api/cms/v1/disputes','POST /api/cms/v1/disputes/{id}/provisional-credit','POST /api/cms/v1/disputes/{id}/advance','POST /api/cms/v1/disputes/{id}/resolve'],['disputes','ledger'],['dispute','dispute_form','ledger_voucher'],['g_disp','g_dform'],'No card-network chargeback file exchange.'],
+ ['offers','work','Offers','Pre-approved offers from the offer engine.',['Generate offers per program and type under OFFER policies','Queue offer calls; accept or decline on the customer\'s behalf','Accept fulfils: raises the limit, converts to EMI or books the loan'],['GET /api/cms/v1/offers','POST /api/cms/v1/offers/generate','POST /api/cms/v1/offers/campaign','POST /api/cms/v1/offers/{id}/accept'],['offers','loans','limits'],['offer','outbound_campaign_task','account_limits','loan'],['g_offer'],'Conflicts with Offer Calls, where Accepted records intent only.'],
+ ['blocks','work','Account Blocks','Apply and remove block codes.',['Temporary and permanent blocks; a permanent block cannot be lifted by any path','Block history per account'],['GET /api/cms/v1/block-codes/applied','POST /api/cms/v1/accounts/{id}/block-codes','DELETE /api/cms/v1/applied-block-codes/{id}'],['blockcodes'],['applied_block_code','block_code_audit'],['g_fraud'],''],
+ ['prog','cfg','Programs','Products and their health.',['Program parameters: interest-free days, GST, bill type','Policies attached to each program; create a program (maker-checker)'],['GET /api/cms/v1/programs','POST /api/cms/v1/programs','POST /api/cms/v1/programs/{id}/activate'],['config router','policy'],['client','product','program'],[],''],
+ ['pol','cfg','Policies','The deterministic rules the money engine runs.',['Fee, loan, bill, billing-cycle, rewards, repayment and delinquency policies','Draft a version, compare it with the live one; another person activates it','Live versions are never edited'],['GET /api/cms/v1/programs/{id}/policies/{code}/versions','GET /api/cms/v1/policies/{id}/diff','POST /api/cms/v1/policies/{id}/activate'],['policy','fees','billing'],['policy'],[],'No calendar view of scheduled effective dates.'],
+ ['bcd','cfg','Block Code Defs','The program\'s block catalogue.',['Block definitions, levels, priorities and the function matrix'],['GET /api/cms/v1/block-codes/definitions'],['blockcodes'],['block_code'],[],''],
+ ['acl','cfg','Access Control','Users, roles and permissions.',['Roles with module and feature switches, including Collections Voice and Offer Calls','Users and teams'],['GET/POST /api/cms/v1/admin/roles','GET/POST /api/cms/v1/admin/users','GET/POST /api/cms/v1/admin/teams'],['rbac'],['access_role','access_user','access_team'],[],'Permissions are enforced only with CMS_ENFORCE_RBAC=1, and there is no real sign-in.'],
+ ['audit','cfg','Audit Trail','Who changed what, and when.',['Every operation: actor, input, result and idempotency key','Filter by type, actor and account'],['GET /api/cms/v1/audit/events','GET /api/cms/v1/audit/summary','GET /api/cms/v1/operations/{id}'],['audit','events'],['operation','event_outbox'],[],'No export or retention controls in the UI.'],
+ ['va','agt','Voice Agents','Agents, outbound call tasks and the test consoles.',['Agent roster with sessions, actions and money moved','Outbound calls queue: pre-due, collections, surplus, dispute form, fraud alert, activation, offers; Trigger Call','Chat console and browser live voice (Gemini Live, with security-question verification)'],['GET /api/cms/v1/unhold/agents','GET /api/cms/v1/unhold/campaigns/tasks','POST /api/cms/v1/unhold/campaigns/tasks/{id}/call','POST /api/cms/v1/unhold/chat','WS /api/cms/v1/unhold/live/{account_id}'],['runtime.run_agent_turn','runtime.run_live_voice_session','campaigns'],['voice_agent','outbound_campaign_task','voice_session'],['g_coord','g_live','g_predue','g_coll','g_surplus','g_dform','g_fraud','g_card','g_offer'],'Telephony is simulated or browser-only; the Twilio connector is not configured. Two dashboard tests fail.'],
+ ['vs','agt','Voice Sessions','Every call: transcript, actions and outcome.',['Transcript with personal data masked; tool actions with confidence; issues raised','Mood, CSAT estimate, care flag and language','Human QA rating and verdict; export as an evaluation dataset'],['GET /api/cms/v1/unhold/sessions/{id}','POST /api/cms/v1/unhold/sessions/{id}/evaluate','GET /api/cms/v1/unhold/evals/export'],['conversation_store','session_eval.assess_session'],['voice_session','voice_turn','voice_action','agent_tool_call','eval_case'],['g_coord','g_live','g_cv','g_of'],'Evaluations are recorded but do not yet gate agent releases.'],
+ ['vf','agt','Voice Footprint','Containment and trends.',['Live caller and the last 10 sessions','Estate totals and daily trends'],['GET /api/cms/v1/unhold/footprint','GET /api/cms/v1/unhold/trends'],['insights'],['voice_session'],[],''],
+ ['ap','agt','Agent Policies','What inbound agents may do, per program.',['Support, waiver, foreclosure and cancellation policies (56 in the demo)','Free-text agent instructions tied to a deterministic parent policy','Agent-brief preview: the exact text the agents read'],['GET /api/cms/v1/policies/{id}/agent-brief','POST /api/cms/v1/policies/agent-brief/preview'],['agent_brief.build_program_policy_brief'],['policy'],['g_coord','g_query','g_req','g_disp','g_live'],''],
+ ['cvs','cv','Agent Studio','Build and publish collections agents.',['Template, products and objective; language and voice','Six fixed conversation stages with the bank\'s wording','CMS fields the agent may read; actions it may take; guardrails and escalation','Dry-run test with a scripted customer; checklist; submit, approve, publish. Every edit makes a new draft'],['POST /api/cms/v1/cv/agents','PUT /api/cms/v1/cv/agents/{id}/config/{section}','POST /api/cms/v1/cv/versions/{id}/test','POST …/submit · …/decision · …/publish'],['AgentStudioService','collections_sim.run_simulated_call'],['cv_agent','cv_agent_version'],['g_cv'],'No document knowledge base, voice sample preview or live transfer.'],
+ ['cvc','cv','Campaigns','Audience, calling strategy, approval and launch.',['CMS filters (DPD, bucket, overdue amount, promise status, state…) minus mandatory exclusions','Calling days, the 08:00–19:00 window, attempts, retry table per outcome, callbacks, capacity, priority','Review with blocking validation; a different person approves; start now or schedule'],['POST /api/cms/v1/cv/campaigns','POST /api/cms/v1/cv/campaigns/{id}/preview','GET /api/cms/v1/cv/campaigns/{id}/review','POST …/submit · …/decision · …/launch'],['CampaignService','AudienceService.evaluate'],['cv_campaign','cv_campaign_contact'],[],'No CSV audience, segments or alternate numbers; the customer\'s preferred language is not used yet.'],
+ ['cvm','cv','Live Monitoring','Run calling slots and watch outcomes.',['Run the next calling slot on a simulated clock','Attempts, connected, right party, promises, payments confirmed from the ledger','Outcomes and recent calls with transcripts; pause, resume, stop'],['POST /api/cms/v1/cv/campaigns/{id}/run-slot','GET /api/cms/v1/cv/campaigns/{id}/monitor','GET /api/cms/v1/cv/attempts/{id}'],['Dialler.run_slot','CampaignService.monitor'],['cv_call_attempt','voice_session','collection_action'],['g_cv'],'The dialler is simulated; "active calls" is always 0.'],
+ ['cvb','cv','Bank Settings','Integrations and central policy limits.',['CMS field mapping, action catalogue, holiday calendar','Calling hours, attempt caps, capacity, restricted block categories'],['GET /api/cms/v1/cv/catalogue'],['cms/domain/collections_voice.py (constants)'],[],[],'The limits are code constants that admins cannot edit.'],
+ ['ofs','of','Offer Agent Studio','Build and publish product-offer agents.',['Offer types, language, voice and style','A fixed eight-stage talk track; platform-controlled verification and key terms; FAQ set','Offer fields the agent may read; intent capture; outcome handling','Test with synthetic offers and a check that every quoted figure matches the source'],['POST /api/cms/v1/of/agents','PUT /api/cms/v1/of/agents/{id}/config/{section}','POST /api/cms/v1/of/versions/{id}/test'],['offer_agent_config','offer_sim.run_offer_call','offer_sim.presented_terms_check'],['cv_agent (kind OFFERS)','cv_agent_version'],['g_of'],'Disclosures exist only in English and Hindi.'],
+ ['ofc','of','Offer Campaigns','One product type per campaign.',['Product type and offer program; a published agent for that type','Offer filters and exclusions: validity, suppression, frequency, consent','Presentation frequency and how intents are followed up'],['POST /api/cms/v1/of/campaigns','POST /api/cms/v1/of/campaigns/{id}/launch'],['CampaignService (kind OFFERS)'],['cv_campaign','cv_campaign_contact'],[],'No secure links or digital journey; no customer segments in the CMS.'],
+ ['ofm','of','Offer Monitoring','Offers presented and intents recorded.',['Targeted, verified, presented; Accepted, Declined and Deferred with percentages','Intent records with offer version, disclosure and the customer\'s confirming words','Follow-up tasks; fulfilment shown as not integrated'],['POST /api/cms/v1/of/campaigns/{id}/run-slot','GET /api/cms/v1/of/campaigns/{id}/monitor','GET /api/cms/v1/of/follow-ups'],['OfferDialler.run_slot'],['cv_offer_intent','cv_follow_up','cv_contact_preference'],['g_of'],'No fulfilment status comes back from the bank.'],
+ ['ofu','of','Offer Setup','Offer source, catalogue and disclosures.',['Active offer programs with validity and open offers','Field mapping to the offer and loan engines','Approved disclosure templates and FAQ sets'],['GET /api/cms/v1/of/programs','GET /api/cms/v1/of/catalogue'],['cms/domain/offer_voice.py'],['policy (OFFER)','offer'],[],'The mapping is read-only code, not an admin screen.'],
+ ['bsim','sim','Book Simulator','Fast-forward an isolated book.',['Advance day by day through the real end-of-day and start-of-day batch','Watch bills, DPD and charges change'],['POST /api/cms/v1/simulations','POST /api/cms/v1/simulations/{id}/advance'],['simulator','jobs'],['simulation','simulation_account','day_run'],[],''],
+ ['batch','sim','Batch & Events','End-of-day and start-of-day runs.',['Nine jobs by day type: snapshots, interest accrual, bills, DPD, buckets, late fees, surplus scan','Start of day is refused until end of day completes','The event outbox'],['POST /api/cms/v1/jobs/run-eod','POST /api/cms/v1/jobs/run-sod','POST /api/cms/v1/jobs/run-day','GET /api/cms/v1/events'],['jobs','daytypes','delinquency','billing'],['job_run','day_run','balance_snapshot','event_outbox','outbound_campaign_task'],['g_predue','g_coll','g_surplus'],'There is no scheduler: the batch runs on demand.']
+];
+/* agent: [id, kind, name, code, does, trigger, tools[], writes, screens[], extra] */
+const AG=[
+ ['g_coord','in','Inbound coordinator','inbound_coordinator','Greets the customer, keeps the language and care checks, and hands the conversation to the right specialist.','A customer chats or calls in (POST /unhold/chat).',['get_account_overview','flag_customer_vulnerability','set_preferred_language','escalate_to_human_agent'],'Care signals, preferred language, escalation',['a360','va','vs','ap'],'Transfers to the query, request or dispute specialist. Its prompt includes the program\'s active policies (the agent brief).'],
+ ['g_query','in','Query specialist','query_specialist','Answers questions about balances, bills, payments and cards from the core, never from memory.','The coordinator transfers a question.',['answer_customer_query','get_account_overview'],'A closed QUERY service request for the audit trail',['a360','ap'],'Covers the 53 query types in the catalogue.'],
+ ['g_req','in','Request specialist','request_specialist','Raises service requests after checking the policy first, so rules decide the result, not the model.','The coordinator transfers a request (fee waiver, limit change, e-mail change…).',['list_waivable_transactions','check_permissible_policy','log_service_request','send_email_change_otp','verify_email_change_otp','get_account_overview','escalate_to_human_agent'],'Service requests: STP effects on the ledger, or an NSTP request queued for a team',['a360','sr','ap'],''],
+ ['g_disp','in','Dispute specialist','dispute_complaint_specialist','Logs complaints and disputes against the exact transaction or charge.','The coordinator transfers a complaint.',['answer_customer_query','log_complaint_or_dispute','get_account_overview','escalate_to_human_agent'],'Complaints and disputes',['disp','sr','ap'],''],
+ ['g_live','in','Live voice agent','unhold_live_voice_agent','One agent with all inbound tools for real-time browser voice, plus security-question verification.','Browser live voice opens a WebSocket to Gemini Live.',['get_caller_security_question','verify_caller_security_answer','get_account_overview','answer_customer_query','list_waivable_transactions','check_permissible_policy','log_service_request','log_complaint_or_dispute','flag_customer_vulnerability','set_preferred_language','escalate_to_human_agent'],'Same as the inbound specialists',['va','vs','ap'],'Uses the live model (gemini-3.1-flash-live-preview); chat uses the text model (gemini-3.5-flash-lite).'],
+ ['g_predue','out','Pre-due reminder','pre_due_reminder_agent','Reminds the customer before the due date and captures a promise to pay.','The batch queues a task some days before the due date.',['get_account_overview','answer_customer_query','record_promise_to_pay','flag_customer_vulnerability','escalate_to_human_agent'],'Promise to pay on the task',['va','coll','batch'],''],
+ ['g_coll','out','Collections & OTS','collections_ots_agent','Calls delinquent accounts by bucket and can raise a policy-gated one-time settlement.','The batch queues delinquent accounts.',['get_account_overview','answer_customer_query','check_permissible_policy','log_service_request','record_promise_to_pay','flag_customer_vulnerability','escalate_to_human_agent'],'Promise to pay, OTS request',['va','coll','batch'],''],
+ ['g_surplus','out','Surplus refund','surplus_refund_agent','Captures the bank account an aged credit balance should be refunded to.','The start-of-day surplus scan finds an aged surplus.',['get_account_overview','answer_customer_query','capture_beneficiary_bank_details','escalate_to_human_agent'],'Beneficiary account, refund request',['va','batch'],'The payout to the bank is simulated.'],
+ ['g_dform','out','Dispute form','dispute_form_agent','Completes the dispute form after a dispute is raised.','A dispute is opened.',['get_account_overview','answer_customer_query','submit_dispute_form','escalate_to_human_agent'],'Dispute form',['va','disp'],''],
+ ['g_fraud','out','Fraud alert','fraud_alert_agent','Asks whether an unusual transaction was genuine, and blocks the card if not.','An out-of-pattern authorisation.',['get_account_overview','confirm_transaction_genuine','report_transaction_fraud','escalate_to_human_agent'],'Permanent card block and fraud complaint, or the alert closed',['va','blocks'],'Reporting fraud works even while a care signal is open.'],
+ ['g_card','out','Card activation','card_activation_agent','Activates a card that was issued but never used.','A card is issued and not activated.',['get_account_overview','answer_customer_query','activate_card_on_call','flag_customer_vulnerability','escalate_to_human_agent'],'Card status',['va','a360'],''],
+ ['g_offer','out','Offer agent','offer_agent','Presents an offer from the Offers page and books it on a clear yes.','The Offers page queues calls.',['get_account_overview','answer_customer_query','accept_offer','decline_offer','flag_customer_vulnerability','escalate_to_human_agent'],'Limit change, EMI conversion or loan booked',['va','offers'],'Fulfils on accept, unlike the Offer Studio agent.'],
+ ['g_cv','studio','Collections Studio agent','collections_sim · CV_COLLECTIONS','A collections agent assembled from the published version: its stages, fields, actions and guardrails.','A Collections Voice dialler slot connects a call.',['get_account_overview','answer_customer_query','record_promise_to_pay','schedule_callback','send_payment_link','log_complaint_or_dispute','escalate_to_human_agent','flag_customer_vulnerability'],'Promise, case, callback and follow-ups',['cvs','cvm','coll','vs'],'The model is given only the actions the version allows; care checks are always on. The payment-link SMS is simulated.'],
+ ['g_of','studio','Offer Studio agent','offer_sim · OF_OFFERS','A product-offer agent assembled from the published version: an eight-stage talk track and intent capture.','An Offer Calls dialler slot connects a call.',['get_offer_details','record_offer_intent','record_marketing_preference','escalate_to_human_agent','flag_customer_vulnerability'],'Intent record, sales lead, decline sent to the offer engine, suppression',['ofs','ofm','vs'],'The intent can only be saved after an explicit confirmation question; the code checks for it.']
+];
+/* tools: name -> [does, writes] */
+const TL={
+ get_account_overview:['Account 360 summary: balances, limits, cards, delinquency','Reads only'],
+ answer_customer_query:['Answers any core query and logs it','service_request (closed QUERY)'],
+ list_waivable_transactions:['Finds the exact fee or interest entry a waiver must point at','Reads only'],
+ check_permissible_policy:['Pre-flight: eligibility checks and the amount slab for a request','Reads only'],
+ log_service_request:['Creates the request after policy and verification checks; STP requests execute now','service_request, ledger_voucher, operation'],
+ log_complaint_or_dispute:['Logs a complaint or dispute against a transaction, charge or card','service_request, dispute'],
+ record_promise_to_pay:['Records the promised date and amount on the call task','outbound_campaign_task'],
+ escalate_to_human_agent:['Hands the session to a person and marks it escalated','voice_session'],
+ capture_beneficiary_bank_details:['Saves the account a surplus refund goes to','beneficiary_bank_account, service_request'],
+ submit_dispute_form:['Submits the details collected on a dispute-form call','dispute_form'],
+ send_email_change_otp:['Texts a 6-digit code to the registered mobile','otp_challenge'],
+ verify_email_change_otp:['Checks the code, then logs the e-mail change','otp_challenge, service_request'],
+ confirm_transaction_genuine:['The customer recognises the transaction; closes the alert','outbound_campaign_task'],
+ report_transaction_fraud:['Blocks the card permanently and opens a fraud complaint','applied_block_code, service_request'],
+ activate_card_on_call:['Activates the card once the customer confirms they have it','card'],
+ accept_offer:['Books the offer after a clear yes','offer, account_limits or loan'],
+ decline_offer:['Records that the customer does not want the offer','offer'],
+ set_preferred_language:['Saves the language for calls and chats','customer'],
+ flag_customer_vulnerability:['Flags that the customer needs extra care','customer_signal'],
+ schedule_callback:['Books a callback at the time the customer asked for','cv_call_attempt'],
+ send_payment_link:['Sends a payment link by SMS (simulated)','communication_log'],
+ get_caller_security_question:['Picks a random security question to verify the caller','Reads only'],
+ verify_caller_security_answer:['Checks the spoken answer; asks another question if wrong','Session state only'],
+ get_offer_details:['Revalidates the offer and prices it with the loan engine','Reads only'],
+ record_offer_intent:['Saves the confirmed Accepted, Declined or Deferred intent','cv_offer_intent, cv_follow_up'],
+ record_marketing_preference:['Stops further offer calls for this customer','cv_contact_preference']
+};
+const S={};SC.forEach(r=>S[r[0]]={t:'s',id:r[0],b:r[1],name:r[2],say:r[3],can:r[4],calls:r[5],runs:r[6],tables:r[7],ag:r[8],gap:r[9]});
+const A={};AG.forEach(r=>A[r[0]]={t:'a',id:r[0],b:'run',kind:r[1],name:r[2],code:r[3],say:r[4],trigger:r[5],tools:r[6],writes:r[7],sc:r[8],extra:r[9]});
+BR.forEach(b=>{b.items=b.id==='run'?AG.map(a=>a[0]):SC.filter(s=>s[1]===b.id).map(s=>s[0])});
+const node=id=>S[id]||A[id];
+const brOf=id=>BR.find(b=>b.id===node(id).b);
+const kindName={in:'Inbound',out:'Outbound',studio:'Built in a Studio'};
+
+/* ---------- mind map ---------- */
+const svg=$('#mm');
+const W=1000,ROW=28,GAP=20,TOP=22;
+const sides={1:BR.filter(b=>b.side===1),[-1]:BR.filter(b=>b.side===-1)};
+const hOf=bs=>bs.reduce((h,b)=>h+b.items.length*ROW,0)+(bs.length-1)*GAP;
+const H=Math.max(hOf(sides[1]),hOf(sides[-1]))+TOP*2;
+svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+const RX=W/2,RY=H/2,pos={},edges=[],nodes=[];
+[1,-1].forEach(sd=>{
+ const bs=sides[sd];let y=(H-hOf(bs))/2+ROW/2;
+ const bx=RX+sd*165,lx=RX+sd*262;
+ bs.forEach(b=>{
+  const ys=b.items.map((id,i)=>y+i*ROW),by=(ys[0]+ys[ys.length-1])/2;
+  const bw=b.name.length*9.2+26;pos[b.id]={x:bx,y:by};
+  b.items.forEach((id,i)=>{pos[id]={x:lx,y:ys[i]};
+   const x1=bx+sd*bw/2,x2=lx-sd*6,mx=(x1+x2)/2;
+   edges.push(`<path class="edge e-${b.id} e-${id}" stroke="${b.hex}" d="M${x1} ${by} C ${mx} ${by}, ${mx} ${ys[i]}, ${x2} ${ys[i]}"/>`);
+   const n=node(id),tw=n.name.length*8.2+22,hx=sd>0?lx-9:lx-tw+9;
+   const dot=n.t==='a'?(n.kind==='in'?`<circle r="5" fill="${b.hex}"/>`:n.kind==='out'?`<circle r="4.5" fill="#f7faf8" stroke="${b.hex}" stroke-width="2"/>`:`<rect x="-5" y="-5" width="10" height="10" rx="1.5" fill="#18794e"/>`):`<circle r="4.5" fill="${b.hex}"/>`;
+   nodes.push(`<g class="leaf n-${b.id}" data-id="${id}" tabindex="0" role="button" aria-label="${esc(n.name)}" style="--c:${b.hex}"><rect class="hit" x="${hx}" y="${ys[i]-12}" width="${tw}" height="24" rx="3"/><g transform="translate(${lx} ${ys[i]})">${dot}</g><text x="${lx+sd*12}" y="${ys[i]+5}" text-anchor="${sd>0?'start':'end'}">${esc(n.name)}</text></g>`);
+  });
+  edges.push(`<path class="edge trunk e-${b.id}" stroke="${b.hex}" d="M${RX+sd*72} ${RY} C ${RX+sd*118} ${RY}, ${bx-sd*bw/2-44} ${by}, ${bx-sd*bw/2} ${by}"/>`);
+  nodes.push(`<g class="br n-${b.id}" data-b="${b.id}" tabindex="0" role="button" aria-label="${esc(b.name)} branch"><rect x="${bx-bw/2}" y="${by-14}" width="${bw}" height="28" rx="4" fill="${b.hex}"/><text x="${bx}" y="${by+4.5}" text-anchor="middle">${esc(b.name)}</text></g>`);
+  y+=b.items.length*ROW+GAP;
+ });
+});
+svg.innerHTML=`<g id="xl"></g>${edges.join('')}${nodes.join('')}<g class="root" tabindex="0" role="button" aria-label="Unhold overview"><rect x="${RX-72}" y="${RY-34}" width="144" height="68" rx="5" fill="#f7faf8" stroke="#17243b" stroke-width="2"/><text x="${RX}" y="${RY+3}" text-anchor="middle" style="font-size:25px;font-weight:800;fill:#17243b;letter-spacing:-.02em">Unhold</text><text x="${RX}" y="${RY+21}" text-anchor="middle" style="font-size:11.5px;fill:#3c4c66">core · console · agents</text></g>`;
+
+/* outline for small screens */
+$('#outline').innerHTML=`<button class="rootbtn" data-root="1">Unhold: overview</button>`+BR.map(b=>`<details style="--c:${b.hex}"><summary>${esc(b.name)} <span style="font-weight:500;color:var(--ink-3)">(${b.items.length})</span></summary><div class="items">${b.items.map(id=>`<button data-id="${id}" aria-pressed="false" style="--c:${b.hex}">${esc(node(id).name)}</button>`).join('')}</div></details>`).join('');
+
+/* account pages */
+const linkItem=id=>`<button class="linkbtn" data-go="${id}">${esc(node(id).name)}</button>`;
+function pageScreen(n){const b=brOf(n.id),idx=b.items.indexOf(n.id)+1;
+ return `<div class="crumb"><span class="tag" style="--c:${b.hex}">${esc(b.name)}</span>&nbsp; screen ${idx} of ${b.items.length}</div><h3>${esc(n.name)}</h3><p class="say">${esc(n.say)}</p>
+ <h4>What you can do</h4><ul class="do">${n.can.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+ <h4>Behind the screen</h4><table class="ruled"><tr><th>Calls</th><td>${n.calls.map(x=>`<code>${esc(x)}</code>`).join('')}</td></tr><tr><th>Runs</th><td>${n.runs.map(x=>`<code>${esc(x)}</code>`).join('')}</td></tr><tr><th>Tables</th><td>${n.tables.length?n.tables.map(x=>`<code>${esc(x)}</code>`).join(''):'None of its own'}</td></tr><tr><th>Agents</th><td>${n.ag.length?n.ag.map(linkItem).join(', '):'None'}</td></tr></table>
+ ${n.gap?`<div class="gapnote"><span class="stamp red">Gap</span>${esc(n.gap)}</div>`:''}`;}
+function pageAgent(n){
+ return `<div class="crumb"><span class="tag" style="--c:#c04a1a">Runtime agent</span>&nbsp; ${kindName[n.kind]}</div><h3>${esc(n.name)}</h3><div class="code-name">${esc(n.code)}</div><p class="say">${esc(n.say)}</p>
+ <table class="ruled"><tr><th>Started by</th><td>${esc(n.trigger)}</td></tr><tr><th>Writes</th><td>${esc(n.writes)}</td></tr><tr><th>Seen on</th><td>${n.sc.map(linkItem).join(', ')}</td></tr></table>
+ <h4>Tools it can call (${n.tools.length})</h4>${n.tools.map(t=>`<div class="toolrow"><code>${t}</code><span>${esc(TL[t][0])}</span></div>`).join('')}
+ ${n.extra?`<p style="font-size:14.5px;color:var(--ink-2);margin:14px 0 0">${esc(n.extra)}</p>`:''}`;}
+function pageBranch(b){
+ return `<div class="crumb">Branch</div><h3 style="color:${b.hex}">${esc(b.name)}</h3><p class="say">${esc(b.desc)}</p><h4>${b.id==='run'?'Agents':'Screens'} (${b.items.length})</h4><ul class="do">${b.items.map(id=>`<li>${linkItem(id)}: ${esc(node(id).say)}</li>`).join('')}</ul>`;}
+function pageRoot(){
+ return `<div class="crumb">Overview</div><h3>Unhold</h3><p class="say">Two halves of one product. Unstop is the system of record for money: the credit core (ledger, limits, billing, fees, interest, loans, disputes, delinquency) and the console on top of it. Unhold is the agent layer that answers customers and acts on their accounts.</p>
+ <h4>Three rules that hold everywhere</h4><ul class="do"><li>A request is done only when the ledger shows the effect. Every change carries an operation id, and a replay returns the first result.</li><li>Eligibility and routing come from versioned policies evaluated in code. The model never decides whether money moves.</li><li>Nobody approves their own request, and a permanent block can never be lifted.</li></ul>
+ <h4>Branches</h4><ul class="do">${BR.map(b=>`<li><button class="linkbtn" data-gob="${b.id}">${esc(b.name)}</button>: ${b.items.length} ${b.id==='run'?'agents':'screens'}</li>`).join('')}</ul>`;}
+
+const acct=$('#acct');
+const curve=(a,b)=>{const p=pos[a],q=pos[b];return `M${p.x} ${p.y} C ${(p.x+RX)/2} ${p.y}, ${(q.x+RX)/2} ${q.y}, ${q.x} ${q.y}`};
+const undim=sel=>svg.querySelectorAll(sel).forEach(e=>e.classList.remove('dim'));
+function select(kind,id){
+ svg.classList.toggle('focus',kind!=='root');
+ svg.querySelectorAll('.on,.rel').forEach(e=>e.classList.remove('on','rel'));
+ svg.querySelectorAll('.edge,.leaf,.br').forEach(e=>e.classList.add('dim'));
+ $('#xl').innerHTML='';
+ if(kind==='root'){undim('.dim');acct.innerHTML=pageRoot()}
+ else if(kind==='branch'){undim(`.n-${id},.e-${id}`);svg.querySelector(`.br[data-b="${id}"]`).classList.add('on');acct.innerHTML=pageBranch(BR.find(x=>x.id===id))}
+ else{const n=node(id),rel=n.t==='s'?n.ag:n.sc;
+  [id,...rel].forEach(x=>{const b=node(x).b;undim(`.leaf[data-id="${x}"],.e-${x},.br[data-b="${b}"],.trunk.e-${b}`)});
+  svg.querySelector(`.leaf[data-id="${id}"]`).classList.add('on');
+  rel.forEach(x=>svg.querySelector(`.leaf[data-id="${x}"]`).classList.add('rel'));
+  $('#xl').innerHTML=rel.map(x=>`<path class="xl" d="${curve(id,x)}"/>`).join('');
+  acct.innerHTML=n.t==='s'?pageScreen(n):pageAgent(n);}
+ acct.scrollTop=0;
+ document.querySelectorAll('#outline [data-id]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.id===id)));
+}
+function go(id,scroll){select('node',id);if(scroll&&innerWidth<=1100)acct.scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'start'})}
+svg.addEventListener('click',e=>{const l=e.target.closest('.leaf');if(l)return go(l.dataset.id);const b=e.target.closest('.br');if(b)return select('branch',b.dataset.b);if(e.target.closest('.root'))select('root')});
+svg.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const t=e.target;e.preventDefault();if(t.classList.contains('leaf'))go(t.dataset.id);else if(t.classList.contains('br'))select('branch',t.dataset.b);else if(t.classList.contains('root'))select('root')});
+$('#outline').addEventListener('click',e=>{const x=e.target.closest('[data-id]');if(x)return go(x.dataset.id,true);if(e.target.closest('[data-root]'))select('root')});
+acct.addEventListener('click',e=>{const x=e.target.closest('[data-go]');if(x)return go(x.dataset.go);const y=e.target.closest('[data-gob]');if(y)select('branch',y.dataset.gob)});
+select('root');
+
+/* ---------- workflows ---------- */
+const LN=[['cust','Customer'],['agent','Agent'],['engine','Policy & engine'],['staff','Console staff'],['data','Ledger & data']];
+const FL=[
+ {n:'Fee waiver on a call',c:'#c04a1a',s:[
+  ['cust','Customer asks to waive a late fee','"Please waive my ₹350 late fee." Chat posts each message; browser voice streams audio over a WebSocket to Gemini Live.',['POST /api/cms/v1/unhold/chat','WS /api/cms/v1/unhold/live/{account_id}']],
+  ['data','Session opens and the account is pinned','A voice session is created and the account id is fixed for the whole conversation; every tool refuses any other account.',['runtime._ensure_voice_session','voice_session','CURRENT_ACCOUNT_ID']],
+  ['agent','Caller is verified','Live voice asks random security questions (father\'s name, PIN code…). OTP step-up on chat is off by default.',['get_caller_security_question','verify_caller_security_answer','CMS_REQUIRE_CALLER_VERIFICATION']],
+  ['engine','Language and care check','The reply language is chosen, and distress words raise a care signal. A high-severity signal ends automation for the turn.',['gateway.session_language','guardrails.begin_turn','customer_signal']],
+  ['engine','Policies go into the prompt','The program\'s active agent policies are compiled into a brief the agents read at the start of the session.',['agent_brief.build_program_policy_brief']],
+  ['agent','Coordinator hands over','inbound_coordinator transfers the conversation to request_specialist.',['google.adk Runner','gemini-3.5-flash-lite','keyword router when no key is set']],
+  ['agent','Specialist finds the charge','It lists the fees on the account so the waiver points at the exact charge.',['list_waivable_transactions','fee_charge']],
+  ['engine','Policy decides','The gating checks pass, and ₹350 is inside the auto-resolve slab (up to ₹500).',['check_permissible_policy','sr_policy','SR_WAIVER_LATE_PAYMENT_CHARGE'],'Auto-resolve'],
+  ['agent','Request is logged','The specialist logs the FEE_WAIVER request with the amount and the charge id.',['log_service_request','ServiceRequestService.create']],
+  ['data','Ledger shows the reversal','Straight-through: the waiver voucher is posted now and the request closes. The operation id makes a replay harmless.',['waiver','ledger_voucher','ledger_entry','operation'],'Posted'],
+  ['data','Turn is recorded','The reply, the tool calls with arguments and latency, and a confidence score are stored, with personal data masked.',['voice_turn','agent_tool_call','voice_action','guardrails.end_turn']],
+  ['data','Session is scored on close','The session gets an automatic evaluation; staff can add a QA rating in Voice Sessions.',['session_eval.assess_session','POST /api/cms/v1/unhold/sessions/{id}/evaluate']]]},
+ {n:'Request that needs approval',c:'#2856a6',s:[
+  ['staff','Raised from Account 360','A support agent picks a request type from the 104-type catalogue.',['POST /api/crm/v1/service-requests']],
+  ['engine','Eligibility checks','Up to 13 checks: not overdue, worst DPD, cycle spend, account age, utilisation, blocks, duplicates, cooldown, caps.',['sr_policy']],
+  ['engine','Amount slab','A ₹1,200 waiver falls in the Card Ops approval slab (₹501 to ₹2,000).',['SR_WAIVER_LATE_PAYMENT_CHARGE'],'Needs checker'],
+  ['data','Queued with an SLA','The request goes to the owning team with a due time and an escalation level.',['service_request','sr_workflow.sla_state']],
+  ['staff','Team works the queue','Assign, add notes or escalate from Service Requests.',['POST /api/crm/v1/service-requests/{id}/assign','POST /api/crm/v1/service-requests/{id}/escalate','service_request_note']],
+  ['staff','A different person previews','The checker sees the exact ledger effect before deciding. The maker cannot approve.',['GET /api/crm/v1/service-requests/{id}/preview','sr_workflow.preview']],
+  ['staff','Approve','The checker resolves the request.',['PATCH /api/crm/v1/service-requests/{id}','ServiceRequestService.resolve']],
+  ['data','Effect is executed','The waiver is posted; the vouchers and the operation record prove it in the Audit Trail.',['ledger_voucher','operation'],'Posted'],
+  ['agent','Follow-up call is queued','An outbound NSTP_RESOLUTION_FOLLOWUP task tells the customer the result. No agent is registered for it, so it falls back to the inbound coordinator.',['outbound_campaign_task'],'Gap']]},
+ {n:'Policy change',c:'#8a6a00',s:[
+  ['staff','Draft a version','Copy the live policy into a new draft and edit its rules.',['Policies or Agent Policies screen','policy (draft)']],
+  ['staff','Compare','The diff shows every rule that changed against the live version.',['GET /api/cms/v1/policies/{id}/diff']],
+  ['staff','Another person activates','The old version is kept; nobody activates their own draft.',['POST /api/cms/v1/policies/{id}/activate'],'Needs checker'],
+  ['engine','The engine uses it next time','The next fee, bill or request calculation reads the new version.',['policy','sr_policy','fees']],
+  ['agent','Agents read it at their next session','The agent brief is rebuilt from the active policies when a session starts.',['agent_brief.build_program_policy_brief']]]},
+ {n:'Daily batch',c:'#55606d',s:[
+  ['staff','Run the day','A normal day, cycle end, payment due and real due each run a different job order.',['POST /api/cms/v1/jobs/run-day','daytypes']],
+  ['engine','End of day','Snapshots, interest accrual, bills on cycle end, DPD counters and buckets, late-fee accrual and liquidation.',['jobs','billing','delinquency']],
+  ['data','Results are written','Each job writes its own records and a job run.',['balance_snapshot','financial_charge','bill','late_payment_charge','current_account_delinquency','job_run']],
+  ['engine','Start of day','Refused until end of day completes. The surplus refund scan runs here.',['POST /api/cms/v1/jobs/run-sod','day_run']],
+  ['data','Calls are queued','Pre-due reminders, collections and surplus refund tasks are created for the outbound agents.',['outbound_campaign_task','event_outbox']]]},
+ {n:'Outbound call from a task',c:'#c04a1a',s:[
+  ['data','A task is waiting','The batch or a screen created an outbound task: pre-due, collections, surplus, dispute form, fraud alert, activation or offer.',['outbound_campaign_task']],
+  ['staff','Trigger Call','Staff start the call from Voice Agents; the telephony is simulated.',['POST /api/cms/v1/unhold/campaigns/tasks/{id}/call'],'Simulated'],
+  ['engine','The right agent is built','The task type picks the agent, and a task brief tells it why it is calling.',['runtime._build_agent','build_outbound_task_brief']],
+  ['agent','Agent talks to the customer','For example, pre_due_reminder_agent explains the bill and asks when they can pay.',['answer_customer_query','get_account_overview']],
+  ['agent','Outcome is captured','A promise to pay, a beneficiary account or a dispute form is written through a tool.',['record_promise_to_pay','capture_beneficiary_bank_details','submit_dispute_form']],
+  ['data','Task closes','The outcome is stored and appears in Collections, Disputes or Account 360.',['POST /api/cms/v1/unhold/campaigns/tasks/{id}/outcome','collection_action']]]},
+ {n:'Collections campaign',c:'#18794e',s:[
+  ['staff','Build the agent','Template, six stages, CMS fields, actions and guardrails. Each save makes a new draft version.',['PUT /api/cms/v1/cv/agents/{id}/config/{section}','cv_agent_version']],
+  ['agent','Test it','A scripted customer talks to the real agent runtime in a dry run; nothing is written.',['POST /api/cms/v1/cv/versions/{id}/test','collections_sim.run_simulated_call']],
+  ['staff','Submit, approve, publish','Version notes and a complete checklist; another person approves.',['POST /api/cms/v1/cv/versions/{id}/submit','…/decision','…/publish'],'Needs checker'],
+  ['staff','Define the campaign','Product, objective, the published version (fixed for the campaign), dates.',['POST /api/cms/v1/cv/campaigns','cv_campaign']],
+  ['engine','Audience','CMS filters minus mandatory exclusions: closed, nothing overdue, restricted, invalid number, open dispute, duplicates.',['AudienceService.evaluate','cv_campaign_contact']],
+  ['engine','Calling strategy is validated','Days, the 08:00–19:00 window, attempts, retry table, callbacks, capacity, priority; blocking errors stop submission.',['CampaignService.validate']],
+  ['staff','Approve and launch','A checker approves; start now or schedule.',['POST /api/cms/v1/cv/campaigns/{id}/decision','…/launch'],'Needs checker'],
+  ['engine','Run a slot','The simulated clock jumps to the next permitted time and dials due customers within the caps.',['POST /api/cms/v1/cv/campaigns/{id}/run-slot','Dialler.run_slot'],'Simulated'],
+  ['agent','Conversation','Connected calls are real agent conversations with the Collections Studio agent.',['CV_COLLECTIONS','record_promise_to_pay','schedule_callback']],
+  ['data','Outcome','Promises go to Collections, disputes become cases, callbacks are booked; payments are confirmed from the ledger.',['cv_call_attempt','collection_action','ledger_entry']]]},
+ {n:'Offer campaign',c:'#8b2c74',s:[
+  ['engine','Offers exist','The offer engine generates offers under OFFER policies for eligible accounts.',['POST /api/cms/v1/offers/generate','offer']],
+  ['staff','Build and test the agent','Eight-stage talk track, offer fields and intent capture; the test checks every quoted figure against the source.',['POST /api/cms/v1/of/versions/{id}/test','offer_sim.presented_terms_check']],
+  ['staff','Campaign','One product type and offer program, filters, presentation frequency and intent handling.',['POST /api/cms/v1/of/campaigns']],
+  ['engine','Revalidate before the call','Expired, withdrawn or already accepted offers are never presented.',['OfferDialler.run_slot'],'Simulated'],
+  ['agent','Verify, then present','After verification the agent fetches terms priced by the loan engine and presents only those figures.',['get_offer_details']],
+  ['cust','Customer confirms','The agent asks an explicit confirmation question; the customer says yes, no or later.',[]],
+  ['agent','Intent is recorded','Allowed only after that confirmation, and the code checks for it. Intent is not fulfilment.',['record_offer_intent','_confirmation_evidence']],
+  ['data','Next step','Accepted creates a sales lead; Declined updates the offer engine and suppresses; Deferred books a callback.',['cv_offer_intent','cv_follow_up','cv_contact_preference']]]},
+ {n:'Dispute',c:'#c04a1a',s:[
+  ['cust','Customer disputes a charge','"I did not make this payment." Said on a call, or reported to staff who raise it in Account 360.',[]],
+  ['agent','Dispute is logged','The dispute specialist logs it against the exact transaction.',['log_complaint_or_dispute','dispute']],
+  ['engine','Hold or provisional credit','Applied by policy while the dispute is open.',['POST /api/cms/v1/disputes/{id}/provisional-credit','ledger_voucher']],
+  ['agent','Form call','An outbound task asks the dispute form agent to collect the details.',['dispute_form_agent','submit_dispute_form','dispute_form']],
+  ['staff','Resolve','The Disputes screen moves it to a decision.',['POST /api/cms/v1/disputes/{id}/resolve']],
+  ['data','Adjustment is posted','The ledger adjustment is posted and audited.',['ledger_entry','operation'],'Posted']]},
+ {n:'Agent release',c:'#18794e',s:[
+  ['staff','Every edit is a draft','Saving any section creates draft vN+1; running campaigns keep the version they launched with.',['cv_agent_version']],
+  ['agent','Test','At least one simulation after the last change; tests are dry runs.',['POST /api/cms/v1/cv/versions/{id}/test']],
+  ['staff','Submit','Version notes and a complete checklist are required.',['AgentStudioService.submit','checklist']],
+  ['staff','Approve and publish','A different person approves; publishing supersedes the previous version.',['AgentStudioService.decide','AgentStudioService.publish'],'Needs checker']]}
+];
+let fi=0,si=0,stop=null;
+try{const v=JSON.parse(localStorage.getItem('unhold.map.stop')||'null');if(v&&FL[v.f]&&FL[v.f].s[v.s]){stop=v;fi=v.f}}catch(e){}
+$('#flowpick').innerHTML=FL.map((f,i)=>`<button data-f="${i}" aria-pressed="${i===fi}">${esc(f.n)}</button>`).join('');
+const stamp=t=>t?` <span class="stamp ${t==='Gap'?'red':(t==='Posted'||t==='Auto-resolve')?'green':''}">${esc(t)}</span>`:'';
+function drawFlow(print){const f=FL[fi],pb=$('#pb');pb.style.setProperty('--fc',f.c);
+ pb.innerHTML=`<table><caption class="sr" style="position:absolute;left:-9999px">${esc(f.n)}</caption><colgroup><col class="n"><col>${LN.map(()=>'<col class="lane">').join('')}</colgroup><thead><tr><th class="nh" scope="col">No.</th><th class="l" scope="col">Particulars</th>${LN.map(l=>`<th scope="col">${l[1]}</th>`).join('')}</tr></thead><tbody>${f.s.map((s,i)=>`<tr data-s="${i}" tabindex="0" aria-selected="false" style="--i:${i}"><td class="num">${pad(i+1)}</td><td class="part"><b>${esc(s[1])}</b>${stamp(s[4])}</td>${LN.map(l=>`<td>${l[0]===s[0]?`<span class="mk" title="${l[1]}"></span>`:''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+ if(print&&!calm.matches){pb.classList.remove('printing');void pb.offsetWidth;pb.classList.add('printing')}
+ drawStep();}
+function drawStep(){const f=FL[fi],s=f.s[si],flagged=stop&&stop.f===fi&&stop.s!==si?stop.s:-1;
+ $('#pb').querySelectorAll('tbody tr').forEach((tr,i)=>{tr.setAttribute('aria-selected',String(i===si));tr.classList.toggle('flag',i===flagged)});
+ const lane=LN.find(l=>l[0]===s[0])[1],refs=s[3]||[];
+ $('#stepcard').innerHTML=`<div class="ctr">${pad(si+1)} / ${pad(f.s.length)} · ${esc(lane)}</div><h3>${esc(s[1])}</h3><p>${esc(s[2])}</p>${s[4]?`<div style="margin:-4px 0 10px">${stamp(s[4])}</div>`:''}${refs.length?`<div class="where">In the code and database</div><div class="refs">${refs.map(x=>`<code>${esc(x)}</code>`).join('')}</div>`:''}<div class="ctl"><button class="btn ghost" data-mv="-1" ${si===0?'disabled':''}>Previous</button><button class="btn" data-mv="1" ${si===f.s.length-1?'disabled':''}>Next step</button><button class="btn ghost" data-mv="print">Print again</button></div><div class="stopped">${flagged>=0?`Flagged: you stopped at step ${flagged+1} last time.`:''}</div>`;
+ try{localStorage.setItem('unhold.map.stop',JSON.stringify({f:fi,s:si}))}catch(e){}}
+$('#flowpick').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;fi=+b.dataset.f;si=0;$('#flowpick').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawFlow(true)});
+const reveal=el=>{if(innerWidth>1100)return;const r=el.getBoundingClientRect();if(r.top>innerHeight-120||r.bottom<80)el.scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'start'})};
+$('#pb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-s]');if(tr){si=+tr.dataset.s;drawStep();reveal($('#stepcard'))}});
+$('#pb').addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-s]');if(!tr)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();si=+tr.dataset.s;drawStep()}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=tr[e.key==='ArrowDown'?'nextElementSibling':'previousElementSibling'];if(n){si=+n.dataset.s;drawStep();n.focus()}}});
+$('#stepcard').addEventListener('click',e=>{const b=e.target.closest('[data-mv]');if(!b)return;if(b.dataset.mv==='print'){drawFlow(true);return}si=Math.max(0,Math.min(FL[fi].s.length-1,si+(+b.dataset.mv)));drawStep()});
+drawFlow(false);
+
+/* ---------- agent turn ---------- */
+const PIPE=[
+ ['Record the customer\'s words','Stored as a CUSTOMER turn with personal data masked.',['_record_turn_sync','voice_turn']],
+ ['Build the briefs','The program\'s active policies, plus the task brief on an outbound call.',['build_program_policy_brief','build_outbound_task_brief']],
+ ['Pick the language','From the message, then the language already in use, then the saved preference.',['gateway.session_language']],
+ ['Check for care signals','Bereavement, self-harm, hardship, third-party pressure. High severity ends automation for this turn.',['guardrails.begin_turn','customer_signal']],
+ ['Choose the engine','Gemini through Google ADK when a key is set; otherwise the keyword router calls the same tools.',['google_adk_gemini','adk_local_policy_router']],
+ ['Run the agent','The coordinator transfers to a specialist; at most 12 model calls per turn.',['Runner.run_async','max_llm_calls=12']],
+ ['Tools act on the pinned account','Each tool checks the account, care and confidence guards before it changes anything.',['CURRENT_ACCOUNT_ID','tools._guard']],
+ ['Record the tool calls','Tool name, arguments, result and latency.',['agent_tool_call']],
+ ['Record the reply','Stored as an AGENT turn.',['voice_turn']],
+ ['Score confidence','0 to 100. Below 60, changing tools are refused on the next turn; two low turns in a row escalate.',['guardrails.end_turn','CMS_AGENT_MIN_CONFIDENCE']],
+ ['Log the actions','The actions taken in the turn are written for Voice Sessions.',['_finalize_turn_sync','voice_action']],
+ ['Score the session on close','An automatic evaluation of the whole conversation.',['session_eval.assess_session']]
+];
+const SAY=[
+ {q:'Please waive my ₹350 late fee.',skip:[],hot:[5,6],agent:'inbound_coordinator → request_specialist',tools:['list_waivable_transactions','check_permissible_policy → auto-resolve (up to ₹500)','log_service_request (FEE_WAIVER)'],wrote:'service_request (closed), waiver, ledger_voucher, operation',reply:'"Done. I have waived the ₹350 late payment charge, and you will see the reversal on your account now."'},
+ {q:'When is my payment due?',skip:[],hot:[5],agent:'inbound_coordinator → query_specialist',tools:['answer_customer_query (due date)'],wrote:'service_request (a closed QUERY, for the audit trail)',reply:'The due date and amount are read from the latest bill, never guessed.'},
+ {q:'My husband passed away last week and I can\'t deal with this.',skip:[4,5,6,7],hot:[3],agent:'No agent: care handoff',tools:['No tools run on this turn'],wrote:'customer_signal (bereavement, high), voice_session escalated',reply:'An empathetic reply in the customer\'s language, and the call is handed to a person. While the signal is open, tools that sell, collect or change the account are refused.'},
+ {q:'Raise my limit (no Gemini key set)',skip:[],hot:[4],agent:'Keyword router (adk_local_policy_router)',tools:['check_permissible_policy','log_service_request (LIMIT_INCREASE), if eligible'],wrote:'service_request (queued or refused by policy)',reply:'The same policy tools run as with the model; the reply is templated rather than conversational.'}
+];
+let ti=0;
+$('#saypick').innerHTML=SAY.map((s,i)=>`<button data-t="${i}" aria-pressed="${i===0}">${esc(s.q)}</button>`).join('');
+function drawTurn(){const s=SAY[ti];
+ $('#pipe').innerHTML=PIPE.map((p,i)=>{const sk=s.skip.includes(i);return `<li class="${sk?'skip':''}${s.hot.includes(i)?' hot':''}"><span class="n">${pad(i+1)}</span><b>${esc(p[0])}</b><span class="st">${sk?'<span class="stamp red">Skipped</span>':''}</span><p>${esc(p[1])}</p><div class="refs">${p[2].map(x=>`<code>${esc(x)}</code>`).join('')}</div></li>`}).join('');
+ $('#said').innerHTML=`<blockquote>${esc(s.q)}</blockquote><div class="result"><div><span class="k">Who answers</span><code>${esc(s.agent)}</code></div><div><span class="k">Tools called</span>${s.tools.map(t=>`<code>${esc(t)}</code>`).join('')}</div><div><span class="k">Written</span>${esc(s.wrote)}</div><div><span class="k">What the customer hears</span><span style="font-family:var(--serif);font-size:16px">${esc(s.reply)}</span></div></div>`;}
+$('#saypick').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;ti=+b.dataset.t;$('#saypick').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawTurn()});
+drawTurn();
+
+/* ---------- agents and tools ---------- */
+let ai='g_req';
+const usedBy={};AG.forEach(a=>a[6].forEach(t=>(usedBy[t]=usedBy[t]||[]).push(a[2])));
+$('#roster').innerHTML=[['in','Inbound'],['out','Outbound (batch tasks)'],['studio','Built in a Studio']].map(k=>`<h4>${k[1]}</h4>`+AG.filter(a=>a[1]===k[0]).map(a=>`<button data-a="${a[0]}" aria-pressed="${a[0]===ai}"><i class="${a[1]==='in'?'f':a[1]==='studio'?'s':''}"></i>${esc(a[2])}</button>`).join('')).join('');
+function drawAgent(){$('#agpage').innerHTML=pageAgent(A[ai]);
+ $('#tools tbody').innerHTML=Object.keys(TL).map(t=>`<tr class="${A[ai].tools.includes(t)?'hl':''}"><td data-l="Tool"><code>${t}</code></td><td data-l="What it does">${esc(TL[t][0])}</td><td data-l="Writes">${esc(TL[t][1])}</td><td data-l="Used by">${esc((usedBy[t]||[]).join(', '))}</td></tr>`).join('');}
+$('#roster').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;ai=b.dataset.a;$('#roster').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawAgent()});
+$('#agpage').addEventListener('click',e=>{const x=e.target.closest('[data-go]');if(x){go(x.dataset.go);$('#map').scrollIntoView({behavior:calm.matches?'auto':'smooth'})}});
+drawAgent();
+
+/* ---------- configuration ---------- */
+const cfg=$('#cfg'),inr=v=>'₹'+Math.round(v).toLocaleString('en-IN'),inr2=v=>'₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const CF=[['Fee waiver request',waiver],['Late payment charge',late],['Agent version lifecycle',life],['Campaign retry table',retry]];
+$('#cfgpick').innerHTML=CF.map((c,i)=>`<button data-c="${i}" aria-pressed="${i===0}">${c[0]}</button>`).join('');
+function waiver(){cfg.innerHTML=`<div class="calc"><div class="sheet"><h3><code>SR_WAIVER_LATE_PAYMENT_CHARGE</code></h3><p style="font-size:14.5px;color:var(--ink-2);margin:4px 0 12px">The service-request policy that governs FEE_WAIVER on the late payment charge.</p><label for="wa" style="font-weight:700">Waiver requested: <span id="wv"></span></label><input id="wa" type="range" min="1" max="3000" value="350"><p style="font-weight:700;margin:10px 0 0">Gating checks (all must pass first)</p><ul class="chk"><li>Not currently delinquent</li><li>At least 2 transactions this cycle</li><li>At least ₹2,000 spent this cycle</li><li>Worst DPD ever 30 or less</li><li>No restrictive block code (VIP allowed)</li></ul></div><div class="sheet"><p style="color:var(--ink-2);margin:0">Decision</p><div class="big" id="wd"></div><p id="wt" style="margin:0"></p><div class="slab" id="ws"></div><p style="font-size:14.5px;color:var(--ink-2);margin-top:14px">The same rule applies to staff and agents: an agent calls <code>check_permissible_policy</code> before <code>log_service_request</code>, and the result decides STP or a queue.</p></div></div>`;
+ const a=$('#wa'),u=()=>{const v=+a.value;$('#wv').textContent=inr(v);const sl=[[1,500,'Auto-resolve','Straight-through: waived now, request closed, voucher posted.','#18794e'],[501,2000,'Card Ops approval','Queued for Card Ops with an SLA; a checker must approve.','#8a6a00'],[2001,1e9,'Collections escalation','Queued for the Collections team.','#a3262a']];const k=sl.findIndex(s=>v>=s[0]&&v<=s[1]);$('#wd').textContent=sl[k][2];$('#wd').style.color=sl[k][4];$('#wt').textContent=sl[k][3];$('#ws').innerHTML=sl.map((s,i)=>`<span>${s[1]>1e8?'above ₹2,000':inr(s[0])+' to '+inr(s[1])}</span><div class="bar ${i===k?'on':''}" style="--c:${s[4]}"></div>`).join('')};a.addEventListener('input',u);u();}
+function late(){cfg.innerHTML=`<div class="calc"><div class="sheet"><h3><code>LATE_PAYMENT_CHARGE</code></h3><p style="font-size:14.5px;color:var(--ink-2);margin:4px 0 12px">A deterministic fee policy, slab method, GST 18%. Accrued by the batch, then liquidated on the due date.</p><label for="la" style="font-weight:700">Amount owed: <span id="lv"></span></label><input id="la" type="range" min="500" max="60000" step="500" value="8000"></div><div class="sheet"><p style="color:var(--ink-2);margin:0">Charge posted</p><div class="big" id="ld"></div><p id="lt" style="margin:0"></p><div class="slab" id="ls"></div></div></div>`;
+ const a=$('#la'),u=()=>{const v=+a.value;$('#lv').textContent=inr(v);const sl=[[5000,100],[20000,350],[1e9,750]];const k=sl.findIndex(s=>v<=s[0]);const fee=sl[k][1],g=fee*.18;$('#ld').textContent=inr(fee);$('#lt').textContent=`plus GST ${inr2(g)} (CGST ${inr2(g/2)} + SGST ${inr2(g/2)}) = ${inr2(fee+g)} on the ledger`;$('#ls').innerHTML=sl.map((s,i)=>`<span>${s[0]>1e8?'above ₹20,000':'up to '+inr(s[0])} → ${inr(s[1])}</span><div class="bar ${i===k?'on':''}" style="--c:#2856a6"></div>`).join('')};a.addEventListener('input',u);u();}
+let vs='DRAFT';const T={DRAFT:[['Submit (checklist complete)','PENDING_APPROVAL']],PENDING_APPROVAL:[['Approve (different person)','APPROVED'],['Reject with a reason','REJECTED']],APPROVED:[['Publish','PUBLISHED']],PUBLISHED:[['Edit any section','DRAFT_NEXT']],REJECTED:[['Edit: new draft','DRAFT']],DRAFT_NEXT:[['Submit','PENDING_APPROVAL']]};
+function life(){const N=['DRAFT','PENDING_APPROVAL','APPROVED','PUBLISHED','REJECTED'],sh=vs==='DRAFT_NEXT'?'DRAFT':vs;
+ const note={DRAFT:'Editable. Tests are dry runs; saving resets the test count.',PENDING_APPROVAL:'Read-only. The person who submitted cannot approve.',APPROVED:'Ready to publish; campaigns cannot pick it yet.',PUBLISHED:'Campaigns can pick it. Running campaigns keep the version they launched with.',REJECTED:'The reason is shown to the maker; the next edit starts a new draft.'}[sh];
+ cfg.innerHTML=`<div class="sheet" style="padding:22px"><h3>Agent version states (Collections Voice and Offer Calls)</h3><div class="states">${N.map((n,i)=>`<span class="s ${n===sh?'on':''}">${n.replace('_',' ').toLowerCase()}</span>${i<3?'<span class="ar" aria-hidden="true"></span>':''}`).join('')}</div><p><b>${vs==='DRAFT_NEXT'?'New draft v2 (v1 stays published)':sh.replace('_',' ').toLowerCase()}</b>: ${vs==='DRAFT_NEXT'?'Campaigns keep v1 until v2 is approved and published and they are re-pointed.':note}</p><div class="ctl">${(T[vs]||[]).map(t=>`<button class="btn" data-t="${t[1]}">${t[0]}</button>`).join('')}<button class="btn ghost" data-t="DRAFT">Reset</button></div><p style="font-size:14px;color:var(--ink-2);margin:14px 0 0">Stored in <code>cv_agent_version</code>; the transitions run in <code>AgentStudioService.submit</code>, <code>decide</code> and <code>publish</code>.</p></div>`;}
+cfg.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){vs=b.dataset.t;life()}});
+function retry(){const R=[['No answer','Retry after 24h','Counts as an attempt'],['Busy, unreachable or rejected','Retry after 24h','Counts as an attempt'],['Wrong number','Suppress the number','Never retried'],['Customer not verified','Retry after 24h','Nothing disclosed'],['Says already paid','Check the payment in the CMS','Stops if the ledger shows nothing overdue'],['Promise to pay recorded','Stop and track the promise','Added to Collections'],['Dispute raised','Create a case and stop','Owned by its team'],['Callback requested','Schedule the callback','Within the horizon and window'],['Unable or refuses','Retry after 48h','Capped by maximum attempts'],['Technical failure','Platform retry','Does not count']];
+ cfg.innerHTML=`<div class="sheet" style="padding:22px"><h3>Collections retry table (campaign default)</h3><p style="font-size:14.5px;color:var(--ink-2);margin:4px 0 12px;max-width:80ch">Each row is a dropdown in the campaign's calling strategy. The campaign's maximum attempts (default 3) caps every row; central policy keeps calls inside 08:00–19:00, Monday to Saturday, outside holidays. Applied by <code>Dialler.run_slot</code>.</p><div class="scroll"><table class="plain stack"><thead><tr><th>Outcome</th><th>Next action</th><th>Effect</th></tr></thead><tbody>${R.map(r=>`<tr><td data-l="Outcome">${r[0]}</td><td data-l="Next action">${r[1]}</td><td data-l="Effect">${r[2]}</td></tr>`).join('')}</tbody></table></div></div>`;}
+$('#cfgpick').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;$('#cfgpick').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));CF[+b.dataset.c][1]()});
+waiver();
+
+/* ---------- architecture ---------- */
+const LY=[
+ ['Customers','How they reach the agents',[['Chat','POST /unhold/chat'],['Browser live voice','WS /unhold/live'],['Phone (Twilio)','not configured',1]],'Chat and browser voice work today. The Twilio inbound, outbound and media-stream endpoints exist, but no number is provisioned.'],
+ ['Console','crm/web: plain JavaScript, no build step',[['voice_studio.js',''],['app.js','6,749 lines'],['workbench.js',''],['enhance.js',''],['offers.js',''],['languages.js',''],['cv-studio.js',''],['cv-campaigns.js',''],['of-pages.js','']],'Loaded in this order, and later files override earlier functions. The operator is chosen with an X-Actor header; there is no sign-in.'],
+ ['API','FastAPI, one process (app.py)',[['crm','14'],['offer voice /of','29'],['collections voice /cv','27'],['workbench','27'],['unhold (agents)','20'],['accounts','20'],['ledger','17'],['admin','16'],['config','15'],['billing','14'],['customers','12'],['loans','11'],['fees','10'],['jobs','9'],['offers','8'],['catalogue','8'],['care','8'],['delinquency','7'],['simulator','6'],['block codes','6'],['disputes','5'],['telephony','5'],['actions','4'],['operations','3'],['search','1']],'302 endpoints in 25 routers under /api/cms/v1 and /api/crm/v1. With CMS_ENFORCE_RBAC=1, every write needs a role permission.'],
+ ['Agents runtime','agents/, on Google ADK',[['runtime.py','turn pipeline'],['inbound/coordinator.py','5 agents'],['outbound/campaigns.py','4 agents'],['outbound/risk_and_offers.py','3 agents'],['collections_sim.py','Studio'],['offer_sim.py','Studio'],['tools.py','23 tools'],['guardrails.py','care, confidence'],['multilingual.py','10 languages'],['session_eval.py','scoring'],['gateway.py','in-process CMS']],'Agents never touch the database directly: tools call the same services the console uses, through an in-process gateway.'],
+ ['Services','cms/services: the money and work engines',[['ledger',''],['billing',''],['fees',''],['limits',''],['loans',''],['delinquency',''],['service_requests',''],['sr_policy',''],['policy',''],['collections',''],['disputes',''],['offers',''],['collections_voice',''],['offer_voice',''],['jobs',''],['rbac',''],['audit','']],'About 55 modules. Every change goes through an operation with an idempotency key, so a replay returns the first result.'],
+ ['Data','SQLite (var/cms.db)',[['tables','94'],['ledger_voucher',''],['ledger_entry',''],['service_request',''],['voice_session',''],['cv_campaign',''],['policy','']],'Double-entry vouchers in integer paise. Credit balances move to surplus, a liability, so receivables never go negative.'],
+ ['Outside services','Models and channels',[['Gemini text','gemini-3.5-flash-lite'],['Gemini Live','gemini-3.1-flash-live-preview'],['SMS, e-mail, payouts','simulated',1],['Bureau, GL, settlement files','not built',1]],'The Gemini key is on the free tier with daily limits; without it, the keyword router keeps the demo running.']
+];
+$('#layers').innerHTML=LY.map(l=>`<div class="layer"><div><b>${esc(l[0])}</b><span>${esc(l[1])}</span></div><div><div class="row">${l[2].map(u=>`<span class="unit ${u[2]?'off':''}">${esc(u[0])}${u[1]?(/^[\d,]+( lines)?$/.test(u[1])?` <b>${esc(u[1])}</b>`:` <code>${esc(u[1])}</code>`):''}</span>`).join('')}</div><p>${esc(l[3])}</p></div></div>`).join('');
+
+/* ---------- gaps ---------- */
+const GP=[
+ ['pilot','Telephony','Real phone calls','The dialler and outbound calls are simulated; live voice runs in the browser. The Twilio connector exists but is not configured, and there is no live transfer to a person.','Voice Agents, Live Monitoring, Offer Monitoring'],
+ ['pilot','Security','Real sign-in and enforced permissions','Operators are chosen by an X-Actor header, with no login or SSO. Role permissions are enforced only with CMS_ENFORCE_RBAC=1, and caller OTP is off by default.','All screens'],
+ ['pilot','Platform','Production database and migrations','A single SQLite file; schema changes need make reset or the ad-hoc migration script. Needs Postgres and versioned migrations (Alembic).','Everything'],
+ ['pilot','Agents','One rule for what Accepted means','The Offers page agent books the product on accept; Offer Calls records intent only. Pick one rule.','Offers, Offer Calls'],
+ ['pilot','Integrations','Customer messaging','Statement e-mails, payment-link SMS, secure offer links and surplus payouts are simulated. Decide who owns customer messages: Unhold or the bank\'s platform.','Account 360, Collections Voice, Offer Calls'],
+ ['pilot','Quality','Fix failing tests and add CI','2 Voice Agents dashboard tests fail on the Outbound branch, and no CI runs the tests on pull requests.','Voice Agents'],
+ ['next','Agents','Match the runtime to the agent sheets','The sheets define 7 specialists owning all 104 request types; the runtime routes through 3. Route by ownership and version each specialist.','Voice Agents'],
+ ['next','Agents','One collections calling path','Legacy collections tasks and Collections Voice campaigns overlap. Move batch-queued collections calls into campaigns.','Collections, Collections Voice'],
+ ['next','Agents','An agent for NSTP follow-up calls','Resolving an approval-needed request queues a follow-up call, but no agent is registered for that call type, so it falls back to the inbound coordinator.','Approvals, Voice Agents'],
+ ['next','Agents','Use evaluations to release agents','Human QA ratings and session evaluations are captured but do not gate publishing an agent version.','Voice Sessions, Agent Studio'],
+ ['next','Collections Voice','Preferred language and alternate numbers','The CMS stores a preferred language, but campaigns default to English, and only one mobile per customer is mapped.','Campaigns'],
+ ['next','Collections Voice','CSV audiences, segments, knowledge base','CSV upload, customer segments, FAQ and policy document upload, and voice preview are not built.','Agent Studio, Campaigns'],
+ ['next','Offer Calls','Fulfilment feed and more disclosures','No status comes back from the bank after Accepted, and disclosures exist only in English and Hindi.','Offer Monitoring, Offer Agent Studio'],
+ ['next','Operations','Scheduler and admin-editable limits','The batch runs on demand; calling hours, caps and field mappings are code constants, not admin settings.','Batch & Events, Bank Settings'],
+ ['later','Core banking','Origination and onboarding','Loan applications, onboarding and video KYC are not built.','No screen yet'],
+ ['later','Core banking','Accounting and reporting','General ledger mapping, bureau reporting and settlement files are not built.','No screen yet'],
+ ['later','Model access','Production model capacity','The Gemini key is on the free tier with daily limits; the keyword fallback keeps demos running but is not conversational.','All agents'],
+ ['later','Governance','Merge and open decisions','PR #3 waits for the owner to merge it into Outbound. Open product decisions: telephony, and which product line to demo.','No screen']
+];
+const pc={pilot:'#a3262a',next:'#8a6a00',later:'#55606d'},pl={pilot:'Pilot',next:'Next',later:'Later'},pn={pilot:'needed for a pilot',next:'next',later:'later'};
+const cnt=k=>GP.filter(g=>g[0]===k).length;
+$('#tally').innerHTML=['pilot','next','later'].map(k=>`<i style="width:${cnt(k)/GP.length*100}%;background:${pc[k]}"></i>`).join('');
+$('#tallykey').innerHTML=['pilot','next','later'].map(k=>`<span><b style="color:${pc[k]}">${cnt(k)}</b>${pn[k]}</span>`).join('');
+$('#gappick').innerHTML=[['all','All '+GP.length],['pilot','Needed for a pilot'],['next','Next'],['later','Later']].map((k,i)=>`<button data-g="${k[0]}" aria-pressed="${i===0}">${k[1]}</button>`).join('');
+function drawGaps(k){$('#gaps').innerHTML=GP.filter(g=>k==='all'||g[0]===k).map(g=>`<div class="gaprow"><div><span class="stamp" style="color:${pc[g[0]]}">${pl[g[0]]}</span></div><div><h4>${esc(g[2])}</h4><p>${esc(g[3])}</p></div><div class="where"><b>${esc(g[1])}</b>${esc(g[4])}</div></div>`).join('')}
+$('#gappick').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;$('#gappick').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawGaps(b.dataset.g)});
+drawGaps('all');
+
+/* ---------- tab scroll-spy ---------- */
+const tabs=[...document.querySelectorAll('.tabs a')];
+const spy=new IntersectionObserver(es=>{for(const en of es){if(en.isIntersecting)tabs.forEach(a=>a.setAttribute('aria-current',String(a.getAttribute('href')==='#'+en.target.id)))}},{rootMargin:'-40% 0px -55% 0px'});
+document.querySelectorAll('main section[id]').forEach(s=>spy.observe(s));
+}
+</script>
+</body>
+</html>

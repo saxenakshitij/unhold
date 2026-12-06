@@ -210,6 +210,20 @@ fallback engine still replies in English.
 **Statement e-mails** — the only communications log. Each statement e-mail is
 logged with its delivery status and can be resent.
 
+**Voice agent platform storage** — inbound agents are defined in
+[docs/agents](docs/agents/README.md) and seeded by `make reset` (one `voice_agent` each,
+with an ACTIVE `agent_version` v1 built from its sheet). Behaviour lives in
+`agent_version.config`; a released version never changes in place, and activating a new
+one needs a passed evaluation run and a second person. Every call stores masked turns,
+tool calls (with arguments, outcome, latency) and spans. Verification is DOB plus the last
+four digits of a card or the registered mobile, three attempts per call. Transcripts are
+purged after `CMS_TRANSCRIPT_RETENTION_DAYS` (default 90); summaries and actions stay. No
+raw audio is stored. `python scripts/check_agent_sheets.py --db` checks the sheets, the
+database and the catalogue agree.
+
+> **Upgrading:** the voice tables gained columns and there are no migrations yet. Run
+> `make reset` (it drops and re-seeds the demo database).
+
 ## Console
 
 Grouped rail (Work / Configure / Monitor / Sandbox) with hash routes
@@ -243,6 +257,7 @@ app.py               app factory; two API namespaces; static console
 cms/core/            config, db, money, ids, errors, UTC timestamp type
 cms/domain/          enums, chart of accounts, fee type registry
 cms/models.py        persistence
+cms/models_agent.py  voice agent platform: versions, prompts, tool traces, memory, evals
 cms/services/        one module per business concern
 cms/api/             HTTP surface + serialisers
 cms/seed.py          reproducible synthetic client, programs and scenarios

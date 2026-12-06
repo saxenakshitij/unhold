@@ -4253,6 +4253,7 @@ async function renderAgents() {
       <p class="hint full">The voice harness keeps one call going per account. It asks for any one of your date of birth, your father's name or the last four digits of your card, then routes the request, confirms before changing anything, and shows the state of the call.</p>
     </form>
     <div id="adk-chat-output" style="margin-top:14px"></div>
+    <div id="vh-root"></div>
   </div>
 
   <div class="card" style="margin-top:16px" id="outbound-queue">

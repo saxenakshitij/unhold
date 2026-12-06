@@ -1,7 +1,7 @@
 # Testing the voice platform in the console
 
 How to try everything on this branch (`voice-agent-platform`, with `main` merged in) by hand.
-Inbound support runs on the **voice harness**, as text for now (voice comes with W7). Main's
+Inbound support runs on the **voice harness**, by text (the chat) or by voice (section 6, "Voice"). Main's
 outbound agents, Voice Studio, campaigns and consumer app are all still there.
 
 ## 1. Start it without touching your main database
@@ -25,7 +25,8 @@ identify with the date of birth or father's name, which never change). A live mo
 | See each agent's work and numbers | **Voice Agents** (`#/agents`): coordinator, 7 specialists and the outbound agents |
 | See and release prompts and agent versions | **Agent Prompts** (`#/prompts`): components, versions, eval runs, activate and roll back (maker and checker are different people) |
 | Place an outbound call | **Account 360** -> pick the account -> Overview tab -> the outbound tabs (Unusual spend, Activation, Offers, Surplus refund, Dispute form, Collections, Pre-due) -> **Call now** |
-| Live voice with a microphone | **Voice Footprint** (`#/footprint`): Voice Studio. Pick an **outbound** mode. The inbound option is refused on purpose and says so |
+| Speak to the inbound agent | **Voice Agents** -> same card, panel **Voice call (harness)** (section 6). It uses the account and language picked in the card above it |
+| Live voice with a microphone (outbound agents) | **Voice Footprint** (`#/footprint`): Voice Studio. Pick an **outbound** mode. The inbound option is refused on purpose and points you to the panel above |
 | Requests the agents raised | **Service Requests**, **Approvals & Back Office** (approve as a second person) |
 
 ## 3. Customers to use
@@ -74,7 +75,65 @@ with a different question (it must not treat that as a yes).
   **outbound** mode.
 - The consumer app's "call support" now goes through the **harness** (the caller has to verify).
 
-## 6. What to look at when something looks wrong
+## 6. Voice (speak to the inbound agent)
+
+Needs the server's voice endpoint (`/api/cms/v1/unhold/voice`). Use **Chrome** on a normal
+desktop, and open the console from `http://127.0.0.1:...` or `localhost` (microphones need a secure
+page). Wear **headphones**: with speakers the microphone hears the agent and can interrupt it.
+
+1. **Voice Agents** -> scroll to **Google ADK Multi-Agent Console** -> pick the **Customer Account** and,
+   if you like, the **Language** (the panel reads both; it ignores the Agent Mode box).
+2. In the panel **Voice call (harness)** pick a **Speech mode**:
+   - **Browser speech (works now, needs Chrome)**: Chrome hears you (Web Speech API) and the
+     browser's own voice speaks the replies (a male voice for the language if your computer has one;
+     the line under the box says which voice it used). Needs internet for Chrome's recogniser.
+   - **Server speech (needs the server voice providers)**: your voice is sent to the server (16 kHz
+     audio, sent only while you are speaking) and the server's voice comes back. If the server has no
+     voice provider it says so and the browser voice speaks instead.
+3. Press **Start call** and allow the microphone when Chrome asks. The status shows
+   *Connecting -> Listening*; the agent greets you out loud.
+4. Say what you would on the phone (the scenarios in section 4 work: "What is my total amount due?",
+   then your date of birth). Grey italic text under **HEARING** is what Chrome thinks you are saying;
+   when you stop, it becomes a **CUSTOMER** line and the status turns *Thinking*. A short dimmed line
+   such as "One moment please." is a filler the agent speaks while it works; the reply follows. Chips
+   show the call **state**, the **agent** that answered, the **language**, the timings and, when the
+   agent is waiting for your yes or no, the read-back.
+5. **Allow interrupting the agent** (on by default): start talking while the agent is speaking and it
+   stops at once (the transcript notes "You interrupted the agent."). Turn it off to make the agent
+   finish first; the microphone is then ignored while it speaks.
+6. **Type instead of speaking** sends a line exactly as if you had said it. Use it with no microphone,
+   in a noisy room, or for exact numbers.
+7. **Mute** stops listening (the call stays open). **End call** hangs up; the transcript stays
+   on screen until the next call. Afterwards the call is in **Voice Sessions**.
+
+What you should see when things go wrong:
+
+| Situation | What the panel does |
+|---|---|
+| Microphone blocked or none present | Says so in the transcript; the typed box keeps working (the replies are still spoken) |
+| Not Chrome (no speech recognition) | Says so; use the typed box, or **Server speech** which needs only a microphone |
+| Network drops mid-call | Shows "The connection dropped" and a **Resume call** button that reconnects to the same call (same session) |
+| Silence | The agent asks "Are you still there?", then closes the call ("Call closed because nobody spoke") |
+| The agent hands you to a person | "Handed over to a person. The call is closed." |
+| Account not found / call open elsewhere | "That account was not found" / "That call is already open somewhere else" |
+
+Known limits:
+
+- Browser speech depends on Chrome's online recogniser: Hindi and Hinglish accuracy varies, the
+  confidence it reports is sometimes 0 (the panel then sends 0.8), and it does not work offline.
+- Voices come from your computer. Chrome on Windows/macOS has male English (India) voices only if
+  installed; Hindi often has only a female voice, then the default voice is used and the panel says so.
+- Barge-in and echo: without headphones the agent's own voice can trip the interruption. The panel
+  ignores recogniser text that is just the agent's own words, but not every echo.
+- The microphone detector for Server speech is energy-based (about 0.3 s to start, 0.8 s to end): a
+  noisy room can cut a sentence short or keep it open. Use Mute or the typed box then.
+- One live call per account: starting a second one (another tab) is refused until the first ends.
+- Safari and Firefox have no speech recognition; only the typed box and Server speech work there.
+- Unit tests for the pure parts (resampler, voice detector, message handling): open
+  `/console/tests/voice_harness_test.html`, or `node --test crm/web/tests/voice_harness.test.mjs`.
+- To try the panel without the server voice layer: `scripts/voice_fake_server.py` (see its header).
+
+## 7. What to look at when something looks wrong
 
 1. **Voice Sessions** -> open the call: the transcript, the agent that answered each turn, the state
    and every tool call with its status (a refused call shows why).
@@ -82,7 +141,7 @@ with a different question (it must not treat that as a yes).
 3. Run the automated checks: `make test` (about 4 minutes), `make eval` (scripted, free) and
    `make eval LIVE=1` (real model, a few dollars; add `AGENT=...` to run one agent).
 
-## 7. Known gaps (not bugs in the harness)
+## 8. Known gaps (not bugs in the harness)
 
 - A few requests are not fully readable yet: foreclosure shows the principal only, the policy check
   returns "not configured" for some credit and loan codes, and several requests only fail after the

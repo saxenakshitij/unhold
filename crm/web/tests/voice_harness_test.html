@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Voice harness: logic tests</title>
+<style>body{font:14px system-ui;margin:24px}li.ok{color:#059669}li.bad{color:#dc2626}</style>
+<h1>Voice harness: logic tests</h1>
+<p id="sum">Running...</p>
+<ul id="out"></ul>
+<script>window.__vhNoPanel = true;</script>
+<script src="../voice_harness.js"></script>
+<script src="voice_harness_tests.js"></script>
+<script>
+  const out = document.getElementById("out");
+  let pass = 0, fail = 0;
+  const cases = VoiceHarnessTests(VoiceHarnessLogic, (c, m) => { if (!c) throw new Error(m || "assertion failed"); });
+  for (const [name, fn] of cases) {
+    const li = document.createElement("li");
+    try { fn(); li.className = "ok"; li.textContent = "PASS " + name; pass++; }
+    catch (e) { li.className = "bad"; li.textContent = "FAIL " + name + ": " + e.message; fail++; }
+    out.appendChild(li);
+  }
+  document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;
+  window.__vhResult = { pass, fail };
+</script>

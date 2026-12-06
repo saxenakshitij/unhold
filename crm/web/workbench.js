@@ -649,10 +649,10 @@ function paletteCommands() {
     run: () => { history.pushState(null, "", `#/${n.dataset.view}`); setView(n.dataset.view); },
   }));
   const cmds = [
+    { title: "Starter Guide: How to use Unhold", sub: "Interactive walkthrough, personas, and test scenarios", run: openStarterGuide },
     { title: "Toggle dark mode", sub: "Switch between light and dark", run: toggleTheme },
     { title: "Toggle sidebar rail", sub: "Collapse or expand navigation ([)", run: () => $("#rail-toggle")?.click() },
     { title: "Keyboard shortcuts", sub: "View all navigation chords and hotkeys (?)", run: openShortcutsModal },
-    { title: "Show recent activity", sub: "Operations recorded in the audit trail", run: openDrawer },
     { title: "Raise a service request", sub: "Open the request form", run: () => { setView("requests"); setTimeout(() => showNewRequestForm?.(), 200); } },
     { title: "My requests", sub: "Requests assigned to me", run: () => { state.srQuick = "mine"; setView("requests"); } },
     { title: "SLA breaches", sub: "Requests past their SLA", run: () => { state.srQuick = "breached"; setView("requests"); } },
@@ -750,63 +750,131 @@ document.addEventListener("mousemove", (e) => {
   if (item && Number(item.dataset.idx) !== PALETTE.sel) { PALETTE.sel = Number(item.dataset.idx); paintPaletteSel(); }
 });
 
-/* ---------------- activity drawer ---------------- */
+/* ---------------- interactive starter guide ---------------- */
 
-async function openDrawer() {
-  const d = $("#drawer");
-  state.drawerMine = state.drawerMine ?? false;
-  d.innerHTML = `<div class="drawer-head" role="dialog" aria-label="Recent activity">
-      <h2>Recent activity</h2>
-      <div class="btn-row">
-        <button class="pill ${state.drawerMine ? "" : "is-active"}" data-drawer-scope="all">Everyone</button>
-        <button class="pill ${state.drawerMine ? "is-active" : ""}" data-drawer-scope="mine">Mine</button>
-        <button class="btn btn-quiet btn-sm" data-drawer-close="1" aria-label="Close">Close</button>
-      </div></div>
-    <div class="drawer-body" id="drawer-body">${skeleton("table", 8)}</div>`;
-  d.hidden = false;
-  const q = new URLSearchParams({ limit: "40" });
-  if (state.drawerMine) q.set("actor", currentActor());
-  try {
-    const data = await api(`${CMS}/audit/events?${q}`);
-    state.drawerEvents = data.items || [];
-    $("#drawer-body").innerHTML = state.drawerEvents.length ? state.drawerEvents.map((ev, i) => `
-      <div class="feed-item" role="button" tabindex="0" data-feed-idx="${i}">
-        <span class="feed-dot ${esc(ev.group)}"></span>
-        <div><div class="feed-title">${esc(humanize(ev.operation_type))}</div>
-          <div class="feed-meta">${esc(ev.actor)} · ${ev.account_number ? `#${esc(ev.account_number)} ${esc(ev.customer_name || "")} · ` : ""}${esc(ageWords(ev.created_at))}</div></div>
-      </div>`).join("")
-      : emptyCta({ icon: "activity", title: "Nothing yet", text: "Actions you and others take — approvals, payments, notes — appear here." });
-  } catch (e) { $("#drawer-body").innerHTML = errorCard(e); }
-}
-function closeDrawer() { $("#drawer").hidden = true; }
-
-function showOperationModal(ev) {
-  showHtmlModal(humanize(ev.operation_type), `
-    <div class="grid grid-3" style="margin-bottom:12px">
-      <div class="kv"><span class="k">Actor</span><span class="v mono">${esc(ev.actor)}</span></div>
-      <div class="kv"><span class="k">When</span><span class="v">${esc(shortDateTime(ev.created_at))}</span></div>
-      <div class="kv"><span class="k">Group</span><span class="v">${esc(ev.group)}</span></div>
-      <div class="kv"><span class="k">Account</span><span class="v">${ev.account_id ? `<a href="#/support/${esc(ev.account_id)}" data-open-acct="${esc(ev.account_id)}">#${esc(ev.account_number || ev.account_id)}</a>` : "—"}</span></div>
-      <div class="kv"><span class="k">Operation ID</span><span class="v mono">${esc(ev.operation_id)}</span></div>
-      <div class="kv"><span class="k">Status</span><span class="v">${badge(ev.status)}</span></div>
+function openStarterGuide(tab = "quickstart") {
+  const tabs = [
+    ["quickstart", "Quick Start (5 Steps)"],
+    ["personas", "Personas & Roles"],
+    ["scenarios", "Demo Customers"],
+  ];
+  let content = "";
+  if (tab === "quickstart") {
+    content = `
+      <p class="hint" style="margin:0 0 14px">Unhold pairs a real double-entry <strong>Credit Core</strong> (Credit Cards, Credit Lines, Personal Loans) with <strong>Gemini Live</strong> multilingual voice agents. Follow these 5 steps to experience the entire product:</p>
+      <div class="guide-steps">
+        <div class="guide-step">
+          <div class="guide-num">1</div>
+          <div class="guide-body">
+            <h4>Explore a Live Customer in Account 360</h4>
+            <p>Search any seeded customer to view live balances, limit utilisation, billing statements, EMI loans, cards, and active offers — or take actions like Fee Waiver, Supplementary/Add-On Card, and Card Block.</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" data-guide-go="support">Open →</button>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">2</div>
+          <div class="guide-body">
+            <h4>Test a Live Multilingual Inbound Voice Call</h4>
+            <p>Open the <strong>Consumer App</strong> (<code>/app/</code>), sign in with any customer mobile, and tap <strong>Call Support</strong> — or use <strong>Inbound Agents → Voice Footprint</strong>. Speak in English, Hindi, or Punjabi; the agent verifies KBA, checks policies live, and executes real core actions.</p>
+          </div>
+          <div class="btn-row">
+            <a class="btn btn-sm" href="/app/" target="_blank" rel="noreferrer">Consumer App ↗</a>
+            <button class="btn btn-secondary btn-sm" data-guide-go="footprint">Footprint →</button>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">3</div>
+          <div class="guide-body">
+            <h4>Trigger an Outbound WhatsApp-Style Campaign Call</h4>
+            <p>Go to <strong>Offers</strong> or <strong>Collections</strong> and click <strong>Test Call</strong> (or open <strong>Outbound Agents → Voice Footprint</strong> and click <strong>Ring app</strong>). The customer's Consumer App rings full-screen like WhatsApp so they can accept and speak live with the outbound Gemini specialist.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" data-guide-go="offers">Offers →</button>
+            <button class="btn btn-secondary btn-sm" data-guide-go="cv-footprint">Outbound →</button>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">4</div>
+          <div class="guide-body">
+            <h4>Inspect Recordings, Tool Traces &amp; Maker-Checker Approvals</h4>
+            <p>Review smooth two-track call audio, full transcripts, mood/CSAT, and every core tool call in <strong>Voice Sessions</strong> (Inbound &amp; Outbound). Approve NSTP requests in <strong>Approvals &amp; Back Office</strong>.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" data-guide-go="calls">Inbound Sessions →</button>
+            <button class="btn btn-secondary btn-sm" data-guide-go="operations">Approvals →</button>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">5</div>
+          <div class="guide-body">
+            <h4>Configure Policies, RBAC Personas &amp; Time-Travel Books</h4>
+            <p>Edit deterministic fee/loan rules in <strong>Policies</strong>, agent instructions in <strong>Agent Policies</strong>, role permissions in <strong>Access Control</strong>, or advance billing cycles in <strong>Book Simulator</strong>.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" data-guide-go="agent-policies">Agent Policies →</button>
+            <button class="btn btn-secondary btn-sm" data-guide-go="admin">Access Control →</button>
+          </div>
+        </div>
+      </div>`;
+  } else if (tab === "personas") {
+    content = `
+      <p class="hint" style="margin:0 0 12px">Click <strong>Sign out</strong> in the top-right pill to switch between 11 pre-configured RBAC personas (workspace password: <code>unhold2026</code> or 1-click quick sign-in):</p>
+      <div class="table-wrap"><table class="data compact">
+        <thead><tr><th>Persona / User</th><th>Role &amp; Team</th><th>Best Used For</th></tr></thead>
+        <tbody>
+          <tr><td class="strong">admin / neha.kapoor</td><td>Platform Admin</td><td>Full access across every module, RBAC, and voice studio</td></tr>
+          <tr><td class="strong">priya.sharma / crm.agent</td><td>Support Agent</td><td>Account 360 lookup, service requests, card lock, waivers</td></tr>
+          <tr><td class="strong">vikram.nair / ops.approver</td><td>Operations Approver</td><td>Maker-checker NSTP approvals, chargebacks, direct postings</td></tr>
+          <tr><td class="strong">manish.tiwari / kavita.joshi</td><td>Collections Manager / Agent</td><td>Delinquent queues, PTPs, OTS, Collections outbound calls</td></tr>
+          <tr><td class="strong">meera.menon / arjun.malhotra</td><td>Offers &amp; Growth Manager</td><td>Generating PL/EMI/CLI offers &amp; running Offer Calls campaigns</td></tr>
+          <tr><td class="strong">aditya.kulkarni / sana.khan</td><td>AI &amp; Voice Ops Lead</td><td>Inbound &amp; Outbound Voice Studios, Agent Policies, Call QA</td></tr>
+          <tr><td class="strong">kiran.desai / rajeshwari.bose</td><td>Product Maker / Checker</td><td>Drafting vs approving credit programs &amp; policy versions</td></tr>
+          <tr><td class="strong">sunil.chatterjee</td><td>Compliance Viewer</td><td>Read-only review of accounts, policies &amp; voice sessions</td></tr>
+        </tbody>
+      </table></div>`;
+  } else {
+    content = `
+      <p class="hint" style="margin:0 0 12px">Sign into the <strong>Consumer App</strong> (<code>/app/</code>) with any of these pre-seeded mobile numbers (OTP is auto-shown in demo mode) to test live inbound or outbound calls:</p>
+      <div class="table-wrap"><table class="data compact">
+        <thead><tr><th>Scenario</th><th>Customer</th><th>Mobile (click to copy)</th><th>What to Try</th></tr></thead>
+        <tbody>
+          <tr><td><span class="badge ok">Prime + Rewards</span></td><td>Aarav Mehta</td><td><button class="copy-chip mono" data-guide-copy="9810012345">9810012345</button></td><td>Balance, pending auth hold, rewards, UPI status</td></tr>
+          <tr><td><span class="badge warn">Waiver + Card Servicing</span></td><td>Arjun Kapoor</td><td><button class="copy-chip mono" data-guide-copy="9813344556">9813344556</button></td><td>Late fee waiver, Supplementary vs Add-On Card, EMI conversion</td></tr>
+          <tr><td><span class="badge brand">Loan Offers Outbound</span></td><td>Raghavendra Kulkarni</td><td><button class="copy-chip mono" data-guide-copy="9816677889">9816677889</button></td><td>Active ₹2.5L Personal Loan &amp; ₹48k EMI offer — test Offer Calls!</td></tr>
+          <tr><td><span class="badge bad">Collections Calling</span></td><td>Nandini Choudhary</td><td><button class="copy-chip mono" data-guide-copy="9817788990">9817788990</button></td><td>30-59 DPD overdue account — test Collections Voice ring!</td></tr>
+          <tr><td><span class="badge plain">Closed / NOC Ready</span></td><td>Shreya Banerjee</td><td><button class="copy-chip mono" data-guide-copy="9815566778">9815566778</button></td><td>Request NOC / Closure Certificate on a cleanly closed card</td></tr>
+        </tbody>
+      </table></div>`;
+  }
+  openModal("Unhold Starter Guide", `
+    <div class="tabs" style="margin-bottom:16px">
+      ${tabs.map(([k, lbl]) => `<button type="button" class="tab ${tab === k ? "is-active" : ""}" data-guide-tab="${k}">${lbl}</button>`).join("")}
     </div>
-    <details class="unhold-expand" open><summary>Input</summary><div class="expand-body"><pre class="code-block">${esc(JSON.stringify(ev.payload || {}, null, 2))}</pre></div></details>
-    <details class="unhold-expand"><summary>Result</summary><div class="expand-body"><pre class="code-block">${esc(JSON.stringify(ev.result || {}, null, 2))}</pre></div></details>`);
+    ${content}
+  `);
 }
 
-$("#activity-open")?.addEventListener("click", openDrawer);
-document.addEventListener("click", (e) => {
-  if (e.target.closest("[data-drawer-close]")) { closeDrawer(); return; }
-  const scope = e.target.closest("[data-drawer-scope]");
-  if (scope) { state.drawerMine = scope.dataset.drawerScope === "mine"; openDrawer(); return; }
-  const feed = e.target.closest("[data-feed-idx]");
-  if (feed) { showOperationModal(state.drawerEvents[Number(feed.dataset.feedIdx)]); return; }
-  const auditRow = e.target.closest("[data-audit-idx]");
-  if (auditRow) { showOperationModal(state.auditEvents[Number(auditRow.dataset.auditIdx)]); }
+$("#guide-open")?.addEventListener("click", () => openStarterGuide("quickstart"));
+document.addEventListener("click", async (e) => {
+  const gtab = e.target.closest("[data-guide-tab]");
+  if (gtab) { openStarterGuide(gtab.dataset.guideTab); return; }
+  const ggo = e.target.closest("[data-guide-go]");
+  if (ggo) {
+    closeModal();
+    const target = ggo.dataset.guideGo;
+    history.pushState(null, "", `#/${target}`);
+    setView(target);
+    return;
+  }
+  const gcopy = e.target.closest("[data-guide-copy]");
+  if (gcopy) {
+    const val = gcopy.dataset.guideCopy;
+    try { await navigator.clipboard.writeText(val); toast(`Copied ${val}`, "ok"); } catch { /* ignore */ }
+  }
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" && e.key !== " ") return;
-  const el = e.target.closest?.("[data-feed-idx],[data-audit-idx],.mini-row[role=button],tr.row-link,[data-pick-account]");
+  const el = e.target.closest?.(".mini-row[role=button],tr.row-link,[data-pick-account]");
   if (el && document.activeElement === el) { e.preventDefault(); el.click(); }
 });
 

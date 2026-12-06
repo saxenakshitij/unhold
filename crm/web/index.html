@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/console/styles.css?v=25" />
-<link rel="stylesheet" href="/console/workbench.css?v=56" />
+<link rel="stylesheet" href="/console/workbench.css?v=57" />
 <link rel="stylesheet" href="/console/txn_detail.css?v=3" />
 <link rel="stylesheet" href="/console/login.css?v=1" />
 <script>try{if(localStorage.getItem("unhold.theme")==="dark")document.documentElement.dataset.theme="dark";if(localStorage.getItem("unhold.rail")==="collapsed")document.documentElement.dataset.rail="collapsed";}catch(e){}</script>
@@ -112,11 +112,6 @@
         <span class="nav-text"><span class="nav-label">Access Control</span><span class="nav-hint">Users, roles and permissions</span></span>
         <span class="nav-count" data-count="admin" hidden></span>
       </a>
-      <a class="nav-item" href="#/audit" data-view="audit" title="Audit Trail">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-list"/></svg>
-        <span class="nav-text"><span class="nav-label">Audit Trail</span><span class="nav-hint">Who changed what, and when</span></span>
-        <span class="nav-count" data-count="audit" hidden></span>
-      </a>
     </div>
     <div class="nav-group" data-group="inbound-agents">
       <div class="nav-group-label">Inbound Agents</div>
@@ -193,10 +188,8 @@
       </button>
       <div class="topbar-right">
         <div id="last-op-chip" class="op-chip" hidden title="Inspect last operation read-back"></div>
+        <button class="btn btn-secondary btn-sm" id="guide-open" type="button" title="How to use Unhold Console &amp; Consumer App">Starter Guide</button>
         <button class="icon-btn" id="shortcuts-open" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" style="font-family:var(--mono);font-size:13px;font-weight:700">?</button>
-        <button class="icon-btn" id="activity-open" type="button" aria-label="Recent activity" title="Recent activity">
-          <svg aria-hidden="true"><use href="#i-activity"/></svg>
-        </button>
         <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
           <svg aria-hidden="true"><use href="#i-moon"/></svg>
         </button>
@@ -307,12 +300,6 @@
         <div class="view-head"><h1>Voice Sessions</h1>
           <p class="view-sub">Replay an offer call, read its transcript and see the intent its campaign recorded.</p></div>
         <div id="of-sessions-body"></div>
-      </section>
-
-      <section id="view-audit" class="view">
-        <div class="view-head"><h1>Audit Trail</h1>
-          <p class="view-sub">Every change to money, accounts, requests, access and configuration — who did it, with what input.</p></div>
-        <div id="audit-body"></div>
       </section>
 
       <section id="view-support" class="view">
@@ -434,7 +421,6 @@
   </div>
 </div>
 
-<div id="drawer" class="drawer" hidden></div>
 <div id="cmdk" class="cmdk-backdrop" hidden></div>
 
 <!-- Benchmarked Institutional Console Login Gate -->
@@ -540,7 +526,7 @@
 
 <script src="/console/voice_studio.js?v=30"></script>
 <script src="/console/app.js?v=44"></script>
-<script src="/console/workbench.js?v=43"></script>
+<script src="/console/workbench.js?v=44"></script>
 <script src="/console/enhance.js?v=46"></script>
 <script src="/console/offers.js?v=25"></script>
 <script src="/console/languages.js?v=2"></script>

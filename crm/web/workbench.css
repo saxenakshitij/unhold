@@ -265,6 +265,24 @@ button.kpi:active, a.kpi:active { transform: translateY(0); }
   scrollbar-color: var(--line-strong) transparent;
 }
 
+/* ---------- starter guide modal ---------- */
+.guide-steps { display: flex; flex-direction: column; gap: 10px; }
+.guide-step {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface-subtle);
+}
+.guide-num {
+  width: 26px; height: 26px; border-radius: 999px; flex-shrink: 0;
+  display: grid; place-items: center; font-family: var(--display);
+  font-size: 12px; font-weight: 800; background: var(--brand); color: #fff;
+}
+.guide-body { flex: 1; min-width: 0; }
+.guide-body h4 { margin: 0 0 3px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.guide-body p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
+.guide-step > .btn, .guide-step > .btn-row { flex-shrink: 0; align-self: center; }
+@media (max-width: 640px) { .guide-step { flex-direction: column; } .guide-step > .btn, .guide-step > .btn-row { align-self: flex-start; } }
+
 /* ---------- semantic rows ---------- */
 table.data tr.row-overdue td:first-child { box-shadow: inset 3px 0 0 var(--red); }
 table.data tr.row-risk td:first-child { box-shadow: inset 3px 0 0 var(--amber); }

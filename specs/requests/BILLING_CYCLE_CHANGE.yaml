@@ -1,0 +1,76 @@
+code: BILLING_CYCLE_CHANGE
+kind: request
+version: 1
+intent: Move the monthly statement date to a day of the month that suits the caller (day 1 to 28).
+journeys:
+- credit.billing_date
+preconditions:
+  verification: required
+  account:
+  - the day is between 1 and 28
+required:
+- field: preferred_cycle_day
+  type: integer
+  source: caller
+  ask: Which day of the month would you like your statement on?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: raise_request
+  tool: log_service_request
+  do: 'Call log_service_request with BILLING_CYCLE_CHANGE, the reason, and parameters_json {"preferred_cycle_day": <day
+    1 to 28>}. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION. There is no policy check for this
+    request.'
+- step: confirm
+  who: harness
+  do: Reads the day back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and the new statement date from the operation record.
+decision_rules:
+- when: the caller names a day above 28 (29, 30 or 31)
+  then: ask
+  note: Say only days 1 to 28 are possible and ask for another day.
+- when: the caller asks what the new due date or statement date will be
+  then: explain
+  note: Never work out a date yourself. The outcome after the change gives the real date.
+- when: the caller asks whether the current cycle or bill changes
+  then: explain
+  note: Do not say it is unaffected. Say the outcome will give the new statement date.
+- when: the caller only wants to know the current statement or due date
+  then: offer
+  note: That is a question for the query specialist, not a change.
+confirmation:
+  template: BILLING_CYCLE_CHANGE
+  args:
+    day:
+      field: preferred_cycle_day
+      render: number
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: BILLING_CYCLE_CHANGE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The statement date moves straight away; the outcome reports the new date from the record.
+examples:
+  valid:
+  - parameters:
+      preferred_cycle_day: 12
+      reason: salary comes on the 10th
+  invalid:
+  - parameters:
+      preferred_cycle_day: 31
+    error: INVALID_CYCLE_DAY
+  - parameters:
+      reason: wants a different date
+    error: CYCLE_DAY_REQUIRED

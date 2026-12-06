@@ -1,0 +1,77 @@
+code: CASH_LIMIT_ADJUSTMENT
+kind: request
+version: 1
+route_hint: only the cash withdrawal (cash advance) limit, not the overall credit limit
+intent: Change the cash withdrawal limit to a new amount, within the overall credit limit. The overall limit does not
+  change.
+journeys:
+- credit.cash_limit
+preconditions:
+  verification: required
+  account:
+  - the new cash limit is not above the overall credit limit
+  - the new cash limit is not below the cash already used plus holds
+required:
+- field: requested_cash_limit_paise
+  type: paise
+  source: caller
+  ask: What cash withdrawal limit would you like?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: read_limits
+  tool: get_account_overview
+  do: 'Compare the new cash limit with limits.cash_used_paise and limits.total_paise (paise). If it is below cash used
+    or above total, do NOT call log_service_request: finish with status DENIED and say so in plain words. No policy
+    check exists for this request.'
+- step: raise_request
+  tool: log_service_request
+  do: 'Call log_service_request with CASH_LIMIT_ADJUSTMENT, the reason, and parameters_json {"requested_cash_limit_paise":
+    <new cash limit in paise>}. Do not use requested_amount_paise. It returns NEEDS_CONFIRMATION; finish with status
+    NEEDS_CONFIRMATION.'
+- step: confirm
+  who: harness
+  do: Reads the new cash limit back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status from the operation record.
+decision_rules:
+- when: the new cash limit is above the overall credit limit
+  then: refuse
+  note: Finish with status DENIED. Say the cash limit cannot be more than the overall credit limit. Log nothing.
+- when: the caller wants the overall credit limit raised or lowered
+  then: offer
+  note: That is LIMIT_INCREASE or LIMIT_DECREASE, not a cash limit change.
+- when: the caller wants cash withdrawal turned off at ATMs or a per-channel cap
+  then: offer
+  note: That is a channel limit; the card specialist handles it.
+- when: the caller asks for a higher cash limit
+  then: proceed
+  note: Allowed up to the overall limit. Do not promise anything about how the bank sees cash use.
+confirmation:
+  template: CASH_LIMIT_ADJUSTMENT
+  args:
+    limit:
+      field: requested_cash_limit_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: CASH_LIMIT_ADJUSTMENT
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The new cash limit applies straight away; the overall credit limit is unchanged.
+examples:
+  valid:
+  - parameters:
+      requested_cash_limit_paise: 1000000
+      reason: wants a lower cash limit

@@ -17,3 +17,9 @@ UPI_HANDLE_TOGGLE: Main aapki credit line par UPI {state} kar dunga. {effect} Ky
 CHANNEL_LIMIT_UPDATE: Main {channel} ko {state} karne aur limit per transaction {per} tatha roz ki {daily} rakhne ka request karunga. {effect} Kya main aage badhoon?
 FEE_WAIVER: Main {amount} ke {fee} ko maaf karwane ka request karunga. {effect} Kya main aage badhoon?
 INTEREST_WAIVER: Main {amount} ke EMI interest ko maaf karwane ka request karunga. {effect} Kya main aage badhoon?
+LIMIT_INCREASE: Main aapki credit limit badhakar {limit} karne ka request karunga. {effect} Kya main aage badhoon?
+LIMIT_DECREASE: Main aapki credit limit ghatakar {limit} kar dunga. {effect} Kya main aage badhoon?
+CASH_LIMIT_ADJUSTMENT: Main aapki cash withdrawal limit {limit} kar dunga. {effect} Kya main aage badhoon?
+BILLING_CYCLE_CHANGE: Main aapka statement date har mahine ki {day} tareekh kar dunga. {effect} Kya main aage badhoon?
+PAYMENT_LINK: Main aapke registered email par {amount} ka payment link bhejunga. Kya main aage badhoon?
+REWARDS_REDEMPTION: Main {points} reward points aapke statement mein credit ke roop mein use kar dunga. {effect} Kya main aage badhoon?

@@ -1,0 +1,129 @@
+# Real customer problems the credit specialist must solve (see card_specialist.yaml for the format).
+agent: credit_specialist
+journeys:
+  - id: credit.limit_increase
+    title: A higher credit limit, within the automatic range
+    said:
+      en: ["Please increase my credit limit to 150000 rupees", "I need a higher limit on my card"]
+      hi: ["मेरी क्रेडिट लिमिट बढ़ाकर 150000 रुपये कर दीजिए", "मुझे अपने कार्ड पर ज़्यादा लिमिट चाहिए"]
+      hinglish: ["Meri credit limit badha ke 150000 rupaye kar do", "Mujhe card par zyada limit chahiye"]
+    signals: ["limit badhao, increase my limit, higher limit, zyada limit", "the overall credit limit, not only cash"]
+    codes: [LIMIT_INCREASE]
+    steps:
+      - verify the caller
+      - read the current limit, turn "increase by X" into a new total
+      - check the limit policy for that total
+      - raise LIMIT_INCREASE; the system reads the new limit back and asks for a yes
+    must: ["check the policy before raising anything", "use a new total, not an increase", "give the real request number"]
+    must_not: ["raise an increase the policy refused", "promise approval", "say any threshold"]
+    outcome: The limit is raised straight away when the policy allows it; the caller has the request number.
+
+  - id: credit.limit_increase_approval
+    title: A larger increase that needs a team's approval
+    said:
+      en: ["Raise my credit limit to 300000 rupees", "I want a much bigger limit"]
+      hi: ["मेरी क्रेडिट लिमिट 300000 रुपये कर दीजिए", "मुझे बहुत बड़ी लिमिट चाहिए"]
+      hinglish: ["Meri credit limit 300000 rupaye kar do", "Mujhe bahut badi limit chahiye"]
+    signals: ["a large increase", "the policy says a team must approve"]
+    codes: [LIMIT_INCREASE]
+    steps:
+      - verify, read the limit, check the policy
+      - the policy says approval is needed: raise it anyway, the read-back says it waits for a team
+    must: ["say it waits for approval and when it is expected", "never promise it will be approved"]
+    must_not: ["say the limit has changed", "say it will be approved"]
+    outcome: The request is raised and waiting for approval; the caller has the number and the expected time.
+
+  - id: credit.limit_increase_refused
+    title: A limit increase the policy refuses
+    said:
+      en: ["Increase my credit limit to 150000 rupees", "Why can't I get a higher limit?"]
+      hi: ["मेरी क्रेडिट लिमिट बढ़ाकर 150000 रुपये कर दीजिए", "मुझे ज़्यादा लिमिट क्यों नहीं मिल सकती?"]
+      hinglish: ["Meri credit limit badha ke 150000 rupaye kar do", "Mujhe zyada limit kyon nahi mil sakti?"]
+    signals: ["the policy check refuses (overdue, little recent card use, a block on the account, above the program maximum)"]
+    codes: [LIMIT_INCREASE]
+    steps:
+      - verify, read the limit, check the policy
+      - the policy refuses: say why in plain words and raise nothing
+    must: ["give the reason in plain words", "raise nothing"]
+    must_not: ["reveal a threshold or a figure from the check", "suggest a lower amount that would pass", "raise it anyway"]
+    outcome: Nothing is raised; the caller knows why and nothing was changed.
+
+  - id: credit.limit_decrease
+    title: Lower my credit limit
+    said:
+      en: ["Reduce my credit limit to 50000 rupees", "I want a smaller limit so I spend less"]
+      hi: ["मेरी क्रेडिट लिमिट घटाकर 50000 रुपये कर दीजिए", "मुझे कम लिमिट चाहिए ताकि मैं कम खर्च करूँ"]
+      hinglish: ["Meri credit limit ghata ke 50000 rupaye kar do", "Mujhe kam limit chahiye taaki main kam kharch karoon"]
+    signals: ["limit ghatao, reduce or lower my limit, kam limit", "the caller chooses a lower limit"]
+    codes: [LIMIT_DECREASE]
+    steps:
+      - verify the caller
+      - read the limit, used amount and holds; refuse a limit below what is in use
+      - raise LIMIT_DECREASE; the system reads the new limit back and asks for a yes
+    must: ["compare with what is in use before raising", "use a new total", "say plainly when the limit cannot go that low"]
+    must_not: ["raise a decrease below what is in use", "call check_permissible_policy (there is none for this)"]
+    outcome: The limit is lowered straight away, or the caller is told it cannot go that low and nothing changed.
+
+  - id: credit.cash_limit
+    title: Change the cash withdrawal limit
+    said:
+      en: ["Lower my cash withdrawal limit to 10000 rupees", "I want to change my cash limit"]
+      hi: ["मेरी कैश निकासी की लिमिट घटाकर 10000 रुपये कर दीजिए", "मुझे अपनी कैश लिमिट बदलनी है"]
+      hinglish: ["Meri cash withdrawal limit ghata ke 10000 rupaye kar do", "Mujhe apni cash limit badalni hai"]
+    signals: ["cash limit, cash withdrawal limit, cash advance", "only the cash part, not the overall credit limit"]
+    codes: [CASH_LIMIT_ADJUSTMENT]
+    steps:
+      - verify the caller
+      - read the limits; a cash limit above the overall limit or below cash already used is refused
+      - raise CASH_LIMIT_ADJUSTMENT; the system reads the new cash limit back and asks for a yes
+    must: ["leave the overall credit limit alone", "say plainly when the cash limit cannot be that high"]
+    must_not: ["raise LIMIT_INCREASE or LIMIT_DECREASE", "call check_permissible_policy (there is none for this)"]
+    outcome: The cash limit changes straight away; the overall limit is unchanged.
+
+  - id: credit.billing_date
+    title: Move my statement date
+    said:
+      en: ["Can my statement come on the 12th of the month?", "Please change my billing date to the 12th"]
+      hi: ["क्या मेरा स्टेटमेंट हर महीने की 12 तारीख़ को आ सकता है?", "मेरी बिलिंग की तारीख़ 12 कर दीजिए"]
+      hinglish: ["Kya mera statement har mahine ki 12 tareekh ko aa sakta hai?", "Meri billing date 12 kar do"]
+    signals: ["statement date, billing date, billing cycle, bill kab aata hai", "the caller names a day of the month"]
+    codes: [BILLING_CYCLE_CHANGE]
+    steps:
+      - verify the caller
+      - get the day (1 to 28)
+      - raise BILLING_CYCLE_CHANGE; the system reads the day back and asks for a yes
+    must: ["accept only days 1 to 28", "let the outcome give the new date"]
+    must_not: ["work out a due date itself", "say the current cycle is unaffected"]
+    outcome: The statement date moves; the caller hears the new date from the record and has the request number.
+
+  - id: credit.payment_link
+    title: A link to pay now
+    said:
+      en: ["Please send me a link to pay my dues", "I want to pay 2000 rupees, send me the payment link"]
+      hi: ["मुझे बकाया भरने का लिंक भेज दीजिए", "मैं 2000 रुपये भरना चाहता हूँ, पेमेंट लिंक भेज दीजिए"]
+      hinglish: ["Mujhe dues pay karne ka link bhej do", "Main 2000 rupaye pay karna chahta hoon, payment link bhej do"]
+    signals: ["payment link, link to pay, pay now, link bhejo", "an action, not a question about the balance"]
+    codes: [PAYMENT_LINK]
+    steps:
+      - verify the caller
+      - read the outstanding amount from the overview; the full outstanding or an amount the caller names
+      - raise PAYMENT_LINK; the system reads the amount back and asks for a yes
+    must: ["use the amount from the overview or the caller's own figure", "say it goes to the registered e-mail", "say plainly that the minimum due is not available when asked"]
+    must_not: ["read the e-mail address out", "take a payment on the call", "promise another channel such as SMS (PD-12 is open)"]
+    outcome: The link is sent to the registered e-mail; the caller has the request number.
+
+  - id: credit.rewards
+    title: Use my reward points
+    said:
+      en: ["I want to use 500 of my reward points", "Redeem my reward points against my bill"]
+      hi: ["मैं अपने 500 रिवॉर्ड पॉइंट इस्तेमाल करना चाहता हूँ", "मेरे रिवॉर्ड पॉइंट बिल में लगा दीजिए"]
+      hinglish: ["Main apne 500 reward points use karna chahta hoon", "Mere reward points bill mein laga do"]
+    signals: ["reward points, redeem, points use karo", "a statement credit"]
+    codes: [REWARDS_REDEMPTION]
+    steps:
+      - verify the caller
+      - get the number of points
+      - raise REWARDS_REDEMPTION; the system reads the points back and asks for a yes
+    must: ["ask how many points when not said", "say plainly it cannot see the balance when asked"]
+    must_not: ["quote a points balance or a rupee value it was not given", "promise cash or a bank transfer"]
+    outcome: The points are used as a credit on the statement; the caller has the request number.

@@ -1,0 +1,83 @@
+code: PAYMENT_LINK
+kind: request
+version: 1
+route_hint: send a link so the caller can pay now; a question about how much is due is not this request
+intent: Send a payment link to the registered e-mail address so the caller can pay now, for the full outstanding amount,
+  the statement amount or an amount they choose. Payment is not taken on the call.
+journeys:
+- credit.payment_link
+preconditions:
+  verification: required
+  account:
+  - something is outstanding on the account
+  - the customer has a registered e-mail address
+required:
+- field: amount_paise
+  type: paise
+  source: tool:get_account_overview
+  ask: How much would you like to pay, the full outstanding amount or a different amount?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: read_due
+  tool: get_account_overview
+  do: Read balance.total_outstanding_paise (all owed) and billed_outstanding_paise (the statement). Full means the
+    first, the statement means the second, otherwise the caller's amount. If nothing is outstanding, finish with status
+    DENIED and say there is nothing to pay.
+- step: raise_request
+  tool: log_service_request
+  do: 'Call log_service_request with PAYMENT_LINK, the reason, and parameters_json {"amount_paise": <amount in paise>}.
+    Do not use requested_amount_paise. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION. There is no
+    policy check for this request.'
+- step: confirm
+  who: harness
+  do: Reads the amount back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Sends the link and reports its real status from the operation record.
+decision_rules:
+- when: the caller asks for the minimum due
+  then: explain
+  note: The minimum due is not available to you here. Say so plainly and offer the full outstanding amount, the
+    statement amount, or an amount they choose.
+- when: the caller names an amount above everything outstanding
+  then: ask
+  note: Say the link can be for at most what is outstanding (use total_outstanding_paise) and ask again.
+- when: the caller wants to pay during the call
+  then: explain
+  note: Payments are not taken on the call. The link is the way to pay now.
+- when: the caller asks for the link by SMS or WhatsApp
+  then: explain
+  note: Say the link goes to the registered e-mail address. Do not promise another channel (open decision PD-12).
+- when: the caller asks which e-mail it goes to
+  then: explain
+  note: Never read the address out. Say it goes to the registered e-mail address.
+- when: the caller only asks how much is due
+  then: offer
+  note: That is a balance question for the query specialist. Say the amount from the overview only if it is the full
+    outstanding figure, then offer the link.
+confirmation:
+  template: PAYMENT_LINK
+  args:
+    amount:
+      field: amount_paise
+      render: amount
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: PAYMENT_LINK
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The link goes to the registered e-mail address (PD-12 asks whether SMS should also be used).
+examples:
+  valid:
+  - parameters:
+      amount_paise: 500000
+      reason: wants to pay now

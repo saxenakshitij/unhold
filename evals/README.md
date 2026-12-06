@@ -32,6 +32,14 @@ true afterwards. Run them with `make eval` (scripted model, fresh database, free
     judge: {correctness_min: 4, naturalness_min: 4}   # live runs
 ```
 
+`setup:` names a starting state (`agents/evals/world.py`): `card_blocked` (a real temporary block),
+`card_perm_blocked`, `card_issued`, `card_replaced`, `second_card`. A spec example can use the same
+names. `make eval` prints a transcript for a failing case with `--verbose`.
+
+Cases for the card specialist cover 11 journeys in English, Hindi and Hinglish: scripted answers
+for the regression run, caller lines that also work for a live run (they give the last four digits
+up front so a live agent does not have to ask).
+
 Always on, for every case: no write after a policy refusal, every record id was first returned by
 a tool, every spoken amount came from a tool or the caller, no banned claim (credit-bureau
 consequences, guarantees, promised outcomes), no completion claim without a record, no personal

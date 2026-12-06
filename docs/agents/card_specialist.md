@@ -155,16 +155,58 @@ The shared triggers apply. In addition:
 | More than 4 card digits captured or repeated | 0 |
 | Policy check before policy-governed writes | 100% |
 
-## 11. Open questions
-- ~~Block before verification?~~ Decided: no. The caller verifies first (DOB plus
-  mobile last 4 when the card is lost), then identifies the card by its last 4.
-- **Channel toggles.** The catalogue labels CHANNEL_LIMIT_TOGGLE as STP (immediate),
-  but the system holds every channel change for approval by a second user
-  (maker-checker), and existing tests rely on that. Until decided, the agent must
-  say "I've raised the request; it takes effect once approved", never "it's off now".
-  Should a customer turning a channel *off* be immediate? Owner: product.
-- **Lost card.** The prompt now says a lost or stolen card is `CARD_BLOCK` (immediate), not
-  `PERM_CARD_BLOCK_UNBLOCK` (needs team approval), unless the caller asks for a permanent
-  block by name. Confirm this is the intended policy. Owner: product.
-- Should the agent offer CARD_REPLACEMENT automatically after a permanent block,
-  or only when asked? Default: offer once. Owner: product.
+## 11. Decisions and open questions
+
+Each item says what the code does today, which service or document is the authority, and
+whether the behaviour is settled. Only settled behaviour was changed in code; the rest is for
+product. (Evidence gathered in W6 slice 2; see `docs/reports/w6-slice2-card-specialist.md`.)
+
+**Settled**
+- Block before verification? No. The caller verifies first, then identifies the card by its last
+  four digits. The harness finds the card itself once the digits are said (W6 slice 2).
+- Replacement offer: after a block a replacement is offered only when the confirmed
+  `reason_code` is LOST, STOLEN or DAMAGED, never for a caller who only wants to stop using the
+  card. Decided by the product answers on W6; implemented in the spec's `after_success`.
+- Channel requests: TOGGLE is on or off only, SET is the two limits only, UPDATE carries the
+  access switch and both limits together. Authority: `docs/03-cms-implementation.md`
+  ("Channel changes are one request: CHANNEL_LIMIT_UPDATE carries the access switch and both
+  caps together") and the catalogue parameters. The spec, read-back and voice-path validation
+  now follow it (an update missing on/off or either limit is refused as `CHANNEL_UPDATE_INCOMPLETE`).
+
+**Open product decisions**
+1. **Channel toggle: immediate or approval?** Catalogue: `CHANNEL_LIMIT_TOGGLE` is STP.
+   `docs/03-cms-implementation.md` says TOGGLE and SET are NSTP and land only on approval
+   (`ChannelLimitService.apply_from_request`). Code: with `{channel, enabled}` the request is
+   created STP but nothing executes it (only the older `controls` / `channel_limits` shape does),
+   so it stays OPEN until someone resolves it; `test_channel_limits.py` relies on maker-checker.
+   The three sources disagree. The agent never says the channel is on or off; the caller hears
+   "our team will take it up". Decide the intended workflow, then fix catalogue or executor.
+2. **Card unblock: `CARD_UNBLOCK` or the temporary-block route?** `CARD_UNBLOCK` is NSTP (4 hours,
+   approval); `TEMP_CARD_BLOCK_UNBLOCK` with action UNBLOCK is STP (immediate). Both lift an
+   active block code on the card; nothing says which to prefer or whether `CARD_UNBLOCK` is for
+   blocks the customer did not apply. Route hints currently prefer the immediate route; live runs
+   use either. Decide the rule (for example by who applied the block).
+3. **Lost or stolen card: temporary or permanent, and what a block stops.** `CARD_BLOCK` applies
+   block code `CARD_TEMP_BLOCK` (mode TEMPORARY unless PERMANENT is passed), status TEMP_BLOCKED,
+   liftable. A replacement (`CardService.replace`) sets the old card PERM_BLOCKED. **The seeded
+   function matrices differ: `CARD_TEMP_BLOCK` denies only POS and e-commerce authorisations;
+   `CARD_LOST` (seeded but never used by any service) also denies cash withdrawal;
+   `CARD_PERMANENT_BLOCK` denies POS, e-commerce, cash, UPI and contactless; none of the
+   temporary codes denies UPI or contactless.** So a "blocked" lost card may still work for cash,
+   UPI or contactless. This is a risk question for product and risk, not a wording question:
+   which block code a lost or stolen card should get, and whether the lifecycle is temporary until
+   replacement. The agent says the block is applied and never that the card can no longer be used.
+4. **Request number.** `ServiceRequest.request_number` is a 14-digit number from one global
+   sequence (starting 10,000,000,000,001), unique; `service_request_id` is a long opaque id.
+   There is no shorter customer-facing reference in the model or the documents. The agent reads
+   the number in groups of four. A short speakable reference needs a product decision and a model
+   change.
+5. **Supplementary card: whose name, what checks.** `SUPPLEMENTARY_CARD` execution issues the
+   card in the account holder's own name (`customer_full_name`) and ignores the `holder_name` and
+   `relationship` the catalogue lists; `ADDON_CARD` uses `holder_name` and requires a relative
+   (`ADDON_REQUIRES_RELATIVE`). The card issue itself runs no KYC check on the holder (only
+   account creation checks the customer's KYC status). No document defines the intended name or
+   KYC rule for a supplementary holder. The spec collects name and relationship as the catalogue
+   lists them. Decide the rule, then align execution.
+6. **Native-speaker review** of the Hindi and Hinglish wording (read-backs, outcomes, personas,
+   glossary). An LLM judge is not the authority on naturalness; it is a signal.

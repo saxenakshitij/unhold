@@ -21,5 +21,29 @@ version pins the hashes it was released with, so an edit reaches callers only th
 version, an evaluation run and a second approver. `COVERAGE_COMPLETE` in
 `cms/domain/request_specs.py` turns a missing spec into a release blocker once all are written.
 
+**Journeys.** `journeys/<agent>.yaml` lists the real customer problems each specialist must
+solve, with what callers say in English, Hindi and Hinglish, how to tell them apart, what must
+and must not happen, and the expected outcome. They are written first; every spec names the
+journeys it serves and every journey has eval cases in all three languages. A test refuses a
+spec that names a journey that does not exist and a journey no spec serves.
+
+**Read-backs.** A spec's `confirmation` names a template in `agents/locales/<language>/
+readbacks.yaml` and the values that fill it. `render: effect` is computed, never written: the
+harness evaluates the same policy the request will go through and says "takes effect straight
+away" or "needs approval from our team, usually within 2 days" accordingly. `variants` choose
+between wordings (pause vs turn back on, a limit vs access). A request that cannot be filled
+completely cannot be put to the caller.
+
+**Early validation.** On the voice path `ServiceRequestService.validate` is strict: a request
+that could never run (an unblock with nothing to lift, a card on another account, a channel
+that does not exist, a per-transaction limit above the daily one) is refused when it is raised,
+not after the caller has agreed or a team has approved. The API route keeps its older, looser
+shapes.
+
+**Which card.** A request whose spec needs a card (`card_id` from `list_cards`, not optional) does
+not leave the card to the specialist. When the caller has said the last four digits, the harness
+looks the card up through the same tool checkpoint and hands the result over; with no digits it
+asks once; with no match or several it asks. See `docs/reports/w6-slice2-card-specialist.md`.
+
 Field reference: see the schema. Placeholders in examples (`{card_id}`) are filled from the
 test account.

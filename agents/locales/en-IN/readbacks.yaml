@@ -17,3 +17,9 @@ UPI_HANDLE_TOGGLE: I will switch UPI on your credit line {state}. {effect} Shall
 CHANNEL_LIMIT_UPDATE: I will raise a request to switch {channel} {state}, with limits of {per} per transaction and {daily} a day. {effect} Shall I go ahead?
 FEE_WAIVER: I will ask for the {fee} of {amount} to be waived. {effect} Shall I go ahead?
 INTEREST_WAIVER: I will ask for the EMI interest of {amount} to be waived. {effect} Shall I go ahead?
+LIMIT_INCREASE: I will raise a request to increase your credit limit to {limit}. {effect} Shall I go ahead?
+LIMIT_DECREASE: I will lower your credit limit to {limit}. {effect} Shall I go ahead?
+CASH_LIMIT_ADJUSTMENT: I will change your cash withdrawal limit to {limit}. {effect} Shall I go ahead?
+BILLING_CYCLE_CHANGE: I will move your statement date to day {day} of every month. {effect} Shall I go ahead?
+PAYMENT_LINK: I will send a payment link for {amount} to your registered e-mail address. Shall I go ahead?
+REWARDS_REDEMPTION: I will use {points} reward points as a credit on your statement. {effect} Shall I go ahead?

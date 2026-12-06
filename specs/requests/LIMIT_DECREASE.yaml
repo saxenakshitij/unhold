@@ -1,0 +1,78 @@
+code: LIMIT_DECREASE
+kind: request
+version: 1
+route_hint: lower the overall credit limit on the caller's own request; applied at once
+intent: Lower the overall credit limit to a new total the caller chooses. It is applied straight away unless the balance
+  in use is above the new limit.
+journeys:
+- credit.limit_decrease
+preconditions:
+  verification: required
+  account:
+  - the new limit is below the current limit
+  - the new limit is not below what is already used plus holds
+required:
+- field: requested_limit_paise
+  target: requested_amount_paise
+  type: paise
+  source: caller
+  ask: What total credit limit would you like to have?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: read_limit
+  tool: get_account_overview
+  do: 'Compare the new total with limits.used_paise plus total_holds_paise (paise). If the new total is smaller (used
+    2500000, new 2000000 is too low), do NOT call log_service_request: finish with status DENIED, saying the limit cannot
+    go below what is in use now.'
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with LIMIT_DECREASE, requested_amount_paise (the new total, in paise) and the reason in
+    the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the new limit back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status from the operation record.
+decision_rules:
+- when: the new limit is below what is already used plus holds
+  then: refuse
+  note: Finish with status DENIED. Say the limit cannot go below what is in use now, using the used amount the tool
+    gave, and that paying down first would allow it. Log nothing.
+- when: the new limit is not below the current limit
+  then: offer
+  note: That is an increase; use LIMIT_INCREASE, which is checked against the policy.
+- when: the new limit is below the current cash withdrawal limit
+  then: explain
+  note: Say the cash limit comes down to match the new total. Quote no figure the tool did not give.
+- when: the caller asks to lower by an amount ("reduce by 20,000")
+  then: explain
+  note: Subtract it from the current limit and say the new total once so the caller can correct it.
+confirmation:
+  template: LIMIT_DECREASE
+  args:
+    limit:
+      field: requested_limit_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: LIMIT_DECREASE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The new limit applies straight away. A later increase is a fresh request and is checked against the policy.
+examples:
+  valid:
+  - parameters:
+      requested_limit_paise: 5000000
+      reason: wants a lower limit

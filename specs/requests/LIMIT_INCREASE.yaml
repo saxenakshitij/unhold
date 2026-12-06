@@ -1,0 +1,100 @@
+code: LIMIT_INCREASE
+kind: request
+version: 1
+route_hint: raise the overall credit limit; a higher cash withdrawal limit only is CASH_LIMIT_ADJUSTMENT
+intent: Ask for the overall credit limit to be raised to a new total, after checking the program's limit policy. A
+  larger increase goes to a team for approval.
+journeys:
+- credit.limit_increase
+- credit.limit_increase_approval
+- credit.limit_increase_refused
+preconditions:
+  verification: required
+  policy_checks:
+  - disallow_current_delinquency
+  - max_historic_dpd
+  - min_cycle_txn_count
+  - min_cycle_txn_value_paise
+  - disallow_restrictive_block_code
+  account:
+  - the account is active
+  - the new limit is above the current limit
+required:
+- field: requested_limit_paise
+  target: requested_amount_paise
+  type: paise
+  source: caller
+  ask: What total credit limit would you like to have?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: read_limit
+  tool: get_account_overview
+  do: Read the current limit (limits.total_paise). The amount is always the new total limit in paise. If the caller
+    asks for an increase by some amount, add it to the current limit.
+- step: check_policy
+  tool: check_permissible_policy
+  do: Call check_permissible_policy for LIMIT_INCREASE with the new total as requested_amount_paise. Act on the
+    decision. DENIED means finish with status DENIED and give the reason in plain words; do not log anything.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with LIMIT_INCREASE, requested_amount_paise (the new total, in paise) and the reason
+    in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the new limit back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the policy says the increase is not allowed
+  then: refuse
+  note: Finish with status DENIED and give the reason in plain words (the account is overdue, too little recent card
+    use, a block on the account, or more than the program offers). Never say a threshold or a figure from the check,
+    and never suggest a lower amount that would pass.
+- when: the policy says it needs approval
+  then: proceed
+  note: Raise it as normal; the read-back and the outcome say it waits for a team. Never promise it will be approved.
+- when: the caller asks for an increase by an amount ("add 50,000")
+  then: explain
+  note: Add it to the current limit and use that total. Say the new total once so the caller can correct it.
+- when: the new limit is not above the current limit
+  then: ask
+  note: Say an increase has to be above the current limit and ask what total they want.
+- when: the caller wants only more cash withdrawal limit
+  then: offer
+  note: That is CASH_LIMIT_ADJUSTMENT, not a change to the overall limit.
+- when: the caller asks what limit they will get or whether it will be approved
+  then: explain
+  note: Only the policy check says what is possible. Never guess, never promise.
+- when: the caller disputes a limit decision the bank made (for example a cut after a review)
+  then: hand_off
+  note: That is a decision by the bank, not by policy; hand over to a colleague.
+confirmation:
+  template: LIMIT_INCREASE
+  args:
+    limit:
+      field: requested_limit_paise
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: LIMIT_INCREASE
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: An increase within the automatic range is applied straight away; a larger one waits for a team and no promise
+  is made. Undecided product questions are in docs/product-decisions.md.
+examples:
+  valid:
+  - parameters:
+      requested_limit_paise: 15000000
+      reason: wants a higher limit

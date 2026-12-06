@@ -1,0 +1,72 @@
+code: REWARDS_REDEMPTION
+kind: request
+version: 1
+intent: Use reward points as a credit on the statement. The program's rewards policy sets the minimum and the value of a
+  point.
+journeys:
+- credit.rewards
+preconditions:
+  verification: required
+  account:
+  - the program offers rewards
+  - the account is active
+  - the points asked for are within the balance and at least the program minimum
+required:
+- field: points
+  type: integer
+  source: caller
+  ask: How many points would you like to use?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: raise_request
+  tool: log_service_request
+  do: 'Call log_service_request with REWARDS_REDEMPTION, the reason, and parameters_json {"points": <number of points>}.
+    It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION. You have no tool that shows the points balance
+    or what a point is worth, so never quote either.'
+- step: confirm
+  who: harness
+  do: Reads the points back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Redeems the points as a statement credit and reports its real status from the operation record.
+decision_rules:
+- when: the caller has not said how many points
+  then: ask
+  note: Ask how many points they want to use. Do not guess a number or offer to use all.
+- when: the caller asks for their points balance or what the points are worth
+  then: explain
+  note: You cannot see it here. Say so plainly; the statement or the app shows the balance. Never guess a figure.
+- when: the redemption cannot go through because of too few points or a program minimum
+  then: explain
+  note: Say it could not be done and that nothing was used. Never quote a minimum you were not told.
+- when: the caller asks for cash or a transfer to the bank
+  then: explain
+  note: Points are used only as a credit on the statement.
+confirmation:
+  template: REWARDS_REDEMPTION
+  args:
+    points:
+      field: points
+      render: number
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: REWARDS_REDEMPTION
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The points are used as a statement credit straight away, within the balance and the program minimum.
+examples:
+  valid:
+  - parameters:
+      points: 500
+      reason: wants to use reward points

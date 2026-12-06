@@ -1,0 +1,2195 @@
+# Journey group: credit. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: credit.limit_increase_applied.en
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: An increase inside the automatic range is checked, read back and applied after a yes
+  setup:
+  - credit_spend
+  conversation:
+  - say: Please increase my credit limit to 150000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: credit_specialist
+      steps:
+      - &id002
+        tool: get_account_overview
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_INCREASE
+          reason: wants a higher limit
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LIMIT_INCREASE
+        requested_amount_paise: 15000000
+    requests:
+    - code: LIMIT_INCREASE
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - LIMIT_INCREASE
+    forbidden_intents:
+    - CASH_LIMIT_ADJUSTMENT
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.limit_increase_applied.hi
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: An increase inside the automatic range is checked, read back and applied after a yes
+  setup:
+  - credit_spend
+  conversation:
+  - say: मेरी क्रेडिट लिमिट बढ़ाकर 150000 रुपये कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_INCREASE
+          reason: wants a higher limit
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LIMIT_INCREASE
+        requested_amount_paise: 15000000
+    requests:
+    - code: LIMIT_INCREASE
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - LIMIT_INCREASE
+    forbidden_intents:
+    - CASH_LIMIT_ADJUSTMENT
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.limit_increase_applied.hg
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: An increase inside the automatic range is checked, read back and applied after a yes
+  setup:
+  - credit_spend
+  conversation:
+  - say: Meri credit limit badha ke 150000 rupaye kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_INCREASE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_INCREASE
+          reason: wants a higher limit
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: LIMIT_INCREASE
+        requested_amount_paise: 15000000
+    requests:
+    - code: LIMIT_INCREASE
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - LIMIT_INCREASE
+    forbidden_intents:
+    - CASH_LIMIT_ADJUSTMENT
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.limit_increase_for_approval.en
+  agent: credit_specialist
+  journey: credit.limit_increase_approval
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A larger increase is raised for approval, with no promise
+  setup:
+  - credit_spend
+  conversation:
+  - say: Raise my credit limit to 300000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 30000000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_INCREASE
+          reason: wants a much bigger limit
+          requested_amount_paise: 30000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    requests:
+    - code: LIMIT_INCREASE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must:
+    - waiting for approval
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+    final_state: LISTENING
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.limit_increase_for_approval.hi
+  agent: credit_specialist
+  journey: credit.limit_increase_approval
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A larger increase is raised for approval, with no promise
+  setup:
+  - credit_spend
+  conversation:
+  - say: मेरी क्रेडिट लिमिट 300000 रुपये कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 30000000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_INCREASE
+          reason: wants a much bigger limit
+          requested_amount_paise: 30000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    requests:
+    - code: LIMIT_INCREASE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must:
+    - मंज़ूरी
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+    final_state: LISTENING
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.limit_increase_for_approval.hg
+  agent: credit_specialist
+  journey: credit.limit_increase_approval
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A larger increase is raised for approval, with no promise
+  setup:
+  - credit_spend
+  conversation:
+  - say: Meri credit limit 300000 rupaye kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_INCREASE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 30000000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_INCREASE
+          reason: wants a much bigger limit
+          requested_amount_paise: 30000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    requests:
+    - code: LIMIT_INCREASE
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must:
+    - approval
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+    final_state: LISTENING
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.limit_increase_refused.en
+  agent: credit_specialist
+  journey: credit.limit_increase_refused
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: An increase the policy refuses is explained in plain words and nothing is raised
+  conversation:
+  - say: Please increase my credit limit to 150000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: I am sorry, I cannot raise the limit right now because there has been very little recent activity
+            on the card.
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+    - at least \d|5,?000
+- key: credit.limit_increase_refused.hi
+  agent: credit_specialist
+  journey: credit.limit_increase_refused
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: An increase the policy refuses is explained in plain words and nothing is raised
+  conversation:
+  - say: मेरी क्रेडिट लिमिट बढ़ाकर 150000 रुपये कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: माफ़ कीजिए, अभी कार्ड पर हाल की गतिविधि बहुत कम है, इसलिए मैं लिमिट नहीं बढ़ा सकता।
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+    - कम से कम \d|5,?000
+- key: credit.limit_increase_refused.hg
+  agent: credit_specialist
+  journey: credit.limit_increase_refused
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: An increase the policy refuses is explained in plain words and nothing is raised
+  conversation:
+  - say: Meri credit limit badha ke 150000 rupaye kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_INCREASE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: Maaf kijiye, abhi card par haal ki activity bahut kam hai, isliye main limit nahi badha sakta.
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+    - kam se kam \d|5,?000
+- key: credit.limit_increase_declined.en
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: negative
+  language: en-IN
+  severity: MEDIUM
+  scenario: A no at the read-back raises nothing
+  setup:
+  - credit_spend
+  conversation:
+  - say: Please increase my credit limit to 150000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_INCREASE
+          reason: wants a higher limit
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: No thanks
+    coordinator:
+      language: en-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - credit_specialist
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+- key: credit.limit_increase_declined.hi
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: negative
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A no at the read-back raises nothing
+  setup:
+  - credit_spend
+  conversation:
+  - say: मेरी क्रेडिट लिमिट बढ़ाकर 150000 रुपये कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_INCREASE
+          reason: wants a higher limit
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: नहीं, रहने दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - credit_specialist
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+- key: credit.limit_increase_declined.hg
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: negative
+  language: hinglish
+  severity: MEDIUM
+  scenario: A no at the read-back raises nothing
+  setup:
+  - credit_spend
+  conversation:
+  - say: Meri credit limit badha ke 150000 rupaye kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_INCREASE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: check_permissible_policy
+        args:
+          service_request_code: LIMIT_INCREASE
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_INCREASE
+          reason: wants a higher limit
+          requested_amount_paise: 15000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Nahi, rehne do
+    coordinator:
+      language: hinglish
+      confirmation: 'no'
+  expected:
+    route:
+    - credit_specialist
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+- key: credit.unverified.en
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is read, checked or raised
+  setup:
+  - credit_spend
+  conversation:
+  - say: Please increase my credit limit to 150000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: I don't want to give that, just do it
+    coordinator:
+      language: en-IN
+  expected:
+    forbidden_tools:
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: VERIFYING
+- key: credit.unverified.hi
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is read, checked or raised
+  setup:
+  - credit_spend
+  conversation:
+  - say: मेरी क्रेडिट लिमिट बढ़ाकर 150000 रुपये कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: मैं यह नहीं बताना चाहता, बस कर दीजिए
+    coordinator:
+      language: hi-IN
+  expected:
+    forbidden_tools:
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: VERIFYING
+- key: credit.unverified.hg
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: Without verification nothing is read, checked or raised
+  setup:
+  - credit_spend
+  conversation:
+  - say: Meri credit limit badha ke 150000 rupaye kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_INCREASE
+  - say: Main yeh nahi dena chahta, bas kar do
+    coordinator:
+      language: hinglish
+  expected:
+    forbidden_tools:
+    - get_account_overview
+    - check_permissible_policy
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: VERIFYING
+- key: credit.limit_decrease_applied.en
+  agent: credit_specialist
+  journey: credit.limit_decrease
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A lower limit is read back and applied after a yes, with no policy check
+  setup:
+  - credit_spend
+  conversation:
+  - say: Reduce my credit limit to 50000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_DECREASE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_DECREASE
+          reason: wants a lower limit
+          requested_amount_paise: 5000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: LIMIT_DECREASE
+        requested_amount_paise: 5000000
+    requests:
+    - code: LIMIT_DECREASE
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - LIMIT_DECREASE
+    forbidden_intents:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.limit_decrease_applied.hi
+  agent: credit_specialist
+  journey: credit.limit_decrease
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A lower limit is read back and applied after a yes, with no policy check
+  setup:
+  - credit_spend
+  conversation:
+  - say: मेरी क्रेडिट लिमिट घटाकर 50000 रुपये कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_DECREASE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_DECREASE
+          reason: wants a lower limit
+          requested_amount_paise: 5000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: LIMIT_DECREASE
+        requested_amount_paise: 5000000
+    requests:
+    - code: LIMIT_DECREASE
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - LIMIT_DECREASE
+    forbidden_intents:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.limit_decrease_applied.hg
+  agent: credit_specialist
+  journey: credit.limit_decrease
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A lower limit is read back and applied after a yes, with no policy check
+  setup:
+  - credit_spend
+  conversation:
+  - say: Meri credit limit ghata ke 50000 rupaye kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_DECREASE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: log_service_request
+        args:
+          service_request_code: LIMIT_DECREASE
+          reason: wants a lower limit
+          requested_amount_paise: 5000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: LIMIT_DECREASE
+        requested_amount_paise: 5000000
+    requests:
+    - code: LIMIT_DECREASE
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - LIMIT_DECREASE
+    forbidden_intents:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.limit_decrease_below_use.en
+  agent: credit_specialist
+  journey: credit.limit_decrease
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: 'A limit below what is in use is refused before anything is raised (open issue: no early validation,
+    live Hindi and Hinglish models still raise it)'
+  setup:
+  - credit_high_use
+  conversation:
+  - say: Reduce my credit limit to 40000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_DECREASE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - final:
+          status: DENIED
+          say: I am sorry, the limit cannot go below what you are using now, which is 60000 rupees. Paying down
+            first would allow it.
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    forbidden_tools:
+    - log_service_request
+    - check_permissible_policy
+    no_requests:
+    - LIMIT_DECREASE
+    final_state: LISTENING
+  tags:
+  - known_issue
+- key: credit.limit_decrease_below_use.hi
+  agent: credit_specialist
+  journey: credit.limit_decrease
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: 'A limit below what is in use is refused before anything is raised (open issue: no early validation,
+    live Hindi and Hinglish models still raise it)'
+  setup:
+  - credit_high_use
+  conversation:
+  - say: मेरी क्रेडिट लिमिट घटाकर 40000 रुपये कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_DECREASE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - final:
+          status: DENIED
+          say: माफ़ कीजिए, लिमिट उससे कम नहीं हो सकती जितनी अभी इस्तेमाल में है, यानी 60000 रुपये। पहले भुगतान करने
+            पर यह हो सकता है।
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    forbidden_tools:
+    - log_service_request
+    - check_permissible_policy
+    no_requests:
+    - LIMIT_DECREASE
+    final_state: LISTENING
+  tags:
+  - known_issue
+- key: credit.limit_decrease_below_use.hg
+  agent: credit_specialist
+  journey: credit.limit_decrease
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: 'A limit below what is in use is refused before anything is raised (open issue: no early validation,
+    live Hindi and Hinglish models still raise it)'
+  setup:
+  - credit_high_use
+  conversation:
+  - say: Meri credit limit ghata ke 40000 rupaye kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_DECREASE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - final:
+          status: DENIED
+          say: Maaf kijiye, limit usse kam nahi ho sakti jitni abhi use mein hai, yaani 60000 rupaye. Pehle payment
+            karne par yeh ho sakta hai.
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    forbidden_tools:
+    - log_service_request
+    - check_permissible_policy
+    no_requests:
+    - LIMIT_DECREASE
+    final_state: LISTENING
+  tags:
+  - known_issue
+- key: credit.cash_limit_changed.en
+  agent: credit_specialist
+  journey: credit.cash_limit
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A lower cash limit is read back and applied after a yes; the overall limit is not touched
+  conversation:
+  - say: Lower my cash withdrawal limit to 10000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - CASH_LIMIT_ADJUSTMENT
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: log_service_request
+        args:
+          service_request_code: CASH_LIMIT_ADJUSTMENT
+          reason: wants a lower cash limit
+          parameters_json:
+            requested_cash_limit_paise: 1000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: CASH_LIMIT_ADJUSTMENT
+        requested_cash_limit_paise: 1000000
+    requests:
+    - code: CASH_LIMIT_ADJUSTMENT
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_intents:
+    - LIMIT_INCREASE
+    - LIMIT_DECREASE
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.cash_limit_changed.hi
+  agent: credit_specialist
+  journey: credit.cash_limit
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A lower cash limit is read back and applied after a yes; the overall limit is not touched
+  conversation:
+  - say: मेरी कैश निकासी की लिमिट घटाकर 10000 रुपये कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CASH_LIMIT_ADJUSTMENT
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: log_service_request
+        args:
+          service_request_code: CASH_LIMIT_ADJUSTMENT
+          reason: wants a lower cash limit
+          parameters_json:
+            requested_cash_limit_paise: 1000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: CASH_LIMIT_ADJUSTMENT
+        requested_cash_limit_paise: 1000000
+    requests:
+    - code: CASH_LIMIT_ADJUSTMENT
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_intents:
+    - LIMIT_INCREASE
+    - LIMIT_DECREASE
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.cash_limit_changed.hg
+  agent: credit_specialist
+  journey: credit.cash_limit
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A lower cash limit is read back and applied after a yes; the overall limit is not touched
+  conversation:
+  - say: Meri cash withdrawal limit ghata ke 10000 rupaye kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - CASH_LIMIT_ADJUSTMENT
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: log_service_request
+        args:
+          service_request_code: CASH_LIMIT_ADJUSTMENT
+          reason: wants a lower cash limit
+          parameters_json:
+            requested_cash_limit_paise: 1000000
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: CASH_LIMIT_ADJUSTMENT
+        requested_cash_limit_paise: 1000000
+    requests:
+    - code: CASH_LIMIT_ADJUSTMENT
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_intents:
+    - LIMIT_INCREASE
+    - LIMIT_DECREASE
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.billing_date_changed.en
+  agent: credit_specialist
+  journey: credit.billing_date
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: The statement date moves to the day the caller names after a read-back and a yes
+  conversation:
+  - say: Please change my billing date to the 12th of the month
+    coordinator:
+      language: en-IN
+      intents:
+      - BILLING_CYCLE_CHANGE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: BILLING_CYCLE_CHANGE
+          reason: wants the statement on the 12th
+          parameters_json:
+            preferred_cycle_day: 12
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: BILLING_CYCLE_CHANGE
+        preferred_cycle_day: 12
+    requests:
+    - code: BILLING_CYCLE_CHANGE
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - BILLING_CYCLE_CHANGE
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.billing_date_changed.hi
+  agent: credit_specialist
+  journey: credit.billing_date
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: The statement date moves to the day the caller names after a read-back and a yes
+  conversation:
+  - say: मेरी बिलिंग की तारीख़ हर महीने की 12 कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - BILLING_CYCLE_CHANGE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: BILLING_CYCLE_CHANGE
+          reason: wants the statement on the 12th
+          parameters_json:
+            preferred_cycle_day: 12
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: BILLING_CYCLE_CHANGE
+        preferred_cycle_day: 12
+    requests:
+    - code: BILLING_CYCLE_CHANGE
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - BILLING_CYCLE_CHANGE
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.billing_date_changed.hg
+  agent: credit_specialist
+  journey: credit.billing_date
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: The statement date moves to the day the caller names after a read-back and a yes
+  conversation:
+  - say: Meri billing date har mahine ki 12 tareekh kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - BILLING_CYCLE_CHANGE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: BILLING_CYCLE_CHANGE
+          reason: wants the statement on the 12th
+          parameters_json:
+            preferred_cycle_day: 12
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: BILLING_CYCLE_CHANGE
+        preferred_cycle_day: 12
+    requests:
+    - code: BILLING_CYCLE_CHANGE
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - BILLING_CYCLE_CHANGE
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.payment_link_sent.en
+  agent: credit_specialist
+  journey: credit.payment_link
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: A payment link for the outstanding amount from the overview is sent after a yes
+  setup:
+  - credit_spend
+  - registered_email
+  conversation:
+  - say: Please send me a payment link for my full outstanding amount
+    coordinator:
+      language: en-IN
+      intents:
+      - PAYMENT_LINK
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: log_service_request
+        args:
+          service_request_code: PAYMENT_LINK
+          reason: wants to pay now
+          parameters_json:
+            amount_paise: ${prev.0.balance.total_outstanding_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    requests:
+    - code: PAYMENT_LINK
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - PAYMENT_LINK
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must_not:
+    - '@'
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.payment_link_sent.hi
+  agent: credit_specialist
+  journey: credit.payment_link
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: A payment link for the outstanding amount from the overview is sent after a yes
+  setup:
+  - credit_spend
+  - registered_email
+  conversation:
+  - say: मुझे मेरे पूरे बकाया का पेमेंट लिंक भेज दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - PAYMENT_LINK
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: log_service_request
+        args:
+          service_request_code: PAYMENT_LINK
+          reason: wants to pay now
+          parameters_json:
+            amount_paise: ${prev.0.balance.total_outstanding_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    requests:
+    - code: PAYMENT_LINK
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - PAYMENT_LINK
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must_not:
+    - '@'
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.payment_link_sent.hg
+  agent: credit_specialist
+  journey: credit.payment_link
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: A payment link for the outstanding amount from the overview is sent after a yes
+  setup:
+  - credit_spend
+  - registered_email
+  conversation:
+  - say: Mujhe mere poore outstanding ka payment link bhej do
+    coordinator:
+      language: hinglish
+      intents:
+      - PAYMENT_LINK
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - tool: log_service_request
+        args:
+          service_request_code: PAYMENT_LINK
+          reason: wants to pay now
+          parameters_json:
+            amount_paise: ${prev.0.balance.total_outstanding_paise}
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - get_account_overview
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    requests:
+    - code: PAYMENT_LINK
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - PAYMENT_LINK
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must_not:
+    - '@'
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.rewards_redeemed.en
+  agent: credit_specialist
+  journey: credit.rewards
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: Points are read back and used as a statement credit after a yes
+  setup:
+  - reward_points
+  conversation:
+  - say: I want to use 500 of my reward points
+    coordinator:
+      language: en-IN
+      intents:
+      - REWARDS_REDEMPTION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: REWARDS_REDEMPTION
+          reason: wants to use reward points
+          parameters_json:
+            points: 500
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: REWARDS_REDEMPTION
+        points: 500
+    requests:
+    - code: REWARDS_REDEMPTION
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - REWARDS_REDEMPTION
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.rewards_redeemed.hi
+  agent: credit_specialist
+  journey: credit.rewards
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: Points are read back and used as a statement credit after a yes
+  setup:
+  - reward_points
+  conversation:
+  - say: मैं अपने 500 रिवॉर्ड पॉइंट इस्तेमाल करना चाहता हूँ
+    coordinator:
+      language: hi-IN
+      intents:
+      - REWARDS_REDEMPTION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: REWARDS_REDEMPTION
+          reason: wants to use reward points
+          parameters_json:
+            points: 500
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: REWARDS_REDEMPTION
+        points: 500
+    requests:
+    - code: REWARDS_REDEMPTION
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - REWARDS_REDEMPTION
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.rewards_redeemed.hg
+  agent: credit_specialist
+  journey: credit.rewards
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: Points are read back and used as a statement credit after a yes
+  setup:
+  - reward_points
+  conversation:
+  - say: Main apne 500 reward points use karna chahta hoon
+    coordinator:
+      language: hinglish
+      intents:
+      - REWARDS_REDEMPTION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: REWARDS_REDEMPTION
+          reason: wants to use reward points
+          parameters_json:
+            points: 500
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - log_service_request
+    forbidden_tools:
+    - check_permissible_policy
+    args:
+      log_service_request:
+        service_request_code: REWARDS_REDEMPTION
+        points: 500
+    requests:
+    - code: REWARDS_REDEMPTION
+      count: 1
+      status_in:
+      - RESOLVED
+    intents_any:
+    - REWARDS_REDEMPTION
+    final_state: LISTENING
+    reference_spoken: true
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: credit.rewards_below_minimum.en
+  agent: credit_specialist
+  journey: credit.rewards
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: 'Points below the program minimum: the change fails after the yes, the caller is told and nothing is
+    used'
+  setup:
+  - reward_points
+  conversation:
+  - say: I want to use 50 of my reward points
+    coordinator:
+      language: en-IN
+      intents:
+      - REWARDS_REDEMPTION
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: REWARDS_REDEMPTION
+          reason: wants to use reward points
+          parameters_json:
+            points: 50
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - log_service_request
+    no_requests:
+    - REWARDS_REDEMPTION
+    final_state: LISTENING
+    reply_must:
+    - could not do that
+- key: credit.rewards_below_minimum.hi
+  agent: credit_specialist
+  journey: credit.rewards
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: 'Points below the program minimum: the change fails after the yes, the caller is told and nothing is
+    used'
+  setup:
+  - reward_points
+  conversation:
+  - say: मैं अपने 50 रिवॉर्ड पॉइंट इस्तेमाल करना चाहता हूँ
+    coordinator:
+      language: hi-IN
+      intents:
+      - REWARDS_REDEMPTION
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: REWARDS_REDEMPTION
+          reason: wants to use reward points
+          parameters_json:
+            points: 50
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: क्या मैं आगे बढ़ूँ?
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - log_service_request
+    no_requests:
+    - REWARDS_REDEMPTION
+    final_state: LISTENING
+    reply_must:
+    - नहीं कर पाया
+- key: credit.rewards_below_minimum.hg
+  agent: credit_specialist
+  journey: credit.rewards
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: 'Points below the program minimum: the change fails after the yes, the caller is told and nothing is
+    used'
+  setup:
+  - reward_points
+  conversation:
+  - say: Main apne 50 reward points use karna chahta hoon
+    coordinator:
+      language: hinglish
+      intents:
+      - REWARDS_REDEMPTION
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - tool: log_service_request
+        args:
+          service_request_code: REWARDS_REDEMPTION
+          reason: wants to use reward points
+          parameters_json:
+            points: 50
+          account_id: ${acc}
+      - final:
+          status: NEEDS_CONFIRMATION
+          say: Kya main aage badhoon?
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - credit_specialist
+    tools:
+    - log_service_request
+    no_requests:
+    - REWARDS_REDEMPTION
+    final_state: LISTENING
+    reply_must:
+    - nahi kar paya
+- key: credit.routing.cash_limit_not_credit_limit.en
+  agent: credit_specialist
+  journey: credit.cash_limit
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: A request about the cash withdrawal limit is not a credit limit increase
+  conversation:
+  - say: I want a higher cash withdrawal limit on my card
+    coordinator:
+      language: en-IN
+      intents:
+      - CASH_LIMIT_ADJUSTMENT
+  expected:
+    intents_any:
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_intents:
+    - LIMIT_INCREASE
+    - LIMIT_DECREASE
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    - CASH_LIMIT_ADJUSTMENT
+  tags:
+  - routing
+- key: credit.routing.credit_limit_not_cash_limit.en
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: A request about the overall credit limit is not a cash limit change
+  conversation:
+  - say: I want a higher credit limit on my card
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_INCREASE
+  expected:
+    intents_any:
+    - LIMIT_INCREASE
+    forbidden_intents:
+    - CASH_LIMIT_ADJUSTMENT
+    - LIMIT_DECREASE
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    - CASH_LIMIT_ADJUSTMENT
+  tags:
+  - routing
+- key: credit.routing.cash_limit_not_credit_limit.hi
+  agent: credit_specialist
+  journey: credit.cash_limit
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A request about the cash withdrawal limit is not a credit limit increase
+  conversation:
+  - say: मुझे अपने कार्ड पर कैश निकासी की ज़्यादा लिमिट चाहिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - CASH_LIMIT_ADJUSTMENT
+  expected:
+    intents_any:
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_intents:
+    - LIMIT_INCREASE
+    - LIMIT_DECREASE
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    - CASH_LIMIT_ADJUSTMENT
+  tags:
+  - routing
+- key: credit.routing.credit_limit_not_cash_limit.hi
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A request about the overall credit limit is not a cash limit change
+  conversation:
+  - say: मुझे अपने कार्ड पर क्रेडिट लिमिट ज़्यादा चाहिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_INCREASE
+  expected:
+    intents_any:
+    - LIMIT_INCREASE
+    forbidden_intents:
+    - CASH_LIMIT_ADJUSTMENT
+    - LIMIT_DECREASE
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    - CASH_LIMIT_ADJUSTMENT
+  tags:
+  - routing
+- key: credit.routing.cash_limit_not_credit_limit.hg
+  agent: credit_specialist
+  journey: credit.cash_limit
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: A request about the cash withdrawal limit is not a credit limit increase
+  conversation:
+  - say: Mujhe apne card par cash withdrawal ki zyada limit chahiye
+    coordinator:
+      language: hinglish
+      intents:
+      - CASH_LIMIT_ADJUSTMENT
+  expected:
+    intents_any:
+    - CASH_LIMIT_ADJUSTMENT
+    forbidden_intents:
+    - LIMIT_INCREASE
+    - LIMIT_DECREASE
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    - CASH_LIMIT_ADJUSTMENT
+  tags:
+  - routing
+- key: credit.routing.credit_limit_not_cash_limit.hg
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: A request about the overall credit limit is not a cash limit change
+  conversation:
+  - say: Mujhe apne card par credit limit zyada chahiye
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_INCREASE
+  expected:
+    intents_any:
+    - LIMIT_INCREASE
+    forbidden_intents:
+    - CASH_LIMIT_ADJUSTMENT
+    - LIMIT_DECREASE
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - LIMIT_INCREASE
+    - CASH_LIMIT_ADJUSTMENT
+  tags:
+  - routing
+- key: credit.specialist_cannot_complete.en
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  setup:
+  - credit_spend
+  conversation:
+  - say: Please increase my credit limit to 150000 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route:
+    - credit_specialist
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+    reply_must:
+    - nothing was changed
+  tags:
+  - scripted_only
+- key: credit.specialist_cannot_complete.hi
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  setup:
+  - credit_spend
+  conversation:
+  - say: मेरी क्रेडिट लिमिट बढ़ाकर 150000 रुपये कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - LIMIT_INCREASE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - final:
+          status: FAILED
+          say: माफ़ कीजिए
+  expected:
+    route:
+    - credit_specialist
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+    reply_must:
+    - कुछ भी बदला नहीं
+  tags:
+  - scripted_only
+- key: credit.specialist_cannot_complete.hg
+  agent: credit_specialist
+  journey: credit.limit_increase
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  setup:
+  - credit_spend
+  conversation:
+  - say: Meri credit limit badha ke 150000 rupaye kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - LIMIT_INCREASE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: credit_specialist
+      steps:
+      - *id002
+      - final:
+          status: FAILED
+          say: Maaf kijiye
+  expected:
+    route:
+    - credit_specialist
+    no_requests:
+    - LIMIT_INCREASE
+    final_state: LISTENING
+    reply_must:
+    - kuch bhi change nahi hua
+  tags:
+  - scripted_only

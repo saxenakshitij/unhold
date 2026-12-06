@@ -155,7 +155,7 @@ function renderCrumbs() {
     const prevMeta = viewMeta(state.prevView);
     parts.push(`<a href="#/${esc(state.prevView)}" data-crumb-prev="${esc(state.prevView)}" title="Back to ${esc(prevMeta.label)}">&#8592; ${esc(prevMeta.label)}</a>`);
   } else if (group) {
-    parts.push(`<a href="#/home" data-crumb-prev="home">${esc(group)}</a>`);
+    parts.push(`<a href="#/support" data-crumb-prev="support">${esc(group)}</a>`);
   }
   let tail = "";
   if (state.view === "support" && state.context) {
@@ -201,13 +201,19 @@ function showDenied(view) {
   sec.innerHTML = `<div class="card denied">${emptyCta({
     icon: "lock", title: `${label} is not available to ${currentActor()}`,
     text: "Your role does not include this module. Switch actor, or ask an administrator to grant it in Access Control.",
-    cta: `<button class="btn btn-secondary btn-sm" data-go="home">Go to Home</button>`,
+    cta: `<button class="btn btn-secondary btn-sm" data-go="support">Go to Account 360</button>`,
   })}</div>`;
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("is-active", v === sec));
 }
 
+function defaultLandingView() {
+  if (typeof canModule === "function" && canModule("support")) return "support";
+  const first = Array.from(document.querySelectorAll(".nav-item[data-view]")).find((n) => !n.hidden);
+  return first?.dataset.view || "support";
+}
+
 setView = function setViewWB(view, opts = {}) {
-  if (!document.getElementById(`view-${view}`)) view = "home";
+  if (!view || view === "home" || !document.getElementById(`view-${view}`)) view = defaultLandingView();
   if (state.view && state.view !== view) state.prevView = state.view;
   state.view = view;
   document.querySelectorAll(".nav-item").forEach((b) => {
@@ -244,8 +250,8 @@ selectAccount = async function selectAccountWB(accountId) {
 };
 
 async function routeFromHash() {
-  const [, view = "home", arg] = (location.hash || "").replace(/^#\/?/, "#/").split("/");
-  const target = view || "home";
+  const [, view = "support", arg] = (location.hash || "").replace(/^#\/?/, "#/").split("/");
+  const target = (!view || view === "home") ? defaultLandingView() : view;
   if (target === "support" && arg) {
     if (arg !== state.accountId || !state.context) {
       setView("support", { noLoad: true });
@@ -308,7 +314,7 @@ document.addEventListener("click", (e) => {
   const prevCrumb = e.target.closest("[data-crumb-prev]");
   if (prevCrumb) {
     e.preventDefault();
-    const target = prevCrumb.dataset.crumbPrev || "home";
+    const target = prevCrumb.dataset.crumbPrev || "support";
     state.creatingProgram = false;
     state.creatingPolicy = false;
     state.selectedProgramId = null;
@@ -360,7 +366,7 @@ $("#operator-select")?.addEventListener("change", () => {
   state.actorSwitching = true;
   setTimeout(() => { state.actorSwitching = false; }, 1500);
 }, true);
-$("#operator-select")?.addEventListener("change", () => { refreshCounts(); if (state.view === "home") renderHome(); });
+$("#operator-select")?.addEventListener("change", () => { refreshCounts(); });
 
 async function refreshCounts() {
   try {
@@ -467,7 +473,7 @@ new MutationObserver(() => {
 
 let _gChordUntil = 0;
 const G_CHORDS = {
-  h: "home", a: "support", r: "requests", o: "operations",
+  a: "support", r: "requests", o: "operations",
   c: "collections", d: "disputes", f: "offers", p: "policies", v: "agents",
 };
 
@@ -477,7 +483,6 @@ function openShortcutsModal() {
       <div class="kbd-group">
         <h3>Navigation</h3>
         <div class="kbd-row"><span>Command palette</span><span class="kbd-keys"><kbd>⌘</kbd><kbd>K</kbd> or <kbd>/</kbd></span></div>
-        <div class="kbd-row"><span>Go to Home</span><span class="kbd-keys"><kbd>G</kbd><kbd>H</kbd></span></div>
         <div class="kbd-row"><span>Go to Account 360</span><span class="kbd-keys"><kbd>G</kbd><kbd>A</kbd></span></div>
         <div class="kbd-row"><span>Go to Service Requests</span><span class="kbd-keys"><kbd>G</kbd><kbd>R</kbd></span></div>
         <div class="kbd-row"><span>Go to Approvals &amp; Back Office</span><span class="kbd-keys"><kbd>G</kbd><kbd>O</kbd></span></div>

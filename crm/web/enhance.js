@@ -2576,13 +2576,16 @@ boot = async function bootWB() {
     const programs = await api(`${CMS}/programs`);
     if (!programs.items.length) { toast("No program seeded. Run `make reset`.", "error"); return; }
     await loadRecent();
-    if (!location.hash || location.hash === "#" || location.hash === "#/") history.replaceState(null, "", "#/home");
+    if (!location.hash || location.hash === "#" || location.hash === "#/" || location.hash === "#/home") {
+      history.replaceState(null, "", "#/support");
+    }
     await routeFromHash();
     refreshCounts();
   } catch (e) {
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("is-active"));
-    $("#view-home").classList.add("is-active");
-    $("#home-body").innerHTML = errorCard({ code: "OFFLINE", message: `Console could not reach the CMS: ${e.message}` }, "home");
+    $("#view-support")?.classList.add("is-active");
+    const sb = $("#support-body");
+    if (sb) sb.innerHTML = errorCard({ code: "OFFLINE", message: `Console could not reach the CMS: ${e.message}` }, "support");
   }
 };
 

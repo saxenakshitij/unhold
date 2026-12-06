@@ -19,7 +19,7 @@ from cms.core.ids import new
 from cms.models import AccessRole, AccessTeam, AccessUser
 
 DASHBOARDS: list[dict[str, str]] = [
-    {"key": "work", "label": "Work", "description": "Home, Account 360, Service Requests, Approvals, Collections, Disputes, Offers, and Account Blocks"},
+    {"key": "work", "label": "Work", "description": "Account 360, Service Requests, Approvals, Collections, Disputes, Offers, and Account Blocks"},
     {"key": "configure", "label": "Configure", "description": "Programs, Deterministic Policies, Access Control, Audit Trail, Block Codes, Batch & Statement E-mails"},
     {"key": "inbound_agents", "label": "Inbound Agents",
      "description": "Inbound Voice Agents, Voice Footprint, Voice Sessions, and Agent Policies"},
@@ -29,11 +29,6 @@ DASHBOARDS: list[dict[str, str]] = [
 ]
 
 MODULES: list[dict[str, Any]] = [
-    {
-        "key": "home", "dashboard": "work", "label": "Home",
-        "description": "Personal work summary: approvals, SLA risk, collections and batch status",
-        "features": [{"key": "view_home", "label": "View Home"}],
-    },
     {
         "key": "support",
         "dashboard": "work",

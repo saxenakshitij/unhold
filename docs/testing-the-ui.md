@@ -20,11 +20,11 @@ identify with the date of birth or father's name, which never change). A live mo
 
 | You want to | Go to |
 |---|---|
-| Talk to the inbound agent (text) | **Account 360** -> pick a customer -> **Overview** tab -> chat box. Set the mode to **Inbound voice harness**. **New call (voice harness)** starts a fresh call |
+| Talk to the inbound agent (text) | **Voice Agents** (left menu, under AGENTS) -> scroll to the card **Google ADK Multi-Agent Console** -> pick the account, set the mode to **Inbound voice harness**, **New call (voice harness)**, type, **Send to ADK Agent** |
 | See what the agents did | **Voice Sessions** (`#/calls`): transcript, agent, state, tool calls, actions |
 | See each agent's work and numbers | **Voice Agents** (`#/agents`): coordinator, 7 specialists and the outbound agents |
 | See and release prompts and agent versions | **Agent Prompts** (`#/prompts`): components, versions, eval runs, activate and roll back (maker and checker are different people) |
-| Place an outbound call | **Account 360** -> Overview -> the outbound tabs (Unusual spend, Activation, Offers, Surplus refund, Dispute form, Collections, Pre-due) -> **Call now** |
+| Place an outbound call | **Account 360** -> pick the account -> Overview tab -> the outbound tabs (Unusual spend, Activation, Offers, Surplus refund, Dispute form, Collections, Pre-due) -> **Call now** |
 | Live voice with a microphone | **Voice Footprint** (`#/footprint`): Voice Studio. Pick an **outbound** mode. The inbound option is refused on purpose and says so |
 | Requests the agents raised | **Service Requests**, **Approvals & Back Office** (approve as a second person) |
 

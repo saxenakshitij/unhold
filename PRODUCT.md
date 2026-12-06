@@ -50,7 +50,7 @@ The product is currently a **working demo for prospective lenders**. Success mea
 
 - **Stack:** one FastAPI process, SQLite, and a plain JavaScript console with no build step. The console loads `app.js`, then `workbench.js`, then `enhance.js`; later files override earlier functions.
 - **Agents:** Google ADK on Gemini, with an inbound coordinator, three specialists and outbound campaign agents. Without a Gemini key, a keyword fallback calls the same tools. Agent tools act only on the account the conversation is about.
-- **Access:** with `CMS_ENFORCE_RBAC=1`, every write endpoint needs a role permission. Off by default for local demos. OTP caller verification is also off by default (`CMS_REQUIRE_CALLER_VERIFICATION=1` turns it on).
+- **Access:** with `CMS_ENFORCE_RBAC=1`, every write endpoint needs a role permission. Off by default for local demos. Caller verification (date of birth, father's name or card last four; the outbound live calls' security questions) is on by default; `CMS_REQUIRE_CALLER_VERIFICATION=0` switches it off for now, so nobody is asked (the call stays bound to its one account and every change still needs the caller's yes).
 - **Simulated, and must be labelled as such:** statement e-mail delivery, surplus payouts to a bank, outbound telephony and bureau corrections.
 - **Not built:** loan applications and onboarding, video KYC, offers, general ledger or core banking mapping, bureau reporting, batch settlement files, real e-mail delivery.
 - **Open decisions** (from the spec review):

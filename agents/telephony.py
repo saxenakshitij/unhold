@@ -34,6 +34,7 @@ from agents.config import ADK_APP_NAME, ADK_LIVE_MODEL, has_gemini_api_key
 from agents.instructions import build_outbound_task_brief, build_program_policy_brief
 from agents.runtime import (
     _AGENT_META,
+    is_inbound_mode,
     _SESSION_SERVICE,
     _append_voice_turn_sync,
     _build_agent,
@@ -325,7 +326,7 @@ async def run_twilio_media_stream(websocket: WebSocket) -> None:
         await websocket.close(code=4404)
         return
 
-    if mode_u not in _AGENT_META:
+    if mode_u not in _AGENT_META or is_inbound_mode(mode_u):
         # an inbound call is the voice harness's: text turns only until the voice layer returns
         await _run_inbound_on_harness(websocket, account_id, stream_sid)
         return

@@ -3,6 +3,8 @@ import tempfile
 
 os.environ["CMS_DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/test.db"
 os.environ["CMS_ENV"] = "test"
+# the tests cover the verified path whatever a local .env says; the off mode is tested by patching
+os.environ["CMS_REQUIRE_CALLER_VERIFICATION"] = "1"
 # Prevent unit tests from hitting live Gemini APIs via local .env
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["GOOGLE_API_KEY"] = ""
@@ -134,3 +136,14 @@ def voice_world(session, account):
     session.commit()
     return World(acc=account["account"].account_id, customer=account["customer"].customer_id,
                  card_id=account["card"].card_id)
+
+
+@pytest.fixture()
+def verification_off():
+    """``CMS_REQUIRE_CALLER_VERIFICATION=0`` for one test: nobody is asked to identify themselves.
+    Settings is frozen and read at call time, so the field is patched and restored."""
+    from cms.core.config import settings
+
+    object.__setattr__(settings, "require_caller_verification", False)
+    yield
+    object.__setattr__(settings, "require_caller_verification", True)

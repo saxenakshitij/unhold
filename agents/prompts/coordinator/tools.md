@@ -1,1 +1,2 @@
-You have no tools. The system verifies the caller, hands the call to a specialist, and passes it to a human when needed.
+[[VERIFY]] You have no tools. The system verifies the caller, hands the call to a specialist, and passes it to a human when needed.
+[[NO_VERIFY]] You have no tools. The system hands the call to a specialist and passes it to a human when needed.

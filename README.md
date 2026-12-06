@@ -142,9 +142,11 @@ the sentences the agents read at the start of every session; the policy screen
 previews the same text live. Activating a version is what changes agent behaviour.
 The new request types are card upgrade (along the policy's variant path, with
 approval), domestic/international usage on or off, statement re-send (capped), and
-address update (cooling-off period). Inbound callers are always verified by the
-voice harness (date of birth plus the last four digits of a card or the registered
-mobile) before any account information or action; the old optional OTP flag is gone.
+address update (cooling-off period). Inbound callers are verified by the
+voice harness (any one of date of birth, father's name or the last four digits of a card) before
+any account information or action, unless `CMS_REQUIRE_CALLER_VERIFICATION=0` (no authentication
+for now: nobody is asked; the call stays bound to its one account and every change still needs a
+read-back and a yes).
 
 **Outbound calls** — two more CAMPAIGN policies. `CAMPAIGN_SURPLUS_REFUND` queues
 a call when a surplus has sat unused past `min_surplus_age_days` (7); the
@@ -239,9 +241,11 @@ decision with consequences:
 * **Routing** comes from the owned codes of the ACTIVE agent versions, never from a model-named
   agent. The coordinator is told the vocabulary (built from who owns what); each specialist is
   told its own exact codes.
-* **Verification** is enforced by the harness: nothing is routed until the caller has given their
-  date of birth and the last four digits of a card or their registered mobile *together*. The
-  utterance that carried them is replaced in storage; nothing is held between turns.
+* **Verification** is enforced by the harness: nothing is routed until the caller has given any one
+  of their date of birth, father's name or the last four digits of a card (PD-02). The utterance
+  that carried them is replaced in storage; nothing is held between turns. With
+  `CMS_REQUIRE_CALLER_VERIFICATION=0` the harness marks each call verified for its one account
+  instead (method `NOT_REQUIRED`) and never asks (PD-32).
 * **Confirmation**: a change is read back, and only the one pending confirmation can be answered
   with a yes, by id. The caller's own words must contain an affirmative (English, Hindi,
   Hinglish), whatever the model says. The *harness* then runs the confirmed write with the exact
@@ -258,8 +262,10 @@ decision with consequences:
   cannot process the same call at once.
 
 Inbound calls are always on the harness (`mode` INBOUND is an alias for HARNESS; there is no
-keyword fallback, so no model key means a 503). Live inbound voice (`/live`) is refused until the
-voice layer exists. The outbound campaign agents still use the older runtime until W10.
+keyword fallback, so no model key means a 503). Live inbound voice (`/live`, mode INBOUND or
+HARNESS_LIVE) is a Gemini Live agent that only speaks and listens and relays every utterance to the
+harness (`agents/voice/live_relay.py`, `docs/voice.md`). The outbound campaign agents still use the
+older runtime until W10.
 
 **What a specialist knows.** Four kinds of data, each versioned and pinned by the agent
 version that was released with it, so a change reaches callers only through a new version, an

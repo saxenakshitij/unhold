@@ -18,6 +18,30 @@ def _int(name: str, default: int) -> int:
     return int(raw) if raw else default
 
 
+def _dotenv(name: str) -> str | None:
+    """A value from the project's .env file. (This module is usually imported before
+    ``agents.config`` loads the file into the environment, so a setting that must honour .env
+    reads it here; a variable already in the environment always wins.)"""
+    try:
+        from dotenv import dotenv_values
+
+        return dotenv_values(BASE_DIR / ".env").get(name)
+    except Exception:                   # no python-dotenv, no file: the default applies
+        return None
+
+
+def _flag(name: str, default: bool) -> bool:
+    """A true/false setting: 0, false, no and off (any case) are false; anything else set is true.
+    The environment wins over the project's .env file."""
+    raw = os.getenv(name)
+    if raw is None:
+        raw = _dotenv(name)
+    raw = (raw or "").strip().lower()
+    if not raw:
+        return default
+    return raw not in ("0", "false", "no", "off")
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Unhold Credit Management System"
@@ -70,6 +94,15 @@ class Settings:
     #: Transcripts, tool-call traces and spans older than this are purged; session
     #: summaries, voice actions and CMS records are kept. Confirm with compliance.
     transcript_retention_days: int = _int("CMS_TRANSCRIPT_RETENTION_DAYS", 90)
+
+    #: Whether a caller must identify themselves (date of birth, father's name or card last four
+    #: on the voice harness; the randomized security questions on outbound live calls). The secure
+    #: default is TRUE. With ``CMS_REQUIRE_CALLER_VERIFICATION=0`` nobody is ever asked: the harness
+    #: marks each call verified (method NOT_REQUIRED) for the one account the call is bound to, the
+    #: coordinator prompt does not mention verification, and the legacy live KBA is skipped. The
+    #: call stays bound to its one account, and every change still needs the caller's yes after a
+    #: read-back. (The one-time code for an e-mail change is not identification and stays.)
+    require_caller_verification: bool = _flag("CMS_REQUIRE_CALLER_VERIFICATION", True)
 
     #: Caller verification (DOB plus card or mobile last four).
     verification_max_attempts: int = _int("CMS_VERIFY_MAX_ATTEMPTS", 3)

@@ -167,14 +167,31 @@ def test_live_voice_websocket_bridge(client, session, account):
         ws.send_json({"type": "close"})
 
 
-def test_inbound_live_voice_is_refused_until_the_voice_layer_exists(client, session, account):
+def test_inbound_live_voice_starts_on_the_relay_and_unknown_modes_are_refused(
+        client, voice_world):
+    """An inbound live call is served (Gemini Live relay over the harness), on the harness's own
+    session under the coordinator; a mode nobody knows is refused with 4409 before accepting."""
     import pytest
     from starlette.websockets import WebSocketDisconnect
 
-    acc_id = account["account"].account_id
-    session.commit()
+    from cms.core.db import session_scope
+    from cms.models import VoiceAgent, VoiceSession
+
+    acc_id = voice_world.acc
+    for mode in ("INBOUND", "HARNESS_LIVE"):
+        with client.websocket_connect(f"/api/cms/v1/unhold/live/{acc_id}?mode={mode}") as ws:
+            hello = ws.receive_json()
+            assert hello["type"] == "session" and hello["mode"] == "INBOUND"
+            assert hello["session_id"] and hello["account_id"] == acc_id
+            ws.send_json({"type": "close"})
+        with session_scope() as db:
+            row = db.get(VoiceSession, hello["session_id"])
+            agent = db.get(VoiceAgent, row.agent_id)
+            assert agent.agent_code == "coordinator" and row.direction == "INBOUND"
+            assert row.account_id == acc_id and row.state == "GREETING"
+
     with pytest.raises(WebSocketDisconnect) as exc:
-        with client.websocket_connect(f"/api/cms/v1/unhold/live/{acc_id}?mode=INBOUND"):
+        with client.websocket_connect(f"/api/cms/v1/unhold/live/{acc_id}?mode=NO_SUCH_AGENT"):
             pass
     assert exc.value.code == 4409
 

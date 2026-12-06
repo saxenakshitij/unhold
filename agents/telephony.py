@@ -415,7 +415,7 @@ async def run_twilio_media_stream(websocket: WebSocket) -> None:
                             pcm16k = ulaw_8k_to_pcm16_16k(ulaw)
                             if pcm16k:
                                 if recorder is not None:
-                                    recorder.append_pcm16(pcm16k, sample_rate=16000)
+                                    recorder.append_pcm16(pcm16k, sample_rate=16000, track="caller")
                                 active_queue[0].send_realtime(
                                     types.Blob(data=pcm16k, mime_type="audio/pcm;rate=16000")
                                 )
@@ -476,7 +476,7 @@ async def run_twilio_media_stream(websocket: WebSocket) -> None:
                             for part in event.content.parts:
                                 if getattr(part, "inline_data", None) and part.inline_data.data and stream_sid:
                                     if recorder is not None:
-                                        recorder.append_pcm16(part.inline_data.data, sample_rate=24000)
+                                        recorder.append_pcm16(part.inline_data.data, sample_rate=24000, track="agent")
                                     ulaw8k = pcm16_24k_to_ulaw_8k(part.inline_data.data)
                                     if ulaw8k:
                                         await websocket.send_json({

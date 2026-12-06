@@ -77,12 +77,24 @@ _SCRIPTS = (  # Unicode block -> language (Devanagari is split further below)
     ((0x0C00, 0x0C7F), "te"),
     ((0x0C80, 0x0CFF), "kn"),
 )
-# Marathi stems match the start of a word; Haryanvi markers match whole words
-# (so the Hindi "सैलरी" is not read as Haryanvi "सै").
+# Marathi stems match the start of a word; Haryanvi & Punjabi (Devanagari STT)
+# markers split languages that Gemini Live may transcribe in Devanagari script.
 _MARATHI = ("आहे", "नाही", "मला", "तुम्ही", "माझ", "तुमच", "करायच", "पाहिजे",
             "झाल", "कधी", "किती", "कसं", "नको")
 _HARYANVI = ("सै", "कोनी", "थारा", "थारी", "थारे", "म्हारा", "म्हारी", "म्हारे", "म्हैं",
              "किसा", "करया", "बेरा")
+_PUNJABI_DEVA = (
+    "तुसी", "तुसीं", "तुस्सी", "तुहाडा", "तुहाडी", "तुहाडे", "मैनूं", "मैनु",
+    "सानूं", "सानु", "तैनूं", "दस्सो", "दस्स", "किदां", "किद्दां", "किवें",
+    "किथे", "कित्थे", "हैगा", "हैगी", "हैगे", "सीगा", "सीगी", "होया",
+    "चाहिदा", "चाहिदी", "हांजी", "पाजी", "वीरजी", "चंगा", "वधिया", "वदिया",
+    "साडा", "साडी", "साडे", "ओहदा", "एहदा", "पंजाबी", "अकाल", "विच", "नाल",
+    "होर", "गल", "पेंदा", "लैणा", "देणा", "आउंदा", "जांदा", "करदा", "करदी",
+)
+_PUNJABI_DEVA_PHRASES = (
+    "सत् श्री अकाल", "सत श्री अकाल", "सत्त श्री अकाल",
+    "की हाल", "कोई गल नहीं", "कोई गल नी", "बिल्कुल जी",
+)
 _DEVANAGARI_WORD = re.compile(r"[\u0900-\u097F]+")
 # Romanised marker words; two different ones are needed. Words that are also
 # English banking terms (Telugu "emi" = "what", but EMI) are left out.
@@ -90,8 +102,10 @@ _ROMAN = {
     "hinglish": ("kya", "hai", "hain", "nahi", "nahin", "mera", "meri", "mere", "aap", "aapka",
                  "kaise", "kab", "kitna", "kitne", "chahiye", "karna", "karo", "haan", "mujhe",
                  "paise", "kyun", "abhi", "batao", "bataiye", "theek"),
-    "pa": ("tusi", "tusin", "tuhada", "tuhadi", "kiddan", "mainu", "sanu", "haanji", "karna ji",
-           "dasso", "ki haal"),
+    "pa": ("tusi", "tusin", "tussi", "tuhada", "tuhadi", "tuhade", "kiddan", "kivein", "kiven",
+           "kithe", "mainu", "sanu", "tainu", "haanji", "hanji", "karna ji", "dasso", "dass",
+           "ki haal", "sat sri akal", "haiga", "haigi", "chahida", "chahidi", "paaji", "veerji",
+           "vadiya", "changa", "punjabi", "sada", "sadi", "koi gal"),
     "bgc": ("thara", "thari", "mhara", "mhari", "koni", "bera", "ram ram"),
     "mr": ("mala", "tumhi", "aahe", "aahet", "pahije", "majha", "majhe", "tumcha", "kay zala"),
     "bn": ("ami", "tumi", "apni", "apnar", "kemon", "korbo", "korte", "taka", "bolun", "achhe"),
@@ -113,13 +127,23 @@ def detect(text: str | None) -> str | None:
             if lo <= cp <= hi:
                 counts[code] = counts.get(code, 0) + 1
                 break
+    # Explicit non-Devanagari Indian scripts (Gurmukhi, Bengali, Tamil, Telugu, Kannada)
+    # are unambiguous even when mixed with Devanagari STT artifacts.
+    for distinct in ("pa", "bn", "ta", "te", "kn"):
+        if counts.get(distinct, 0) >= 2:
+            return distinct
     if counts:
         code = max(counts, key=counts.get)
         if counts[code] >= 2:
             if code == "hi":
                 words = _DEVANAGARI_WORD.findall(text)
+                punjabi = sum(1 for w in words if w in _PUNJABI_DEVA) + sum(
+                    2 for p in _PUNJABI_DEVA_PHRASES if p in text
+                )
                 marathi = sum(1 for w in words if w.startswith(_MARATHI))
                 haryanvi = sum(1 for w in words if w in _HARYANVI) + text.count("राम राम")
+                if punjabi >= 1 and punjabi >= marathi and punjabi >= haryanvi:
+                    return "pa"
                 if haryanvi and haryanvi >= marathi:
                     return "bgc"
                 if marathi >= 2 or (marathi and "है" not in text and "हैं" not in text):

@@ -978,7 +978,7 @@ async def run_live_voice_session(
                         break
                     if mtype == "audio" and msg.get("data"):
                         pcm = base64.b64decode(msg["data"])
-                        recorder.append_pcm16(pcm, sample_rate=16000)
+                        recorder.append_pcm16(pcm, sample_rate=16000, track="caller")
                         active_queue[0].send_realtime(
                             types.Blob(data=pcm, mime_type="audio/pcm;rate=16000")
                         )
@@ -1109,7 +1109,11 @@ async def run_live_voice_session(
                             for part in event.content.parts:
                                 if getattr(part, "inline_data", None) and part.inline_data.data:
                                     mime = part.inline_data.mime_type or "audio/pcm;rate=24000"
-                                    recorder.append_pcm16(part.inline_data.data, sample_rate=parse_pcm_rate(mime, 24000))
+                                    recorder.append_pcm16(
+                                        part.inline_data.data,
+                                        sample_rate=parse_pcm_rate(mime, 24000),
+                                        track="agent",
+                                    )
                                     if not await _ws_send({
                                         "type": "audio",
                                         "data": base64.b64encode(part.inline_data.data).decode("ascii"),

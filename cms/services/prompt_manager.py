@@ -149,15 +149,36 @@ def _policy_selection(session: Session, owned: set[str], program_id: str, as_of:
     return chosen
 
 
+def supported_codes(session: Session, agent_code: str) -> set[str]:
+    """The codes this agent's ACTIVE version has a published, pinned spec for."""
+    version = session.scalar(
+        select(AgentVersion).join(VoiceAgent, VoiceAgent.voice_agent_id == AgentVersion.voice_agent_id)
+        .where(VoiceAgent.agent_code == agent_code, AgentVersion.status == "ACTIVE"))
+    pins = ((version.config if version else {}) or {}).get("specs") or {}
+    out: set[str] = set()
+    for code, digest in pins.items():
+        if session.scalar(select(RequestSpec.code).where(
+                RequestSpec.code == code, RequestSpec.content_hash == digest)) is not None:
+            out.add(code)
+    return out
+
+
 def routing_table(session: Session, direction: str, exclude: str) -> dict[str, list[str]]:
     """agent -> the catalogue codes it owns, from the ACTIVE versions. The coordinator is
-    told these as its vocabulary, so a code added to an agent reaches it with no prompt edit."""
+    told these as its vocabulary, so a code added to an agent reaches it with no prompt edit.
+    Fail closed: for an agent whose specs are required, a code without a pinned spec is not offered."""
     table: dict[str, list[str]] = {}
     for code, agents in code_owners(session, direction=direction).items():
         for agent in agents:
             if agent != exclude:
                 table.setdefault(agent, []).append(code)
-    return {agent: sorted(codes) for agent, codes in sorted(table.items())}
+    for agent in list(table):
+        if request_specs.spec_required(agent):
+            ok = supported_codes(session, agent)
+            table[agent] = [c for c in table[agent] if c in ok]
+        # a route group is one line for the coordinator: its lead; the specialist picks the member
+        table[agent] = [c for c in table[agent] if c not in request_specs.group_followers()]
+    return {agent: sorted(codes) for agent, codes in sorted(table.items()) if codes}
 
 
 def route_hints(session: Session, direction: str, exclude: str) -> dict[str, str]:
@@ -394,7 +415,11 @@ def assemble(session: Session, *, agent_code: str, account_id: str,
                           + "\n".join(_spec_index(c, specs.get(c)) for c in sorted(owned))))
             focus = specs.get((task_ref or "").upper())
             if focus is not None:
-                built.append(("THE REQUEST YOU ARE WORKING ON", request_specs.render_full(focus)))
+                group = [specs[c] for c in request_specs.group_of(focus.code) if c in specs]
+                built.append(("THE REQUEST YOU ARE WORKING ON" if len(group) <= 1 else
+                              "THE REQUESTS THIS TASK COULD BE (choose the one the caller asked for)",
+                              "\n\n".join(request_specs.render_full(g) for g in group) if len(group) > 1
+                              else request_specs.render_full(focus)))
         built.append(("PROGRAM POLICIES", "\n".join(policy_block)))
         if routing:
             built.append(("REQUEST CODES", "Use only these codes in intents; the system picks "

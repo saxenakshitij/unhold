@@ -48,3 +48,5 @@ INCORRECT_CHARGE: Galat charge ki shikayat
 PAYMENT_NOT_REFLECTED: Payment na dikhne ki shikayat
 SERVICE_QUALITY: Service ki shikayat
 UNRECOGNISED_AUTHORISATION: Anjaan transaction ki report
+TEMP_CARD_BLOCK_UNBLOCK_BLOCK: Card pause kiya gaya
+TEMP_CARD_BLOCK_UNBLOCK_UNBLOCK: Card dobara on kiya gaya

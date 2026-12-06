@@ -1,6 +1,7 @@
 code: CHANNEL_LIMIT_SET
 kind: request
 version: 1
+route_group: channel_controls
 route_hint: set the per-transaction and daily limits of a channel; access stays as it is
 intent: Set the per-transaction and daily limit for one payment channel.
 journeys:

@@ -58,6 +58,8 @@ def main() -> int:
         selected = [c for c in selected if c.key == args.case]
     if args.language:
         selected = [c for c in selected if c.language == args.language]
+    if args.engine == "live":                      # failure injection only makes sense on the scripted model
+        selected = [c for c in selected if "scripted_only" not in c.tags]
     if not selected:
         print("no cases selected", file=sys.stderr)
         return 2

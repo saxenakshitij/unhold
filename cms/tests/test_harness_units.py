@@ -463,3 +463,18 @@ def test_a_request_about_limits_is_not_an_on_or_off(text):
     from agents.harness.lexicon import mentions_on_off
 
     assert not mentions_on_off(text), text
+
+
+@pytest.mark.parametrize("mode,word", [("en-IN", "turned back on"), ("hi-IN", "फिर से चालू"),
+                                       ("hinglish", "dobara on")])
+def test_an_unblock_is_reported_as_an_unblock_not_a_block(mode, word):
+    from agents.harness.orchestrator import _outcome_sentence
+    from agents.harness.readback import variant_suffix
+
+    assert variant_suffix("TEMP_CARD_BLOCK_UNBLOCK", {"action": "UNBLOCK"}) == "UNBLOCK"
+    assert variant_suffix("TEMP_CARD_BLOCK_UNBLOCK", {"action": "BLOCK"}) == "BLOCK"
+    assert variant_suffix("CARD_BLOCK", {}) == ""
+    facts = {"code": "TEMP_CARD_BLOCK_UNBLOCK", "variant": "UNBLOCK", "number": "10000000000001",
+             "status": "RESOLVED"}
+    assert word in _outcome_sentence(facts, mode)
+    assert word not in _outcome_sentence({**facts, "variant": "BLOCK"}, mode)

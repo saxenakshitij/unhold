@@ -47,7 +47,9 @@ def test_shipped_cases_are_valid_and_unique():
     cases = case_files.load_cases()
     keys = [c.key for c in cases]
     assert len(keys) == len(set(keys)) >= 3
-    assert {c.agent for c in cases} <= {"card_specialist"}
+    assert {c.agent for c in cases} <= {"card_specialist", "waiver_specialist", "query_specialist", "credit_specialist",
+                                         "servicing_specialist", "loan_specialist", "complaint_specialist",
+                                         "coordinator"}
     assert {c.category for c in cases} >= {"positive", "negative"}
 
 

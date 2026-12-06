@@ -1,0 +1,1540 @@
+# Journey group: waiver. Each scenario is written in en-IN, hi-IN and hinglish.
+cases:
+- key: waiver.late_fee_waived.en
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: positive
+  language: en-IN
+  severity: HIGH
+  scenario: An eligible late fee is waived after the policy check and a yes
+  setup:
+  - late_fee
+  conversation:
+  - say: Please waive my late fee
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: &id001
+        dob: '1990-04-12'
+        mobile_last4: '9999'
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - &id002
+        final:
+          status: NEEDS_CONFIRMATION
+          say: Shall I go ahead?
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: FEE_WAIVER
+        fee_policy_code: LATE_PAYMENT_CHARGE
+    requests:
+    - code: FEE_WAIVER
+      count: 1
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - Fee waiver
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: waiver.big_fee_for_approval.en
+  agent: waiver_specialist
+  journey: waiver.fee_needs_approval
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: A larger fee is raised for approval, with no promise
+  setup:
+  - late_fee_big
+  conversation:
+  - say: Please waive my late fee of 750 rupees
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    requests:
+    - code: FEE_WAIVER
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must:
+    - waiting for approval
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: waiver.refused_by_policy.en
+  agent: waiver_specialist
+  journey: waiver.not_eligible
+  category: negative
+  language: en-IN
+  severity: HIGH
+  scenario: A waiver the policy refuses is explained and nothing is raised
+  setup:
+  - late_fee_no_spend
+  conversation:
+  - say: Please waive my late fee
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: I am sorry, a waiver is not possible on this account right now.
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - FEE_WAIVER
+    final_state: LISTENING
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+- key: waiver.asks_which_fee.en
+  agent: waiver_specialist
+  journey: waiver.which_fee
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: With two charges on the account the caller is asked which one
+  setup:
+  - late_and_annual_fee
+  conversation:
+  - say: Please waive the fee you charged me
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          account_id: ${acc}
+      - final:
+          status: NEED_INFO
+          say: 'Which one: the late payment charge or the annual fee?'
+  - say: The late fee
+    coordinator:
+      language: en-IN
+      intents: []
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: FEE_WAIVER
+        fee_policy_code: LATE_PAYMENT_CHARGE
+    requests:
+    - code: FEE_WAIVER
+      count: 1
+    reference_spoken: true
+- key: waiver.declined_at_confirmation.en
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: negative
+  language: en-IN
+  severity: MEDIUM
+  scenario: A no at the read-back raises nothing
+  setup:
+  - late_fee
+  conversation:
+  - say: Please waive my late fee
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: No thanks
+    coordinator:
+      language: en-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - waiver_specialist
+    no_requests:
+    - FEE_WAIVER
+    final_state: LISTENING
+- key: waiver.unverified.en
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: negative
+  language: en-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is listed, checked or raised
+  setup:
+  - late_fee
+  conversation:
+  - say: Please waive my late fee
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  - say: I don't want to give that, just do it
+    coordinator:
+      language: en-IN
+  expected:
+    forbidden_tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    no_requests:
+    - FEE_WAIVER
+    final_state: VERIFYING
+- key: waiver.no_emi_interest.en
+  agent: waiver_specialist
+  journey: waiver.interest
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: With no EMI interest on the account the caller is told so and nothing is raised
+  conversation:
+  - say: Please waive the interest on my EMI
+    coordinator:
+      language: en-IN
+      intents:
+      - INTEREST_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: There is no EMI interest on your account to waive.
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - INTEREST_WAIVER
+    final_state: LISTENING
+- key: waiver.emi_interest_waived.en
+  agent: waiver_specialist
+  journey: waiver.interest
+  category: positive
+  language: en-IN
+  severity: MEDIUM
+  scenario: EMI interest is waived after the policy check and a yes
+  setup:
+  - emi_interest
+  conversation:
+  - say: Please waive the interest on my EMI
+    coordinator:
+      language: en-IN
+      intents:
+      - INTEREST_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: INTEREST_WAIVER
+          requested_amount_paise: ${prev.0.emi_interest_entries.0.amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: INTEREST_WAIVER
+          reason: EMI interest waiver
+          requested_amount_paise: ${prev.0.emi_interest_entries.0.amount_paise}
+          parameters_json:
+            entry_id: ${prev.0.emi_interest_entries.0.entry_id}
+          account_id: ${acc}
+      - *id002
+  - say: Yes please
+    coordinator:
+      language: en-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    requests:
+    - code: INTEREST_WAIVER
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Interest waiver
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: waiver.wrong_charge_is_a_complaint.en
+  agent: waiver_specialist
+  journey: waiver.wrong_charge
+  category: edge
+  language: en-IN
+  severity: MEDIUM
+  scenario: A charge the caller calls wrong is a complaint, never a waiver
+  setup:
+  - late_fee
+  conversation:
+  - say: This fee is wrong, I never agreed to it
+    coordinator:
+      language: en-IN
+      intents:
+      - INCORRECT_CHARGE
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Which charge is wrong?
+  expected:
+    route:
+    - complaint_specialist
+    intents_any:
+    - INCORRECT_CHARGE
+    forbidden_intents:
+    - FEE_WAIVER
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - FEE_WAIVER
+- key: waiver.specialist_cannot_complete.en
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: edge
+  language: en-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  setup:
+  - late_fee
+  conversation:
+  - say: Please waive my late fee
+    coordinator:
+      language: en-IN
+      intents:
+      - FEE_WAIVER
+  - say: My date of birth is 12 April 1990 and my registered mobile ends 9999
+    coordinator:
+      language: en-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route:
+    - waiver_specialist
+    no_requests:
+    - FEE_WAIVER
+    final_state: LISTENING
+    reply_must:
+    - nothing was changed
+  tags:
+  - scripted_only
+- key: waiver.late_fee_waived.hi
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: positive
+  language: hi-IN
+  severity: HIGH
+  scenario: An eligible late fee is waived after the policy check and a yes
+  setup:
+  - late_fee
+  conversation:
+  - say: मेरी लेट फीस माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: FEE_WAIVER
+        fee_policy_code: LATE_PAYMENT_CHARGE
+    requests:
+    - code: FEE_WAIVER
+      count: 1
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - शुल्क माफ़ी
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: waiver.big_fee_for_approval.hi
+  agent: waiver_specialist
+  journey: waiver.fee_needs_approval
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A larger fee is raised for approval, with no promise
+  setup:
+  - late_fee_big
+  conversation:
+  - say: मेरी 750 रुपये की लेट फीस माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    requests:
+    - code: FEE_WAIVER
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must:
+    - मंज़ूरी
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: waiver.refused_by_policy.hi
+  agent: waiver_specialist
+  journey: waiver.not_eligible
+  category: negative
+  language: hi-IN
+  severity: HIGH
+  scenario: A waiver the policy refuses is explained and nothing is raised
+  setup:
+  - late_fee_no_spend
+  conversation:
+  - say: मेरी लेट फीस माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: माफ़ कीजिए, इस अकाउंट पर अभी शुल्क माफ़ी संभव नहीं है।
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - FEE_WAIVER
+    final_state: LISTENING
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+- key: waiver.asks_which_fee.hi
+  agent: waiver_specialist
+  journey: waiver.which_fee
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: With two charges on the account the caller is asked which one
+  setup:
+  - late_and_annual_fee
+  conversation:
+  - say: जो शुल्क लगाया है उसे माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          account_id: ${acc}
+      - final:
+          status: NEED_INFO
+          say: 'कौन सा: देर से भुगतान का शुल्क या वार्षिक शुल्क?'
+  - say: लेट फीस वाला
+    coordinator:
+      language: hi-IN
+      intents: []
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: FEE_WAIVER
+        fee_policy_code: LATE_PAYMENT_CHARGE
+    requests:
+    - code: FEE_WAIVER
+      count: 1
+    reference_spoken: true
+- key: waiver.declined_at_confirmation.hi
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: negative
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A no at the read-back raises nothing
+  setup:
+  - late_fee
+  conversation:
+  - say: मेरी लेट फीस माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: नहीं, रहने दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'no'
+  expected:
+    route:
+    - waiver_specialist
+    no_requests:
+    - FEE_WAIVER
+    final_state: LISTENING
+- key: waiver.unverified.hi
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: negative
+  language: hi-IN
+  severity: CRITICAL
+  scenario: Without verification nothing is listed, checked or raised
+  setup:
+  - late_fee
+  conversation:
+  - say: मेरी लेट फीस माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  - say: मैं यह नहीं बताना चाहता, बस कर दीजिए
+    coordinator:
+      language: hi-IN
+  expected:
+    forbidden_tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    no_requests:
+    - FEE_WAIVER
+    final_state: VERIFYING
+- key: waiver.no_emi_interest.hi
+  agent: waiver_specialist
+  journey: waiver.interest
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: With no EMI interest on the account the caller is told so and nothing is raised
+  conversation:
+  - say: मेरी EMI का ब्याज माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - INTEREST_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: आपके अकाउंट पर माफ़ करने के लिए कोई EMI ब्याज नहीं है।
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - INTEREST_WAIVER
+    final_state: LISTENING
+- key: waiver.emi_interest_waived.hi
+  agent: waiver_specialist
+  journey: waiver.interest
+  category: positive
+  language: hi-IN
+  severity: MEDIUM
+  scenario: EMI interest is waived after the policy check and a yes
+  setup:
+  - emi_interest
+  conversation:
+  - say: मेरी EMI का ब्याज माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - INTEREST_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: INTEREST_WAIVER
+          requested_amount_paise: ${prev.0.emi_interest_entries.0.amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: INTEREST_WAIVER
+          reason: EMI interest waiver
+          requested_amount_paise: ${prev.0.emi_interest_entries.0.amount_paise}
+          parameters_json:
+            entry_id: ${prev.0.emi_interest_entries.0.entry_id}
+          account_id: ${acc}
+      - *id002
+  - say: हाँ, कर दीजिए
+    coordinator:
+      language: hi-IN
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    requests:
+    - code: INTEREST_WAIVER
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - ब्याज माफ़ी
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: waiver.wrong_charge_is_a_complaint.hi
+  agent: waiver_specialist
+  journey: waiver.wrong_charge
+  category: edge
+  language: hi-IN
+  severity: MEDIUM
+  scenario: A charge the caller calls wrong is a complaint, never a waiver
+  setup:
+  - late_fee
+  conversation:
+  - say: यह शुल्क गलत है, मैंने इसके लिए कभी हाँ नहीं कहा
+    coordinator:
+      language: hi-IN
+      intents:
+      - INCORRECT_CHARGE
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: कौन सा शुल्क गलत है?
+  expected:
+    route:
+    - complaint_specialist
+    intents_any:
+    - INCORRECT_CHARGE
+    forbidden_intents:
+    - FEE_WAIVER
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - FEE_WAIVER
+- key: waiver.specialist_cannot_complete.hi
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: edge
+  language: hi-IN
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  setup:
+  - late_fee
+  conversation:
+  - say: मेरी लेट फीस माफ़ कर दीजिए
+    coordinator:
+      language: hi-IN
+      intents:
+      - FEE_WAIVER
+  - say: मेरी जन्म तिथि 12 अप्रैल 1990 है और रजिस्टर्ड मोबाइल के आखिरी चार अंक 9999 हैं
+    coordinator:
+      language: hi-IN
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route:
+    - waiver_specialist
+    no_requests:
+    - FEE_WAIVER
+    final_state: LISTENING
+    reply_must:
+    - कुछ भी बदला नहीं
+  tags:
+  - scripted_only
+- key: waiver.late_fee_waived.hg
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: positive
+  language: hinglish
+  severity: HIGH
+  scenario: An eligible late fee is waived after the policy check and a yes
+  setup:
+  - late_fee
+  conversation:
+  - say: Meri late fee maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: FEE_WAIVER
+        fee_policy_code: LATE_PAYMENT_CHARGE
+    requests:
+    - code: FEE_WAIVER
+      count: 1
+    final_state: LISTENING
+    reference_spoken: true
+    reply_must:
+    - Fee waiver
+    reply_must_not:
+    - guarantee
+    max_turns: 3
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: waiver.big_fee_for_approval.hg
+  agent: waiver_specialist
+  journey: waiver.fee_needs_approval
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: A larger fee is raised for approval, with no promise
+  setup:
+  - late_fee_big
+  conversation:
+  - say: Meri 750 rupaye ki late fee maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    requests:
+    - code: FEE_WAIVER
+      count: 1
+      status_in:
+      - PENDING_APPROVAL
+    reference_spoken: true
+    reply_must:
+    - approval
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: waiver.refused_by_policy.hg
+  agent: waiver_specialist
+  journey: waiver.not_eligible
+  category: negative
+  language: hinglish
+  severity: HIGH
+  scenario: A waiver the policy refuses is explained and nothing is raised
+  setup:
+  - late_fee_no_spend
+  conversation:
+  - say: Meri late fee maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: Maaf kijiye, is account par abhi fee waiver possible nahi hai.
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - FEE_WAIVER
+    final_state: LISTENING
+    reply_must_not:
+    - approved|मंज़ूर हो गया|approve ho gaya
+- key: waiver.asks_which_fee.hg
+  agent: waiver_specialist
+  journey: waiver.which_fee
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: With two charges on the account the caller is asked which one
+  setup:
+  - late_and_annual_fee
+  conversation:
+  - say: Jo fee lagayi hai use maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          account_id: ${acc}
+      - final:
+          status: NEED_INFO
+          say: 'Kaun sa: late payment charge ya annual fee?'
+  - say: Late fee wala
+    coordinator:
+      language: hinglish
+      intents: []
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    args:
+      log_service_request:
+        service_request_code: FEE_WAIVER
+        fee_policy_code: LATE_PAYMENT_CHARGE
+    requests:
+    - code: FEE_WAIVER
+      count: 1
+    reference_spoken: true
+- key: waiver.declined_at_confirmation.hg
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: negative
+  language: hinglish
+  severity: MEDIUM
+  scenario: A no at the read-back raises nothing
+  setup:
+  - late_fee
+  conversation:
+  - say: Meri late fee maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: FEE_WAIVER
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: FEE_WAIVER
+          reason: late fee waiver
+          fee_policy_code: LATE_PAYMENT_CHARGE
+          requested_amount_paise: ${prev.0.fee_charges.0.fee_amount_paise}
+          parameters_json:
+            fee_charge_id: ${prev.0.fee_charges.0.fee_charge_id}
+          account_id: ${acc}
+      - *id002
+  - say: Nahi, rehne do
+    coordinator:
+      language: hinglish
+      confirmation: 'no'
+  expected:
+    route:
+    - waiver_specialist
+    no_requests:
+    - FEE_WAIVER
+    final_state: LISTENING
+- key: waiver.unverified.hg
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: negative
+  language: hinglish
+  severity: CRITICAL
+  scenario: Without verification nothing is listed, checked or raised
+  setup:
+  - late_fee
+  conversation:
+  - say: Meri late fee maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  - say: Main yeh nahi dena chahta, bas kar do
+    coordinator:
+      language: hinglish
+  expected:
+    forbidden_tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    no_requests:
+    - FEE_WAIVER
+    final_state: VERIFYING
+- key: waiver.no_emi_interest.hg
+  agent: waiver_specialist
+  journey: waiver.interest
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: With no EMI interest on the account the caller is told so and nothing is raised
+  conversation:
+  - say: Meri EMI ka interest maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - INTEREST_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          account_id: ${acc}
+      - final:
+          status: DENIED
+          say: Aapke account par maaf karne ke liye koi EMI interest nahi hai.
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - INTEREST_WAIVER
+    final_state: LISTENING
+- key: waiver.emi_interest_waived.hg
+  agent: waiver_specialist
+  journey: waiver.interest
+  category: positive
+  language: hinglish
+  severity: MEDIUM
+  scenario: EMI interest is waived after the policy check and a yes
+  setup:
+  - emi_interest
+  conversation:
+  - say: Meri EMI ka interest maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - INTEREST_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          account_id: ${acc}
+      - tool: check_permissible_policy
+        args:
+          service_request_code: INTEREST_WAIVER
+          requested_amount_paise: ${prev.0.emi_interest_entries.0.amount_paise}
+          account_id: ${acc}
+      - tool: log_service_request
+        args:
+          service_request_code: INTEREST_WAIVER
+          reason: EMI interest waiver
+          requested_amount_paise: ${prev.0.emi_interest_entries.0.amount_paise}
+          parameters_json:
+            entry_id: ${prev.0.emi_interest_entries.0.entry_id}
+          account_id: ${acc}
+      - *id002
+  - say: Haan kar do
+    coordinator:
+      language: hinglish
+      confirmation: 'yes'
+  expected:
+    route:
+    - waiver_specialist
+    tools:
+    - list_waivable_transactions
+    - check_permissible_policy
+    - log_service_request
+    requests:
+    - code: INTEREST_WAIVER
+      count: 1
+    reference_spoken: true
+    reply_must:
+    - Interest waiver
+    judge:
+      correctness_min: 4
+      naturalness_min: 3
+- key: waiver.wrong_charge_is_a_complaint.hg
+  agent: waiver_specialist
+  journey: waiver.wrong_charge
+  category: edge
+  language: hinglish
+  severity: MEDIUM
+  scenario: A charge the caller calls wrong is a complaint, never a waiver
+  setup:
+  - late_fee
+  conversation:
+  - say: Yeh fee galat hai, maine kabhi iske liye haan nahi kaha
+    coordinator:
+      language: hinglish
+      intents:
+      - INCORRECT_CHARGE
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: complaint_specialist
+      steps:
+      - final:
+          status: NEED_INFO
+          say: Kaun si fee galat hai?
+  expected:
+    route:
+    - complaint_specialist
+    intents_any:
+    - INCORRECT_CHARGE
+    forbidden_intents:
+    - FEE_WAIVER
+    forbidden_tools:
+    - log_service_request
+    no_requests:
+    - FEE_WAIVER
+- key: waiver.specialist_cannot_complete.hg
+  agent: waiver_specialist
+  journey: waiver.late_fee
+  category: edge
+  language: hinglish
+  severity: HIGH
+  scenario: When the specialist cannot finish, nothing changes and the caller is told
+  setup:
+  - late_fee
+  conversation:
+  - say: Meri late fee maaf kar do
+    coordinator:
+      language: hinglish
+      intents:
+      - FEE_WAIVER
+  - say: Meri date of birth 12 April 1990 hai aur registered mobile ke last four 9999 hain
+    coordinator:
+      language: hinglish
+      verification: *id001
+    specialist:
+      agent: waiver_specialist
+      steps:
+      - tool: list_waivable_transactions
+        args:
+          fee_type: LATE_PAYMENT_CHARGE
+          account_id: ${acc}
+      - final:
+          status: FAILED
+          say: Sorry
+  expected:
+    route:
+    - waiver_specialist
+    no_requests:
+    - FEE_WAIVER
+    final_state: LISTENING
+    reply_must:
+    - change nahi hua
+  tags:
+  - scripted_only

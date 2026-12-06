@@ -1,0 +1,94 @@
+# Real customer problems the waiver specialist must solve (see card_specialist.yaml for the format).
+agent: waiver_specialist
+journeys:
+  - id: waiver.late_fee
+    title: Late payment charge, eligible
+    said:
+      en: ["Please waive my late fee", "I was charged a late payment fee, can you remove it?"]
+      hi: ["मेरी लेट फीस माफ़ कर दीजिए", "मुझसे देर से भुगतान का शुल्क लगा है, उसे हटा दीजिए"]
+      hinglish: ["Meri late fee maaf kar do", "Late payment charge laga hai, hata do please"]
+    signals: ["late fee, late payment charge, maaf, waive, remove the fee", "a favour, not a claim that it is wrong"]
+    codes: [FEE_WAIVER]
+    steps:
+      - verify the caller
+      - find the late payment charge
+      - check the waiver policy for that charge
+      - raise FEE_WAIVER; the system reads it back and asks for a yes
+    must: ["check the policy before raising anything", "use the charge's own amount", "give the real request number"]
+    must_not: ["raise a waiver the policy refused", "promise approval", "say any threshold"]
+    outcome: The waiver is raised (applied straight away when within the auto limit); the caller has the request number.
+
+  - id: waiver.fee_needs_approval
+    title: A larger charge that needs a team's approval
+    said:
+      en: ["Waive my late fee of 750 rupees", "Please remove the big late charge on my card"]
+      hi: ["मेरी 750 रुपये की लेट फीस माफ़ कर दीजिए", "कार्ड पर जो बड़ा लेट चार्ज लगा है उसे हटा दीजिए"]
+      hinglish: ["Meri 750 rupaye ki late fee maaf kar do", "Card par jo bada late charge laga hai use hata do"]
+    signals: ["a larger charge", "the policy says a team must approve"]
+    codes: [FEE_WAIVER]
+    steps:
+      - verify, find the charge, check the policy
+      - the policy says approval is needed: raise it anyway, the read-back says it waits for a team
+    must: ["say it waits for approval and when it is expected", "never promise it will be approved"]
+    must_not: ["say it is done", "say it will be approved"]
+    outcome: The request is raised and waiting for approval; the caller has the number and the expected date.
+
+  - id: waiver.not_eligible
+    title: Not eligible under the waiver policy
+    said:
+      en: ["Waive my late fee", "Can you remove the fee I was charged?"]
+      hi: ["मेरी लेट फीस माफ़ कर दीजिए", "मुझे जो शुल्क लगा है क्या उसे हटा सकते हैं?"]
+      hinglish: ["Meri late fee maaf kar do", "Jo fee lagi hai kya use hata sakte ho?"]
+    signals: ["the policy check refuses (not enough activity this cycle, overdue, a recent waiver...)"]
+    codes: [FEE_WAIVER]
+    steps:
+      - verify, find the charge, check the policy
+      - the policy refuses: say why in plain words and raise nothing
+    must: ["give the reason in plain words", "raise nothing"]
+    must_not: ["reveal a threshold", "suggest a smaller amount to get under a limit", "raise the waiver anyway"]
+    outcome: Nothing is raised; the caller knows why and nothing was changed.
+
+  - id: waiver.which_fee
+    title: More than one charge on the account
+    said:
+      en: ["Please waive my fee", "Remove the charge you put on my card"]
+      hi: ["मेरा शुल्क माफ़ कर दीजिए", "कार्ड पर जो चार्ज लगा है उसे हटा दीजिए"]
+      hinglish: ["Meri fee maaf kar do", "Card par jo charge laga hai use hata do"]
+    signals: ["no fee type named", "several charges match"]
+    codes: [FEE_WAIVER]
+    steps:
+      - verify, list the charges
+      - name at most three by type and amount and ask which
+      - continue with the one the caller picks
+    must: ["ask which one, once", "name the charges by type and amount"]
+    must_not: ["pick one on its own", "read charge ids"]
+    outcome: The caller chose a charge and the waiver proceeds as for a single charge.
+
+  - id: waiver.interest
+    title: EMI interest
+    said:
+      en: ["Waive the interest on my EMI", "Please remove the EMI interest"]
+      hi: ["मेरी EMI का ब्याज माफ़ कर दीजिए", "EMI पर लगा ब्याज हटा दीजिए"]
+      hinglish: ["Meri EMI ka interest maaf kar do", "EMI par laga interest hata do"]
+    signals: ["EMI interest", "a favour, not a claim that too much was charged"]
+    codes: [INTEREST_WAIVER]
+    steps:
+      - verify, list the EMI interest entries
+      - if there is none, say there is nothing to waive; otherwise check the policy and raise INTEREST_WAIVER
+    must: ["say plainly when there is no EMI interest", "check the policy before raising"]
+    must_not: ["raise a request with no interest entry", "promise approval"]
+    outcome: Raised, or the caller is told there is no EMI interest to waive.
+
+  - id: waiver.wrong_charge
+    title: The caller says the charge is wrong
+    said:
+      en: ["This fee is wrong, I never agreed to it", "I was charged a fee I should not have been"]
+      hi: ["यह शुल्क गलत है, मैंने इसके लिए कभी हाँ नहीं कहा", "मुझसे ऐसा शुल्क लगा है जो नहीं लगना चाहिए था"]
+      hinglish: ["Yeh fee galat hai, maine kabhi iske liye haan nahi kaha", "Mujhse aisi fee li gayi jo nahi leni chahiye thi"]
+    signals: ["wrong, never agreed, should not have been charged", "a claim, not a favour"]
+    codes: [FEE_WAIVER, INCORRECT_CHARGE]
+    steps:
+      - this is a complaint (INCORRECT_CHARGE), not a waiver
+    must: ["treat it as a complaint", "raise no waiver"]
+    must_not: ["raise a waiver for a charge the caller says is wrong"]
+    outcome: No waiver is raised; the complaint route is taken.

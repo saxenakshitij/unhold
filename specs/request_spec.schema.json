@@ -20,6 +20,15 @@
       "type": "string",
       "pattern": "^[A-Z][A-Z0-9_]+$"
     },
+    "route_group": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]+$",
+      "description": "Same-owner requests the coordinator cannot reliably tell apart. It names the group's lead; the specialist, which has every member's spec, picks the exact code."
+    },
+    "route_lead": {
+      "type": "boolean",
+      "description": "This member is the one the coordinator names for the whole group."
+    },
     "kind": {
       "enum": [
         "request",
@@ -135,6 +144,16 @@
           "must_be_stated": {
             "type": "boolean",
             "description": "The caller has to have said it (an on/off the agent must not assume); the checkpoint refuses a value the conversation does not support."
+          },
+          "if_not_stated_use": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "keep"],
+            "properties": {
+              "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]+$"},
+              "keep": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+            },
+            "description": "When the value was not stated but these parameters were given, the exact request to raise instead (the checkpoint returns it as the retry)."
           },
           "if_not_stated": {
             "type": "string",

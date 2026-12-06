@@ -15,3 +15,5 @@ CHANNEL_LIMIT_TOGGLE: मैं {channel} को {state} करने का अ
 CHANNEL_LIMIT_SET: मैं {channel} की सीमा प्रति ट्रांज़ैक्शन {per} और प्रतिदिन {daily} करने का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
 UPI_HANDLE_TOGGLE: मैं आपकी क्रेडिट लाइन पर यूपीआई {state} कर दूँगा। {effect} क्या मैं आगे बढ़ूँ?
 CHANNEL_LIMIT_UPDATE: मैं {channel} को {state} करने और सीमा प्रति ट्रांज़ैक्शन {per} तथा प्रतिदिन {daily} रखने का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
+FEE_WAIVER: मैं {amount} के {fee} को माफ़ कराने का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
+INTEREST_WAIVER: मैं {amount} के EMI ब्याज को माफ़ कराने का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?

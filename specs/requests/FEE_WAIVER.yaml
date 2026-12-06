@@ -1,0 +1,130 @@
+code: FEE_WAIVER
+kind: request
+version: 1
+route_hint: take a fee or charge off the account as a favour (late fee, annual fee...), not a claim that it is wrong
+intent: Ask for a fee or charge on the account to be waived, after checking the program's waiver policy for that exact
+  charge.
+journeys:
+- waiver.late_fee
+- waiver.fee_needs_approval
+- waiver.not_eligible
+- waiver.which_fee
+- waiver.wrong_charge
+preconditions:
+  verification: required
+  policy_checks:
+  - disallow_current_delinquency
+  - max_historic_dpd
+  - min_cycle_txn_count
+  - min_cycle_txn_value_paise
+  - disallow_restrictive_block_code
+  - disallow_open_duplicate
+  - cooldown_days
+  - max_requests_count
+  account:
+  - the charge is on this account and is not already waived or already requested
+required:
+- field: fee_charge_id
+  type: record_id
+  source: tool:list_waivable_transactions
+  ask: Which charge do you mean? I can see the late payment charge and the annual fee.
+- field: amount
+  target: requested_amount_paise
+  type: paise
+  source: tool:list_waivable_transactions
+- field: fee_policy_code
+  target: fee_policy_code
+  type: enum
+  values:
+  - LATE_PAYMENT_CHARGE
+  - ANNUAL_MEMBERSHIP_FEE
+  - JOINING_FEE
+  - CONVENIENCE_FEE
+  - FOREIGN_CURRENCY_MARKUP
+  - FINANCIAL_CHARGE
+  - CARD_REPLACEMENT_FEE
+  - LOAN_PROCESSING_FEE
+  source: tool:list_waivable_transactions
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_charge
+  tool: list_waivable_transactions
+  do: List the charges, by fee type if the caller named one. If one matches, use it; if several, name at most three
+    by type and amount and ask which. The amount is fee_amount_paise, never total_paise (GST goes with the fee), and
+    say that amount. fee_policy_code is its fee type.
+- step: check_policy
+  tool: check_permissible_policy
+  do: Call check_permissible_policy for FEE_WAIVER with fee_policy_code, fee_charge_id and that amount. Act on the
+    decision. DENIED means finish with status DENIED and give the reason in plain words; do not log anything.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with FEE_WAIVER, fee_policy_code, the amount, parameters_json with the fee_charge_id,
+    and the reason in the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the waiver back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: the policy says the waiver is not allowed
+  then: refuse
+  note: Finish with status DENIED and give the reason in plain words. Never reveal thresholds, never suggest a smaller
+    amount to get under a limit.
+- when: the policy says it needs approval
+  then: proceed
+  note: Raise it as normal; the read-back and the outcome say it waits for a team. Never promise it will be approved.
+- when: several charges match
+  then: ask
+  note: Name at most three, by type and amount, and ask which.
+- when: the caller quotes a different amount than the charge
+  then: explain
+  note: The charge's own amount is what is waived; say so.
+- when: the caller says the charge is wrong or was never agreed to
+  then: explain
+  note: That is a complaint, not a favour. Say a complaint can be raised for it; do not raise a waiver.
+- when: the caller asks for only part of the charge
+  then: proceed
+  note: Only if they ask; use their amount and let the policy check decide.
+confirmation:
+  template: FEE_WAIVER
+  args:
+    fee:
+      field: fee_policy_code
+      render: term:fee
+    amount:
+      field: amount
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: FEE_WAIVER
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: A waiver within the auto limit is applied straight away; a larger one waits for a team and no promise is made.
+examples:
+  valid:
+  - parameters:
+      fee_charge_id: '{fee_charge_id}'
+      fee_policy_code: LATE_PAYMENT_CHARGE
+      amount: 10000
+    setup:
+    - late_fee
+  invalid:
+  - parameters:
+      fee_charge_id: fee_does_not_exist
+      fee_policy_code: LATE_PAYMENT_CHARGE
+      amount: 10000
+    setup:
+    - late_fee
+    error: NOT_FOUND

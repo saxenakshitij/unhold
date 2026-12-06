@@ -15,3 +15,5 @@ CHANNEL_LIMIT_TOGGLE: Main {channel} ko {state} karne ka request karunga. Kya ma
 CHANNEL_LIMIT_SET: Main {channel} ki limit per transaction {per} aur roz ki {daily} karne ka request karunga. {effect} Kya main aage badhoon?
 UPI_HANDLE_TOGGLE: Main aapki credit line par UPI {state} kar dunga. {effect} Kya main aage badhoon?
 CHANNEL_LIMIT_UPDATE: Main {channel} ko {state} karne aur limit per transaction {per} tatha roz ki {daily} rakhne ka request karunga. {effect} Kya main aage badhoon?
+FEE_WAIVER: Main {amount} ke {fee} ko maaf karwane ka request karunga. {effect} Kya main aage badhoon?
+INTEREST_WAIVER: Main {amount} ke EMI interest ko maaf karwane ka request karunga. {effect} Kya main aage badhoon?

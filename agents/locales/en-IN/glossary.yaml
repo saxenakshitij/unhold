@@ -21,3 +21,11 @@ channel_upi: UPI
 channel_atm: ATM withdrawals
 scope_domestic: domestic
 scope_international: international
+fee_late_payment_charge: late payment charge
+fee_annual_membership_fee: annual membership fee
+fee_joining_fee: joining fee
+fee_convenience_fee: convenience fee
+fee_foreign_currency_markup: foreign currency markup
+fee_financial_charge: finance charge
+fee_card_replacement_fee: card replacement fee
+fee_loan_processing_fee: loan processing fee

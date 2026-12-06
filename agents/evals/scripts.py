@@ -1,7 +1,7 @@
 """Turn the scripted-model description in a case (YAML) into harness ``Script`` objects.
 
 Placeholders in tool arguments are resolved when the call is made:
-``${acc}`` the account id, ``${card_id}`` the persona's card, ``${prev.0.cards.0.card_id}``
+``${acc}`` the account id, ``${card_id}`` the persona's card, ``${id.NAME}`` an id a setup created (``world.ids``), ``${prev.0.cards.0.card_id}``
 a value from the specialist's earlier tool results. A mapping given as ``parameters_json``
 is serialised for the tool.
 """
@@ -34,6 +34,8 @@ def _resolve(value: Any, world: EvalWorld, prev: list[Any]) -> Any:
                 return world.card_id
             if token.startswith("prev."):
                 return _dig(prev, token[5:].split("."))
+            if token.startswith("id.") and token[3:] in world.ids:       # an id a setup created
+                return world.ids[token[3:]]
             raise KeyError(f"unknown placeholder ${{{token}}}")
 
         if full:

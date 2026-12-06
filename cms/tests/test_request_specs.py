@@ -6,6 +6,7 @@ import json
 
 import pytest
 import yaml
+from sqlalchemy import select
 
 from cms.domain import request_specs as rs
 from cms.domain.catalogue import BY_CODE
@@ -118,7 +119,9 @@ def test_every_example_passes_or_fails_the_real_validation_as_stated(db_ready):
     from cms.services.service_requests import ServiceRequestService
 
     def fill(params, world):
-        return {k: (world.card_id if v == "{card_id}" else v) for k, v in params.items()}
+        known = {"card_id": world.card_id, **world.ids}
+        return {k: (known.get(v[1:-1], v) if isinstance(v, str) and v.startswith("{") and v.endswith("}")
+                    else v) for k, v in params.items()}
 
     def check(spec, example, expect_error):
         world = make_world(Persona(), example.get("setup"))
@@ -180,7 +183,8 @@ def test_a_version_pins_the_specs_of_the_codes_it_owns(session):
     card = svc.active("card_specialist")
     assert set(card.config["specs"]) == set(card.config["owns_codes"])           # every card code has a spec
     assert card.config["specs"]["CARD_BLOCK"] == rs.get("CARD_BLOCK").hash
-    assert svc.active("waiver_specialist").config["specs"] == {}
+    waiver = svc.active("waiver_specialist")
+    assert set(waiver.config["specs"]) == set(waiver.config["owns_codes"]) == {"FEE_WAIVER", "INTEREST_WAIVER"}
     assert drift_problems(session) == []
 
 
@@ -252,7 +256,7 @@ def test_the_prompt_reads_the_pinned_spec_even_after_the_file_changes(session, a
 
 def test_the_coverage_report_lists_codes_still_without_a_spec():
     missing = rs.coverage()
-    assert "CARD_BLOCK" not in missing and "FEE_WAIVER" in missing
+    assert "CARD_BLOCK" not in missing and "FEE_WAIVER" not in missing
     assert len(missing) == len(BY_CODE) - len(rs.load_all())
 
 
@@ -268,3 +272,35 @@ def test_route_hints_are_short_and_the_coordinator_keeps_headroom(session, accou
     out = assemble(session, agent_code="coordinator", account_id=account["account"].account_id)
     assert out.warnings == []
     assert out.token_estimate <= out.budget_tokens * 0.92, (out.token_estimate, out.budget_tokens)
+
+
+# ---- route groups and the exact retry ---------------------------------------------------
+def test_a_route_group_is_one_line_for_the_coordinator_and_all_members_for_the_specialist(session, account):
+    from cms.models import VoiceAgent
+    from cms.services import prompt_manager as pm
+
+    seed_voice_platform(session)
+    session.commit()
+    assert set(rs.group_of("CHANNEL_LIMIT_SET")) == {"CHANNEL_LIMIT_SET", "CHANNEL_LIMIT_TOGGLE",
+                                                     "CHANNEL_LIMIT_UPDATE"}
+    assert rs.group_followers() == {"CHANNEL_LIMIT_SET", "CHANNEL_LIMIT_TOGGLE"}
+    assert rs.group_of("CARD_BLOCK") == ["CARD_BLOCK"]
+    direction = session.scalar(select(VoiceAgent.direction).where(VoiceAgent.agent_code == "coordinator"))
+    card = pm.routing_table(session, direction, "coordinator")["card_specialist"]
+    assert "CHANNEL_LIMIT_UPDATE" in card
+    assert "CHANNEL_LIMIT_SET" not in card and "CHANNEL_LIMIT_TOGGLE" not in card
+    out = pm.assemble(session, agent_code="card_specialist", account_id=account["account"].account_id,
+                      task_ref="CHANNEL_LIMIT_UPDATE")
+    for code in ("CHANNEL_LIMIT_SET", "CHANNEL_LIMIT_TOGGLE", "CHANNEL_LIMIT_UPDATE"):
+        assert f"{code}" in out.text
+    assert "choose the one the caller asked for" in out.text
+
+
+def test_a_value_the_caller_never_said_comes_back_with_the_exact_retry():
+    params = {"channel": "ONLINE", "per_transaction_paise": 2500000, "daily_paise": 5000000, "enabled": True}
+    out = rs.stated_problem("CHANNEL_LIMIT_UPDATE", params, "set my online limit to 25000 and 50000")
+    assert out["retry_with"] == {"service_request_code": "CHANNEL_LIMIT_SET", "parameters": {
+        "channel": "ONLINE", "per_transaction_paise": 2500000, "daily_paise": 5000000}}
+    short = rs.stated_problem("CHANNEL_LIMIT_UPDATE", {"channel": "ONLINE", "enabled": True}, "my limit please")
+    assert "retry_with" not in short                      # nothing to retry with: the specialist asks
+    assert rs.stated_problem("CHANNEL_LIMIT_UPDATE", params, "turn it on and set the limits") is None

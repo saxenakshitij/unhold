@@ -1,0 +1,92 @@
+code: INTEREST_WAIVER
+kind: request
+version: 1
+route_hint: take EMI interest off the account as a favour, not a claim that too much was charged
+intent: Ask for the interest on an EMI to be waived, after checking the program's policy for that interest entry.
+journeys:
+- waiver.interest
+preconditions:
+  verification: required
+  policy_checks:
+  - disallow_current_delinquency
+  - max_historic_dpd
+  - disallow_open_duplicate
+  - cooldown_days
+  account:
+  - the interest entry is on this account's EMI loan
+required:
+- field: entry_id
+  type: record_id
+  source: tool:list_waivable_transactions
+  ask: Which EMI interest do you mean? I can see the recent interest charges on your loan.
+- field: amount
+  target: requested_amount_paise
+  type: paise
+  source: tool:list_waivable_transactions
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: find_interest
+  tool: list_waivable_transactions
+  do: List the EMI interest entries. If there are none, finish with status DENIED and say there is no EMI interest on
+    the account to waive. If several, name at most three by amount and date and ask which.
+- step: check_policy
+  tool: check_permissible_policy
+  do: Call check_permissible_policy for INTEREST_WAIVER with the entry's amount. DENIED means finish with status
+    DENIED and give the reason in plain words; do not log anything.
+- step: raise_request
+  tool: log_service_request
+  do: Call log_service_request with INTEREST_WAIVER, the amount, parameters_json with the entry_id, and the reason in
+    the caller's words. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
+- step: confirm
+  who: harness
+  do: Reads the waiver back from the stored arguments and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request and reports its real status and due time from the operation record.
+decision_rules:
+- when: there is no EMI interest on the account
+  then: explain
+  note: Finish with status DENIED and say there is nothing to waive.
+- when: the policy says the waiver is not allowed
+  then: refuse
+  note: Finish with status DENIED and give the reason in plain words, never thresholds.
+- when: the caller says too much interest was charged
+  then: explain
+  note: That is a complaint, not a favour. Say a complaint can be raised; do not raise a waiver.
+confirmation:
+  template: INTEREST_WAIVER
+  args:
+    amount:
+      field: amount
+      render: amount
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: INTEREST_WAIVER
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: Interest waivers wait for a team unless within the auto limit; no promise is made about the outcome.
+examples:
+  valid:
+  - parameters:
+      entry_id: '{entry_id}'
+      amount: 10000
+    setup:
+    - emi_interest
+  invalid:
+  - parameters:
+      entry_id: entry_does_not_exist
+      amount: 10000
+    setup:
+    - emi_interest
+    error: NOT_FOUND

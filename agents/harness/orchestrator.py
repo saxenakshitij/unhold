@@ -52,7 +52,7 @@ from cms.models_agent import AgentToolCall, ToolConfirmation
 from cms.services.agent_registry import code_owners
 from cms.services.confirmations import ConfirmationService
 from cms.services.conversation_store import ConversationStore
-from cms.services.prompt_manager import assemble
+from cms.services.prompt_manager import assemble, supported_codes
 from cms.services.verification import VerificationService
 
 logger = logging.getLogger(__name__)
@@ -512,7 +512,13 @@ class _Turn:
         elif task.get("card_lookup_failed"):
             hint = "The system's card lookup failed. Call list_cards yourself with the digits the caller said."
         user_text = ctxmod.user_message(
-            history, current, f"TASK: {code}" + (f" - {task['summary']}" if task.get("summary") else ""),
+            history, current,
+            (f"TASK: {code}" if len(request_specs.group_of(code)) == 1 else
+             "TASK: one of " + ", ".join(request_specs.group_of(code)))
+            + (f" - {task['summary']}" if task.get("summary") else ""),
+            ("Choose the request from what the caller said, not from the order listed: ask for nothing "
+             "they have not asked to change (no limits for a plain on/off, no on/off for a plain limit).")
+            if len(request_specs.group_of(code)) > 1 else "",
             hint)
         ctx = await self._ctx(agent, code, intent_id=task.get("retry_intent_id"))
         tools = adk_tools(agent)
@@ -590,6 +596,11 @@ class _Turn:
             if pending is None:
                 status, note = "FAILED", "claimed a confirmation that does not exist"
             else:
+                # a group task (the coordinator named the lead): from here the exact code is the
+                # request the specialist actually raised
+                raised = readback.code_of(pending.exec_args or {})
+                if raised and raised != task["code"] and raised in request_specs.group_of(task["code"]):
+                    task["code"] = raised
                 spoken = await self._spoken_read_back(pending)
                 if spoken is None:                  # no template yet, or it cannot be filled
                     if request_specs.COVERAGE_COMPLETE:
@@ -667,6 +678,13 @@ class _Turn:
         if owner is None:
             self.queue = [i for i in self.queue if i["code"] != code]
             self.reply_with(say("CLARIFY", self.language), State.LISTENING)
+            raise _Done()
+        if request_specs.spec_required(owner) and code not in await _db(
+                lambda s: supported_codes(s, owner)):
+            # fail closed: no pinned spec, so no specialist prompt for it, whatever the model named
+            self.queue = [i for i in self.queue if i["code"] != code]
+            self.warnings.append(f"{code} has no pinned spec: not executable")
+            self.reply_with(say("NOT_YET", self.language), State.LISTENING)
             raise _Done()
         self.move(State.ROUTING)
         if continuing and self.active.get("task"):
@@ -1035,6 +1053,7 @@ def _request_facts(db, sr_id: str | None) -> dict[str, Any]:
         return {}
     entry = BY_CODE.get(sr.catalogue_code or "")
     return {"number": sr.request_number, "code": sr.catalogue_code,
+            "variant": readback.variant_suffix(sr.catalogue_code or "", sr.parameters),
             "action": entry.name if entry else sr.subject,
             "status": sr.service_request_status, "workflow": sr.workflow_type,
             "due": sr.sla_due_at}
@@ -1043,8 +1062,9 @@ def _request_facts(db, sr_id: str | None) -> dict[str, Any]:
 def _outcome_sentence(facts: dict[str, Any], mode: str) -> str:
     """What happened, in the caller's language, from database facts only: the request's
     spoken name, its number read in groups, its real status and its due date."""
-    name = locale.request_name(str(facts.get("code") or ""), mode,
-                               default=str(facts.get("action") or ""))
+    code = str(facts.get("code") or "")
+    name = (facts.get("variant") and locale.lookup("request_names", f"{code}_{facts['variant']}", mode)
+            or locale.request_name(code, mode, default=str(facts.get("action") or "")))
     action = name or say("YOUR_REQUEST", mode)
     ref = locale.reference(facts.get("number") or "", mode) if facts.get("number") else ""
     if facts.get("status") in ("RESOLVED", "EXECUTED", "CLOSED", "APPROVED"):

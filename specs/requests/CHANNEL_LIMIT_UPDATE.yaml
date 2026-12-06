@@ -1,7 +1,9 @@
 code: CHANNEL_LIMIT_UPDATE
 kind: request
 version: 2
-route_hint: switch a channel on or off together with its limits, in one request
+route_group: channel_controls
+route_lead: true
+route_hint: any change to a channel's access or limits (on, off, limits, or both); the specialist picks the request
 intent: Change a channel's access and both its limits together, so no stale cap is left behind.
 journeys:
 - card.channel_not_working
@@ -28,6 +30,9 @@ required:
   must_be_stated: true
   if_not_stated: The caller has not said whether the channel should be on or off. If they only asked for new limits,
     use CHANNEL_LIMIT_SET instead; otherwise ask whether it should be on or off. Never assume it.
+  if_not_stated_use:
+    code: CHANNEL_LIMIT_SET
+    keep: [channel, per_transaction_paise, daily_paise]
 - field: per_transaction_paise
   type: paise
   source: caller

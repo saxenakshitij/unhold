@@ -1,6 +1,7 @@
 code: CHANNEL_LIMIT_TOGGLE
 kind: request
 version: 1
+route_group: channel_controls
 route_hint: switch one channel on or off only, with no limits involved
 intent: Switch one payment channel (card machines, tap, online, UPI, ATM) on or off.
 journeys:

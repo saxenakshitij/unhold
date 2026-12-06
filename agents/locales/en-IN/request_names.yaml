@@ -48,3 +48,5 @@ INCORRECT_CHARGE: Incorrect charge complaint
 PAYMENT_NOT_REFLECTED: Payment not reflected complaint
 SERVICE_QUALITY: Service complaint
 UNRECOGNISED_AUTHORISATION: Unrecognised transaction report
+TEMP_CARD_BLOCK_UNBLOCK_BLOCK: Card paused
+TEMP_CARD_BLOCK_UNBLOCK_UNBLOCK: Card turned back on

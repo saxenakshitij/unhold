@@ -45,3 +45,4 @@ CARD_NO_MATCH: Aapke account mein {last4} par khatam hone wala koi card nahi mil
 ASK_CARD_WHICH: 'Ek se zyada card match karte hain. Aapka matlab kaun sa hai: {cards}?'
 WORD_OR: ya
 CARD_EXPIRY: '{expiry} ko expire hone wala'
+NOT_YET: Yeh kaam main abhi is call par nahi kar sakta. Main aapko ek colleague se jod sakta hoon jo is mein madad kar sakein.

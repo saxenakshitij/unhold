@@ -36,6 +36,16 @@ SCHEMA_PATH = BASE_DIR / "specs" / "request_spec.schema.json"
 #: missing spec is reported by ``coverage`` but does not block a release.
 COVERAGE_COMPLETE = False
 
+#: Fail closed: for these agents a request code runs through the harness only if the agent's ACTIVE
+#: version pins a published spec for it (the coordinator is not offered the code, and the harness
+#: refuses it if it is named anyway). Each specialist joins as its specs land; at COVERAGE_COMPLETE
+#: every specialist is covered.
+SPEC_REQUIRED_AGENTS = frozenset({"card_specialist", "waiver_specialist"})
+
+
+def spec_required(agent_code: str) -> bool:
+    return COVERAGE_COMPLETE or agent_code in SPEC_REQUIRED_AGENTS
+
 _KIND_BY_CATEGORY = {"REQUEST": "request", "COMPLAINT": "complaint", "QUERY": "query"}
 
 
@@ -88,6 +98,7 @@ def load_all() -> dict[str, Spec]:
 def reload() -> None:
     load_all.cache_clear()
     owners.cache_clear()
+    _groups.cache_clear()
 
 
 def get(code: str) -> Spec | None:
@@ -108,6 +119,27 @@ def coverage() -> list[str]:
 # ---------------------------------------------------------------------------
 # what the agent reads
 # ---------------------------------------------------------------------------
+@lru_cache(maxsize=1)
+def _groups() -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for code, spec in load_all().items():
+        if spec.get("route_group"):
+            out.setdefault(spec["route_group"], []).append(code)
+    return {g: sorted(codes) for g, codes in out.items()}
+
+
+def group_of(code: str) -> list[str]:
+    """The codes the coordinator treats as one (its own code alone when it has no group)."""
+    spec = get(code)
+    group = spec.get("route_group") if spec else None
+    return _groups().get(group, [code]) if group else [code]
+
+
+def group_followers() -> set[str]:
+    """Group members the coordinator is not offered (every member except the lead)."""
+    return {c for codes in _groups().values() for c in codes if not (get(c) or {}).get("route_lead")}
+
+
 def render_index(spec: Spec) -> str:
     return f"{spec.code}: {spec['intent']}"
 
@@ -184,9 +216,15 @@ def stated_problem(code: str, parameters: dict[str, Any], caller_words: str) -> 
         if not field.get("must_be_stated") or field.get("target", "parameters") != "parameters":
             continue
         if field["field"] in parameters and field["type"] == "boolean" and not mentions_on_off(caller_words):
-            return {"field": field["field"],
-                    "message": field.get("if_not_stated")
-                    or f"The caller has not said {field['field']}. Ask them; never assume it."}
+            out = {"field": field["field"],
+                   "message": field.get("if_not_stated")
+                   or f"The caller has not said {field['field']}. Ask them; never assume it."}
+            use = field.get("if_not_stated_use")
+            if use and all(k in parameters for k in use["keep"]):
+                # the exact request that says only what the caller said: no on/off to guess
+                out["retry_with"] = {"service_request_code": use["code"],
+                                     "parameters": {k: parameters[k] for k in use["keep"]}}
+            return out
     return None
 
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -23,6 +23,8 @@ class EvalWorld:
     customer_id: str
     card_id: str
     persona: Persona
+    #: ids a setup created, for spec examples and cases (``{fee_charge_id}``)
+    ids: dict = field(default_factory=dict)
 
 
 def _unused_mobile(session, client_id: str, template: str) -> str:
@@ -112,3 +114,7 @@ def _second_card(session, world: EvalWorld) -> None:
 #: journeys need (an open late fee, a delinquent account, a loan, ...).
 SETUPS = {"card_blocked": _card_blocked, "card_perm_blocked": _card_perm_blocked,
           "card_issued": _card_issued, "card_replaced": _card_replaced, "second_card": _second_card}
+
+from agents.evals.setups import SETUPS as _MORE  # noqa: E402  (one module per specialist)
+
+SETUPS.update(_MORE)

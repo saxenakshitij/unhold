@@ -21,3 +21,11 @@ channel_upi: यूपीआई
 channel_atm: एटीएम से निकासी
 scope_domestic: घरेलू
 scope_international: अंतरराष्ट्रीय
+fee_late_payment_charge: देर से भुगतान का शुल्क
+fee_annual_membership_fee: वार्षिक सदस्यता शुल्क
+fee_joining_fee: जॉइनिंग शुल्क
+fee_convenience_fee: सुविधा शुल्क
+fee_foreign_currency_markup: विदेशी मुद्रा मार्कअप
+fee_financial_charge: फाइनेंस चार्ज
+fee_card_replacement_fee: कार्ड बदलने का शुल्क
+fee_loan_processing_fee: लोन प्रोसेसिंग शुल्क

@@ -46,3 +46,4 @@ CARD_NO_MATCH: I could not find a card ending {last4} on your account. Please te
 ASK_CARD_WHICH: 'More than one card matches. Which one do you mean: {cards}?'
 WORD_OR: or
 CARD_EXPIRY: expiring {expiry}
+NOT_YET: I cannot do that on this call yet. I can connect you to a colleague who can help.

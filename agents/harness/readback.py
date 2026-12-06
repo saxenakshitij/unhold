@@ -138,6 +138,20 @@ def _template_key(conf: dict[str, Any], values: dict[str, Any]) -> str:
     raise NoReadBack("no read-back variant applies")
 
 
+def variant_suffix(code: str, parameters: dict[str, Any] | None) -> str:
+    """Which variant of a two-way request was actually raised (``UNBLOCK``, ``BLOCK``...), from its
+    stored parameters; empty when the spec has none. Outcome names follow it, so an unblock is never
+    reported as a block."""
+    spec = request_specs.get(code)
+    conf = spec.get("confirmation") if spec else None
+    if not conf or not conf.get("variants"):
+        return ""
+    try:
+        return _template_key(conf, dict(parameters or {}))[len(conf["template"]) + 1:]
+    except NoReadBack:
+        return ""
+
+
 def build(session, confirmation: ToolConfirmation, language: str) -> str:
     """The spoken read-back for a pending confirmation, or ``NoReadBack``."""
     exec_args = confirmation.exec_args or {}

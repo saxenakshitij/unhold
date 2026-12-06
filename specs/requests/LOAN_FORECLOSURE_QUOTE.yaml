@@ -1,0 +1,53 @@
+code: LOAN_FORECLOSURE_QUOTE
+kind: query
+version: 1
+route_hint: cost to close an EMI loan; a new EMI is LOAN_QUOTE
+intent: Know how much it would cost to close an open EMI loan today.
+journeys:
+- query.loan_payoff
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with LOAN_FORECLOSURE_QUOTE. If has_open_loan is true say total_payable_paise as the amount
+    to close the loan today, for the most recent open loan. Never read principal_paise: it can show zero. The result has no
+    break-up or validity date; give none.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: has_open_loan is false
+  then: explain
+  note: Say there is no open loan on the account (the message). Never invent an amount.
+- when: the caller wants to close the loan
+  then: explain
+  note: 'That is LOAN_FORECLOSURE, a request: say it can be done and ask; return it as a follow-up intent only if the caller
+    says yes. Never promise the amount stays the same.'
+- when: the caller asks what the amount is made of or how long it holds
+  then: explain
+  note: Say you cannot see that and offer a colleague; never guess a fee or a date.
+- when: the caller asks what an EMI for a purchase would be
+  then: explain
+  note: That is LOAN_QUOTE, not a payoff.
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: LOAN_FORECLOSURE_QUOTE
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

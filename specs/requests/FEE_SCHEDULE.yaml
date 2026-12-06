@@ -1,0 +1,58 @@
+code: FEE_SCHEDULE
+kind: query
+version: 1
+route_hint: what a fee costs on this card in general, nothing charged yet
+intent: Know what the card's fees and charges are in general, such as the annual, late payment and replacement fees.
+journeys:
+- query.fees_and_rates
+- query.not_covered
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with FEE_SCHEDULE. Name only the fees the caller asked about, at most three, from fees (policy_name
+    and rules). FLAT: flat_amount_paise. PERCENTAGE: percentage_bp / 100 percent (cap_paise is the most charged). SLAB: amount_paise
+    up to each upto_paise, null meaning above.'
+- step: mind
+  do: 'All amounts are in paise: divide by 100 for rupees. GST is gst_bp / 100 percent on top. Never read the whole list.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks to remove or reduce a fee
+  then: explain
+  note: 'That is a waiver request, not a question: do not answer it here, say it can be requested and ask.'
+- when: the caller only asks what a fee is
+  then: explain
+  note: Do not bring up a waiver yourself (PD-14).
+- when: the caller names a fee that is not in the list
+  then: explain
+  note: Say it is not on this card's schedule here and offer a colleague (PD-25); never guess an amount.
+- when: the caller asks about the fee they were actually charged
+  then: explain
+  note: Use FEE_EXPLANATION instead.
+- when: the caller asks about a different card or product
+  then: explain
+  note: 'Only this card''s schedule is read here (PD-25): say so and offer a colleague.'
+- when: count is 0
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: FEE_SCHEDULE
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

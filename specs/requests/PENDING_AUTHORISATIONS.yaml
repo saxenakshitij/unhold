@@ -1,0 +1,48 @@
+code: PENDING_AUTHORISATIONS
+kind: query
+version: 1
+route_hint: unposted holds; posted spends are RECENT_TRANSACTIONS
+intent: Know which card holds are open and not yet posted, and how much of the limit they are blocking.
+journeys:
+- query.transactions
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with PENDING_AUTHORISATIONS. Say count and total_held_paise, then at most three holds (amount_paise,
+    merchant_name). A hold is not a charge yet but it lowers what can be spent. Never say when a hold will drop off: that
+    is not in the data.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks when a hold will be released
+  then: explain
+  note: Say you cannot see that and offer to connect a colleague (PD-29); never give a number of days.
+- when: the caller says a hold is not theirs
+  then: explain
+  note: 'That is a complaint, not a question: do not judge it, say one can be raised and ask.'
+- when: the caller asks for their latest posted spends
+  then: explain
+  note: Use RECENT_TRANSACTIONS instead.
+- when: count is 0
+  then: explain
+  note: Say plainly there are no open holds on the card right now (the count is real, not missing data).
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: PENDING_AUTHORISATIONS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

@@ -1,0 +1,49 @@
+code: LIMIT_CHANGE_HISTORY
+kind: query
+version: 1
+intent: Hear how the credit limit has changed over time, with the old and new limit, the date and the reason.
+journeys:
+- query.history
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with LIMIT_CHANGE_HISTORY. changes are newest first. Say at most three: date, old_limit_paise,
+    new_limit_paise, UP or DOWN, and reason as written. Never read changed_by.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks why the limit was cut
+  then: explain
+  note: Say only the reason the result gives; if it is blank, say it is not on record and offer a colleague.
+- when: the caller disputes a limit decision the bank made
+  then: hand_off
+  note: 'That is a bank decision, not policy: offer to connect a colleague.'
+- when: the caller wants a higher limit
+  then: explain
+  note: 'That is LIMIT_INCREASE, a request: say it can be asked for and ask; never say whether it would be approved.'
+- when: the caller asks for the limit they have now
+  then: explain
+  note: Use AVAILABLE_LIMIT instead.
+- when: count is 0
+  then: explain
+  note: Say plainly that no change to the limit is on record (the count is real), then offer to connect a colleague.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: LIMIT_CHANGE_HISTORY
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

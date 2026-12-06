@@ -52,3 +52,4 @@ ACCOUNT_UNBLOCK: I will ask for the freeze on your account to be lifted, so your
 ACCOUNT_BLOCK_UNBLOCK_BLOCK: I will raise a request to block your whole account, so every card on it stops working. {effect} Shall I go ahead?
 ACCOUNT_BLOCK_UNBLOCK_UNBLOCK: I will raise a request to unblock your account. {effect} Shall I go ahead?
 SURPLUS_WITHDRAWAL: I will raise a request to send {amount} of your extra payment to your {bank} account ending {last4}. {effect} Shall I go ahead?
+REWARDS_ADJUSTMENT: I will raise a request to add the {points} missing reward points to your account. {effect} I cannot promise the points will be added. Shall I go ahead?

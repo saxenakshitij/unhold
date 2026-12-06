@@ -1,0 +1,53 @@
+code: REWARDS_BALANCE
+kind: query
+version: 1
+route_hint: points now and worth; earned or used is REWARDS_HISTORY
+intent: Know how many reward points the card has now and what they are worth.
+journeys:
+- query.rewards
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with REWARDS_BALANCE. Say points_balance and cash_value_paise (their worth as a statement
+    credit). If offered is false the card has no rewards: say so.'
+- step: mind
+  do: 'Say min_redemption_points only if the caller asks whether they can use the points. Never read rewards_liability_paise:
+    it is the bank''s own ledger.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller wants to use the points
+  then: explain
+  note: 'That is REWARDS_REDEMPTION, a request: say it can be done and ask; do not start it here and do not quote a minimum
+    beyond min_redemption_points.'
+- when: the caller says points are missing
+  then: explain
+  note: Say the balance the result shows. If they want to see where points came from use REWARDS_HISTORY; a missing-points
+    request can be raised for review, offered as a question only. Never promise points will be added.
+- when: offered is false
+  then: explain
+  note: Say the card has no rewards points; do not read a zero balance as real.
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: REWARDS_BALANCE
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

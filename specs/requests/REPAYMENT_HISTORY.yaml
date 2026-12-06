@@ -1,0 +1,47 @@
+code: REPAYMENT_HISTORY
+kind: query
+version: 1
+intent: Hear which payments the bank has received on the account, with their dates and amounts.
+journeys:
+- query.history
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with REPAYMENT_HISTORY. payments are newest first. Say at most three: amount_paise and date.
+    Say how many more there are (count) and offer to read more (PD-13). Never read ids; the narrative names the channel.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller says they paid but it is not listed
+  then: explain
+  note: Say no such payment is on record and that a missing payment can be raised as a complaint; ask. Do not judge.
+- when: the caller wants only their last payment
+  then: explain
+  note: Use LAST_PAYMENT instead.
+- when: the caller asks where a payment was applied
+  then: explain
+  note: Use REPAYMENT_APPORTIONMENT instead.
+- when: count is 0
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: REPAYMENT_HISTORY
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

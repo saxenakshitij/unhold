@@ -1,0 +1,52 @@
+code: FEE_WAIVER_ELIGIBILITY
+kind: query
+version: 1
+route_hint: if a fee could be waived; removing one is FEE_WAIVER
+intent: Find out whether a fee could be waived on request today, before asking for it.
+journeys:
+- query.fees_and_rates
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with FEE_WAIVER_ELIGIBILITY. Name the fee the caller asked about (fee) and say whether eligible
+    is true: yes, a waiver can be requested, or no, not at the moment. Never read still_to_spend_paise, still_to_transact
+    or unmet: they are thresholds. Never say it will be waived.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: eligible is true
+  then: offer
+  note: Say a waiver can be asked for and that you cannot promise the outcome. Offer to raise it as a question; return FEE_WAIVER
+    as a follow-up intent only if the caller says yes.
+- when: eligible is false
+  then: explain
+  note: Say it cannot be waived on request at the moment, with no reason and no figure, and offer a colleague if they disagree.
+- when: the caller names a fee that is not in the list
+  then: explain
+  note: Say no waiver can be requested for that one here.
+- when: the caller asks what they must do to qualify
+  then: explain
+  note: Say you cannot share that and offer a colleague; never state a spend or a count.
+- when: count is 0
+  then: explain
+  note: Say that no fee on this card can be waived on request (the message in the result), then offer to connect a colleague.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: FEE_WAIVER_ELIGIBILITY
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

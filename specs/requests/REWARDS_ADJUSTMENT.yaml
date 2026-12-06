@@ -1,0 +1,82 @@
+code: REWARDS_ADJUSTMENT
+kind: request
+version: 1
+route_hint: missing points to be added; using points is REWARDS_REDEMPTION
+intent: Ask the bank to add reward points the caller says are missing (a campaign, a milestone or a purchase). A team
+  has to approve it before any points are added.
+journeys:
+- credit.rewards_adjustment
+preconditions:
+  verification: required
+  account:
+  - the program offers rewards
+  - the account is active
+required:
+- field: points
+  type: integer
+  source: caller
+  ask: How many reward points are missing?
+- field: reason
+  target: reason
+  type: text
+  source: caller
+  infer: true
+workflow:
+- step: raise_request
+  tool: log_service_request
+  do: 'Call log_service_request with REWARDS_ADJUSTMENT, the reason in the caller''s words, and parameters_json
+    {"points": <number of points>}. It returns NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION. You cannot see the
+    points balance here, so never quote one.'
+- step: confirm
+  who: harness
+  do: Reads the points back from the stored arguments, says it needs approval, and waits for a clear yes.
+- step: execute
+  who: harness
+  do: Raises the request for approval and reports its real status and expected time from the operation record. No points
+    are added until a team approves it.
+decision_rules:
+- when: the caller has not said how many points
+  then: ask
+  note: Ask how many points are missing and what they were for. Do not guess a number or work one out from spend.
+- when: the caller does not say what the points were for
+  then: ask
+  note: Ask once what they were for (a campaign, a milestone, a purchase), so the team can check it.
+- when: the caller asks whether the points will be added
+  then: explain
+  note: Only the team can decide. Say it will be reviewed; never promise the points, never say they have been added.
+- when: the caller asks for their points balance or history
+  then: offer
+  note: You cannot see it in this step. Say the balance and history can be read out and ask; do not quote a figure.
+- when: the caller wants to use the points they have
+  then: offer
+  note: That is REWARDS_REDEMPTION, a different request; say it can be done and ask.
+- when: the number of points is zero or not a whole number
+  then: ask
+  note: Ask again for the whole number of points that are missing.
+confirmation:
+  template: REWARDS_ADJUSTMENT
+  args:
+    points:
+      field: points
+      render: number
+    effect:
+      render: effect
+execution:
+  tool: log_service_request
+  service: ServiceRequestService
+  code: REWARDS_ADJUSTMENT
+outcomes:
+  success: DONE_ACTION
+  pending: PENDING_ACTION
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: The request waits for a team's approval and no promise is made. The points are added only if it is approved.
+examples:
+  valid:
+  - parameters:
+      points: 250
+      reason: missing campaign points
+  - parameters:
+      points: 1
+      reason: points for a purchase did not come

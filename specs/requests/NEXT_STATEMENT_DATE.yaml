@@ -1,0 +1,48 @@
+code: NEXT_STATEMENT_DATE
+kind: query
+version: 1
+intent: Know when the next statement will be made and the payment due date it should carry.
+journeys:
+- query.what_i_owe
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with NEXT_STATEMENT_DATE. If open_cycle is true say next_statement_date and, as an expected
+    date, estimated_due_date; say days_remaining only if asked. If open_cycle is false there is no open cycle: say so and
+    never guess a date.'
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: open_cycle is false
+  then: explain
+  note: Say no open billing cycle is on record and offer a colleague. Never work a date out yourself.
+- when: the caller asks for the due date of the bill they already have
+  then: explain
+  note: Use PAYMENT_DUE_DATE instead.
+- when: the caller wants the statement on a different day
+  then: explain
+  note: 'That is BILLING_CYCLE_CHANGE, a request: say it can be asked for and ask; do not start it here.'
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: NEXT_STATEMENT_DATE
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

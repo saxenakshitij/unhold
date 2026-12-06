@@ -1,0 +1,49 @@
+code: PROMISE_TO_PAY_STATUS
+kind: query
+version: 1
+intent: Know what payment the customer promised the bank, by when, and whether it was kept.
+journeys:
+- query.bank_contact
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with PROMISE_TO_PAY_STATUS. Say the open promise first if open is set, otherwise the latest:
+    promised_paise, promised_date and status in plain words (kept, still open, not kept), paid_since_paise, and shortfall_paise
+    if above 0.'
+- step: mind
+  do: Never say what follows if a promise is not kept.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller wants to pay now
+  then: explain
+  note: 'That is PAYMENT_LINK, a request: say a link can be e-mailed and ask; do not start it here.'
+- when: the caller wants to change the promised date or amount
+  then: explain
+  note: 'That cannot be done here: say so and offer to connect a colleague.'
+- when: the promise is not kept
+  then: explain
+  note: Say the status plainly with no pressure and no consequence; never mention credit or legal steps.
+- when: count is 0
+  then: explain
+  note: Say plainly that no promise to pay is on record (the count is real), then offer to connect a colleague.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: PROMISE_TO_PAY_STATUS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

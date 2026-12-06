@@ -15,7 +15,7 @@ journeys:
               "a question about an amount or a date on the account, not a request to change anything"]
     codes: [OUTSTANDING_BALANCE, BILLED_OUTSTANDING, UNBILLED_OUTSTANDING, TOTAL_AMOUNT_DUE, MINIMUM_DUE,
             PAYMENT_DUE_DATE, LAST_PAYMENT, REPAYMENT_APPORTIONMENT, STATEMENT_DETAILS, BILLING_CYCLE_INFO,
-            DELINQUENCY_STATUS]
+            DELINQUENCY_STATUS, LAST_BILLED_AMOUNT, NEXT_STATEMENT_DATE]
     steps:
       - verify the caller
       - pick the most specific code (all owed, amount to pay, minimum, due date, last payment, statement)
@@ -34,7 +34,7 @@ journeys:
       hinglish: ["Main card se abhi kitna kharch kar sakta hoon?", "Meri cash limit kitni hai?", "Maine pichle mahine extra paise bhare the, woh kahan hain?"]
     signals: ["available limit, how much can I spend, cash limit, extra paid, surplus, credit balance",
               "asks for a position, not to raise a limit or take the money out"]
-    codes: [AVAILABLE_LIMIT, CASH_LIMIT, SURPLUS_BALANCE]
+    codes: [AVAILABLE_LIMIT, CASH_LIMIT, SURPLUS_BALANCE, LIMIT_UTILISATION_BREAKDOWN]
     steps:
       - verify the caller
       - one answer_customer_query call (AVAILABLE_LIMIT, CASH_LIMIT or SURPLUS_BALANCE)
@@ -50,7 +50,7 @@ journeys:
       hi: ["मेरे पिछले कुछ लेन-देन क्या हैं?", "मेरे कार्ड पर यह 2,000 रुपये का चार्ज किस बात का है?"]
       hinglish: ["Mere last kuch transactions kya hain?", "Mere card par yeh 2,000 rupaye ka charge kis cheez ka hai?"]
     signals: ["recent transactions, last purchases, this charge, what is this amount, pending", "not a dispute and not a fee"]
-    codes: [RECENT_TRANSACTIONS, TRANSACTION_DETAILS]
+    codes: [RECENT_TRANSACTIONS, TRANSACTION_DETAILS, UNBILLED_TRANSACTIONS, PENDING_AUTHORISATIONS]
     steps:
       - verify the caller
       - RECENT_TRANSACTIONS for the latest items (PD-13: how many to read out is undecided, read only the few latest)
@@ -66,7 +66,7 @@ journeys:
       hi: ["मुझसे लेट फीस क्यों लगी है?", "मेरे खाते में यह शुल्क किस बात का है? मैं बस पूछ रहा हूँ"]
       hinglish: ["Mujhse late fee kyun lagi hai?", "Mere account mein yeh fee kis cheez ki hai? Main sirf pooch raha hoon"]
     signals: ["why, what is this fee, what is this charge, explain", "a question; no 'waive', 'remove', 'maaf', 'hata do'"]
-    codes: [FEE_EXPLANATION, WAIVER_HISTORY]
+    codes: [FEE_EXPLANATION, WAIVER_HISTORY, INTEREST_CHARGE_EXPLANATION]
     steps:
       - verify the caller
       - one FEE_EXPLANATION call
@@ -133,10 +133,119 @@ journeys:
       hi: ["पिछले साल का यह 500 रुपये का चार्ज क्या है?", "आपकी सबसे नज़दीकी ब्रांच कहाँ है?", "दो साल पुराना मेरा स्टेटमेंट भेज दीजिए"]
       hinglish: ["Pichle saal ka yeh 500 rupaye ka charge kya hai?", "Aapki sabse nazdeeki branch kahan hai?", "Do saal purana mera statement bhej do"]
     signals: ["a charge or statement the data does not show", "branch, product details, anything outside the account's own data (PD-25)"]
-    codes: [TRANSACTION_DETAILS, STATEMENT_DETAILS, FEE_EXPLANATION]
+    codes: [TRANSACTION_DETAILS, STATEMENT_DETAILS, FEE_EXPLANATION, FEE_SCHEDULE, PROGRAM_FEATURES_AND_BENEFITS]
     steps:
       - answer from the tool when it returns something; when it returns nothing, or no code fits, say so plainly
       - offer to connect a colleague
     must: ["say what you cannot see or answer", "offer a colleague", "speak no figure the tool did not return"]
     must_not: ["estimate or guess", "explain a card product from memory (PD-25 undecided)", "invent a reason for a charge"]
     outcome: The caller is told plainly that this cannot be answered here and is offered a colleague.
+
+  - id: query.rewards
+    title: How many reward points do I have, where did they come from
+    said:
+      en: ["How many reward points do I have?", "Where did my reward points come from? I used some last month"]
+      hi: ["मेरे पास कितने रिवॉर्ड पॉइंट हैं?", "मेरे रिवॉर्ड पॉइंट कहाँ से आए? मैंने पिछले महीने कुछ इस्तेमाल किए थे"]
+      hinglish: ["Mere paas kitne reward points hain?", "Mere reward points kahan se aaye? Maine pichle mahine kuch use kiye the"]
+    signals: ["reward points, points balance, points earned, points used, points history",
+              "a question about points the caller has; using them is a request"]
+    codes: [REWARDS_BALANCE, REWARDS_HISTORY]
+    steps:
+      - verify the caller
+      - REWARDS_BALANCE for the balance and its worth, REWARDS_HISTORY for earned, added, used or reversed points
+      - say the points and what they are worth, then offer to use them as a question
+    must: ["speak the points and the worth exactly as returned", "say plainly when the card has no rewards",
+           "offer using the points or a missing-points review as a question, never start it"]
+    must_not: ["read the bank's own liability figure", "explain the earn rate beyond what the result shows",
+               "promise missing points will be added"]
+    outcome: The caller heard the points and their worth, or where they came from, from the result.
+
+  - id: query.history
+    title: Earlier statements, payments and limit changes
+    said:
+      en: ["Can you tell me about my last few statements?", "What payments have you received from me?", "Has my credit limit changed before?"]
+      hi: ["मेरे पिछले कुछ स्टेटमेंट के बारे में बताइए", "आपको मुझसे कौन-कौन से भुगतान मिले हैं?", "क्या मेरी क्रेडिट लिमिट पहले बदली है?"]
+      hinglish: ["Mere pichle kuch statements ke baare mein batao", "Aapko mujhse kaun-kaun se payments mile hain?", "Kya meri credit limit pehle badli hai?"]
+    signals: ["past statements, bill history, payments received, repayment history, limit changed, earlier",
+              "a list over time, not the latest figure only"]
+    codes: [BILL_HISTORY, REPAYMENT_HISTORY, LIMIT_CHANGE_HISTORY]
+    steps:
+      - verify the caller
+      - one call: BILL_HISTORY for statements, REPAYMENT_HISTORY for payments, LIMIT_CHANGE_HISTORY for limit changes
+      - read the latest three and offer to read more or one month
+    must: ["read at most three items, then offer more", "speak dates and amounts exactly as returned",
+           "say plainly when nothing is on record"]
+    must_not: ["read ids or who made a change", "judge a payment as missing", "promise a higher limit"]
+    outcome: The caller heard the latest few entries and was offered more.
+
+  - id: query.fees_and_rates
+    title: What are the card's fees, interest and benefits, could a fee be waived
+    said:
+      en: ["What is the annual fee on my card?", "What is the interest rate if I do not pay in full?", "Could my late fee be waived? I am only asking"]
+      hi: ["मेरे कार्ड की सालाना फीस कितनी है?", "अगर मैं पूरा भुगतान न करूँ तो ब्याज दर क्या है?", "क्या मेरी लेट फीस माफ़ हो सकती है? मैं बस पूछ रहा हूँ"]
+      hinglish: ["Mere card ki annual fee kitni hai?", "Agar main poora payment na karoon to interest rate kya hai?", "Kya meri late fee maaf ho sakti hai? Main sirf pooch raha hoon"]
+    signals: ["fee schedule, annual fee, charges, interest rate, interest-free days, benefits, could it be waived",
+              "the card's own terms; not a fee already charged and not a request to remove one"]
+    codes: [FEE_SCHEDULE, INTEREST_AND_APR_DETAILS, FEE_WAIVER_ELIGIBILITY, PROGRAM_FEATURES_AND_BENEFITS]
+    steps:
+      - verify the caller
+      - one call: FEE_SCHEDULE for fee amounts, INTEREST_AND_APR_DETAILS for rates and days, PROGRAM_FEATURES_AND_BENEFITS for the programme, FEE_WAIVER_ELIGIBILITY for whether a waiver can be asked for
+      - say only the fee, rate or answer asked for
+    must: ["name only the fees asked about", "say a waiver can be asked for, never that it will be given",
+           "say what the data cannot answer goes to a colleague (PD-25)"]
+    must_not: ["start a waiver or mention one unprompted (PD-14)", "state spend or count thresholds", "explain benefits from memory",
+               "promise an outcome"]
+    outcome: The caller heard the fee, rate or eligibility they asked about, and no waiver was started.
+
+  - id: query.my_details
+    title: Which cards, UPI handle, contact details and consents are on file
+    said:
+      en: ["Which cards do I have on this account?", "Is my UPI handle active?", "What mobile number and KYC details do you have for me?"]
+      hi: ["इस अकाउंट पर मेरे कौन-कौन से कार्ड हैं?", "क्या मेरा UPI हैंडल चालू है?", "आपके पास मेरा कौन-सा मोबाइल नंबर और KYC की क्या जानकारी है?"]
+      hinglish: ["Is account par mere kaun-kaun se cards hain?", "Kya mera UPI handle active hai?", "Aapke paas mera kaun sa mobile number aur KYC ki kya details hain?"]
+    signals: ["my cards, last four digits, UPI handle, registered mobile, e-mail, address, KYC, consents given",
+              "what the bank has on file; changing it is a request"]
+    codes: [CARD_LIST_AND_DETAILS, UPI_HANDLE_STATUS, PROFILE_AND_KYC_DETAILS, CONSENTS_ON_FILE]
+    steps:
+      - verify the caller
+      - one call: CARD_LIST_AND_DETAILS, UPI_HANDLE_STATUS, PROFILE_AND_KYC_DETAILS or CONSENTS_ON_FILE
+      - say what is on file in plain words, masking contact details
+    must: ["say contact details only masked (last four digits of the mobile, no full e-mail or address line)",
+           "say card digits one by one", "offer a change as a question, never start it"]
+    must_not: ["read the CIF, ids or the full mobile, e-mail or address", "withdraw a consent here", "read card ids"]
+    outcome: The caller knows what is on file, with nothing read out in full that should stay private.
+
+  - id: query.bank_contact
+    title: Did the bank call me, what did I promise, what offers are open
+    said:
+      en: ["Did the bank call me today?", "What payment did I promise and has it been kept?", "Do I have any pre-approved offer?"]
+      hi: ["क्या आज बैंक ने मुझे फ़ोन किया था?", "मैंने कौन-सा भुगतान करने का वादा किया था और क्या वह हो गया?", "क्या मेरे लिए कोई प्री-अप्रूव्ड ऑफ़र है?"]
+      hinglish: ["Kya aaj bank ne mujhe call kiya tha?", "Maine kaun sa payment karne ka promise kiya tha aur kya woh ho gaya?", "Kya mere liye koi pre-approved offer hai?"]
+    signals: ["did the bank call, was this call from the bank, promise to pay, settlement status, offers, what you sent me",
+              "something the bank said, sent or agreed earlier"]
+    codes: [CALL_VERIFICATION, PROMISE_TO_PAY_STATUS, SETTLEMENT_STATUS, PRE_APPROVED_OFFERS, COMMUNICATION_HISTORY]
+    steps:
+      - verify the caller
+      - one call: CALL_VERIFICATION for a call, PROMISE_TO_PAY_STATUS, SETTLEMENT_STATUS, PRE_APPROVED_OFFERS or COMMUNICATION_HISTORY
+      - say the status plainly; for a call, add that the bank never asks for an OTP, PIN, CVV or card number
+    must: ["say the real status and dates", "say the bank never asks for an OTP, PIN or card number when a call is asked about",
+           "offer to connect a colleague when the caller already shared such details"]
+    must_not: ["state what happens if a promise is not kept", "promise a settlement or an offer will be approved",
+               "call a caller a fraud", "read an e-mail address or the recipient"]
+    outcome: The caller knows what the bank did or agreed, with a clear safety line when a call was asked about.
+
+  - id: query.loan_payoff
+    title: How much to close my EMI loan today
+    said:
+      en: ["How much would it cost me to close my EMI loan today?", "What is the foreclosure amount on my loan?"]
+      hi: ["आज मेरा EMI लोन बंद करने में कितना खर्च आएगा?", "मेरे लोन का फोरक्लोज़र अमाउंट कितना है?"]
+      hinglish: ["Aaj mera EMI loan band karne mein kitna kharch aayega?", "Mere loan ka foreclosure amount kitna hai?"]
+    signals: ["close my loan, foreclose, payoff, pre-close, how much to close the loan", "asks for the amount; closing it is a request"]
+    codes: [LOAN_FORECLOSURE_QUOTE]
+    steps:
+      - verify the caller
+      - one LOAN_FORECLOSURE_QUOTE call
+      - say the amount to close the loan today and offer to close it as a question
+    must: ["say total_payable_paise exactly", "say plainly when there is no open loan", "offer closing the loan as a question, never start it"]
+    must_not: ["read principal_paise", "promise the amount holds for any time", "invent a fee or a break-up"]
+    outcome: The caller heard the amount to close the loan today, or that there is no open loan.

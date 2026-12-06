@@ -1,0 +1,43 @@
+code: CONSENTS_ON_FILE
+kind: query
+version: 1
+intent: Know which consents the bank holds for the customer and when they were given.
+journeys:
+- query.my_details
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: Call answer_customer_query with CONSENTS_ON_FILE. Say count and the consents asked about by label and given_at (day
+    and month, and year if not this year). Read version and remarks only if asked. Never read the type codes.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller wants a consent withdrawn or changed
+  then: explain
+  note: 'That is not done here: say so plainly and offer to connect a colleague.'
+- when: the caller asks what a consent allows
+  then: explain
+  note: Say you cannot explain it from here and offer a colleague (PD-25); never explain it from memory.
+- when: count is 0
+  then: explain
+  note: Say plainly that no consent is on record (the count is real), then offer to connect a colleague.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: CONSENTS_ON_FILE
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

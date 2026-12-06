@@ -1,0 +1,51 @@
+code: PROFILE_AND_KYC_DETAILS
+kind: query
+version: 1
+intent: Know what contact details, address and KYC status the bank has on file.
+journeys:
+- query.my_details
+preconditions:
+  verification: required
+workflow:
+- step: answer
+  tool: answer_customer_query
+  do: 'Call answer_customer_query with PROFILE_AND_KYC_DETAILS. Say kyc_status in plain words and what is on file: the mobile
+    by its last four digits, whether an e-mail is registered (if email is null, none is on file), and the city and state of
+    each address.'
+- step: mind
+  do: Never read cif, customer_id, the full mobile or e-mail, or an address line, even if asked.
+- step: speak
+  do: Say only the figure, date or status the result gives, in the caller's words and language, in one or two sentences. Write
+    amounts as digits and copy them exactly. Then offer the next likely step as a question and finish with status DONE.
+- step: log
+  who: harness
+  do: 'The question is logged as a resolved QUERY request. It has no request number for the caller: never mention it.'
+decision_rules:
+- when: the caller asks for their full number, e-mail or address
+  then: explain
+  note: Say you cannot read it out in full and that the caller can confirm what they hold against what you said; offer a colleague.
+- when: the caller wants to change a detail
+  then: explain
+  note: 'That is a request (CONTACT_UPDATE, EMAIL_ADDRESS_CHANGE or ADDRESS_CHANGE): say it can be done and ask; do not start
+    it here.'
+- when: kyc_status is not ACTIVE
+  then: explain
+  note: Say the status as it is and offer a colleague; never say what it will lead to.
+- when: the result has no value, is empty or null
+  then: explain
+  note: Say plainly, in one sentence, that nothing is on record for this, then offer to connect a colleague (not other questions).
+    Never estimate, never read an empty or zero result as a real figure.
+- when: the tool returns an error or no answer
+  then: explain
+  note: Finish with status FAILED. Do not guess and do not call it again with the same code.
+execution:
+  tool: answer_customer_query
+  service: QueryService
+  code: PROFILE_AND_KYC_DETAILS
+outcomes:
+  success: ANYTHING_ELSE
+  denied: REFUSED
+  failed: FAILED
+  escalation: HANDOFF
+follow_up: 'Offer the next likely step as a question. Return it as a follow-up intent only if the caller says yes. Read-only:
+  nothing on the account changes.'

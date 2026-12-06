@@ -538,6 +538,36 @@ def _record_turn_sync(vs_id: str, speaker: str, text: str,
         return None
 
 
+def _record_tool_calls_sync(vs_id: str, agent_code: str, turn_id: str | None,
+                            calls: list[dict[str, Any]]) -> None:
+    """Store the tool calls that did not pass the checkpoint, with result, outcome and latency.
+
+    The tools in ``agents.tools`` trace themselves (``agents.tools.registry``); the outbound
+    campaign agents also have tools of their own (the offer agent's ``get_offer_details`` and
+    ``record_offer_intent``), and what ends a call (its disposition) is read from this record.
+    Failures are logged, never raised."""
+    from agents.tools import REGISTRY
+
+    for call in calls:
+        if call.get("tool") in REGISTRY:
+            continue
+        try:
+            result = call.get("result")
+            failed = isinstance(result, dict) and result.get("ok") is False
+            with session_scope() as db:
+                ConversationStore(db).record_tool_call(
+                    vs_id, agent_code=agent_code, tool_name=call["tool"],
+                    arguments=call.get("arguments"), result=result,
+                    status="ERROR" if failed else "OK", turn_id=turn_id,
+                    error_code=str(result.get("error"))[:48] if failed and result.get("error") else None,
+                    latency_ms=call.get("latency_ms"),
+                    operation_id=result.get("operation_id") if isinstance(result, dict) else None,
+                    service_request_id=(result.get("service_request_id")
+                                        if isinstance(result, dict) else None))
+        except Exception:
+            logger.exception("could not record tool call %s for %s", call.get("tool"), vs_id)
+
+
 async def run_agent_turn(
     account_id: str,
     message: str,
@@ -643,8 +673,11 @@ async def run_agent_turn(
                 _local_policy_fallback, account_id, message, mode=mode_u, task_id=task_id
             )
 
-        # Tool calls were traced by the tool checkpoint (agents.tools.registry).
+        # Tool calls were traced by the tool checkpoint (agents.tools.registry); the campaign
+        # agents' own tools are recorded here.
         CURRENT_TURN_GUARD.reset(tok_guard)
+        await asyncio.to_thread(_record_tool_calls_sync, vs_id, agent_code,
+                                customer_turn_id, tool_traces)
         await asyncio.to_thread(_record_turn_sync, vs_id, "AGENT", reply_text, agent_code)
         confidence = await asyncio.to_thread(guardrails.end_turn, vs_id, check, tool_traces)
         logged_actions = await asyncio.to_thread(_finalize_turn_sync, vs_id, reply_text)

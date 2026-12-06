@@ -90,31 +90,53 @@ def test_preferred_language_is_saved_for_the_whole_relationship(client, account,
     assert len(client.get(f"{API}/languages", headers=H).json()["items"]) == len(languages.LANGUAGES)
 
 
-def test_tamil_bereavement_gets_a_tamil_reply_and_the_session_remembers(client, account, session):
-    session.commit()
-    acc = account["account"].account_id
+def test_tamil_bereavement_gets_a_tamil_reply_and_the_session_remembers(
+        client, voice_world, scripted_engine, session):
+    """The harness runs the guardrails before its coordinator: the scripted care reply is
+    spoken in the caller's language (Tamil has no locale pack, so it is the guardrails' own),
+    no model runs, and the session remembers the language."""
+    acc = voice_world.acc
     r = client.post(f"{API}/unhold/chat", headers=H, json={
         "account_id": acc, "message": "என் அப்பா இறந்துவிட்டார், அவருடைய கார்டு பற்றி உதவி வேண்டும்"})
     assert r.status_code == 200, r.text
     turn = r.json()
     assert turn["language"] == "ta" and turn["engine"] == "care_handoff"
+    assert turn["state"] == "ESCALATED" and turn["confidence"]["escalated"] is True
     assert any("஀" <= ch <= "௿" for ch in turn["reply"])
+    assert scripted_engine.calls == []
     session.expire_all()
     assert session.get(VoiceSession, turn["session_id"]).language == "ta"
 
 
-def test_chat_follows_the_saved_preference_and_rejects_unknown_languages(client, account, session):
-    session.commit()
-    acc = account["account"].account_id
+def test_chat_follows_the_saved_preference_and_rejects_unknown_languages(
+        client, voice_world, scripted_engine):
+    """A care reply is spoken in the language the guardrails chose: the one asked for, else the
+    language the caller wrote in, else the call's, else the customer's saved preference."""
+    acc = voice_world.acc
+    father = "my father passed away"
     client.put(f"{API}/accounts/{acc}/language", headers=H, json={"language": "pa"})
-    r = client.post(f"{API}/unhold/chat", headers=H, json={"account_id": acc, "message": "ok"})
+    r = client.post(f"{API}/unhold/chat", headers=H, json={"account_id": acc, "message": father})
     assert r.status_code == 200 and r.json()["language"] == "pa"
+    assert any("਀" <= ch <= "੿" for ch in r.json()["reply"])          # Gurmukhi
     forced = client.post(f"{API}/unhold/chat", headers=H,
-                         json={"account_id": acc, "message": "ok", "language": "te"})
+                         json={"account_id": acc, "message": father, "language": "te"})
     assert forced.json()["language"] == "te"
+    assert any("\u0c00" <= ch <= "\u0c7f" for ch in forced.json()["reply"])    # Telugu
     bad = client.post(f"{API}/unhold/chat", headers=H,
                       json={"account_id": acc, "message": "ok", "language": "xx"})
     assert bad.status_code == 422
+    assert scripted_engine.calls == []
+
+
+def test_a_care_reply_in_a_language_the_harness_has_a_pack_for_uses_its_mode(
+        client, voice_world, scripted_engine, session):
+    """Hindi is one of the harness's modes: the turn and the session say hi-IN, not hi."""
+    r = client.post(f"{API}/unhold/chat", headers=H, json={
+        "account_id": voice_world.acc, "message": "मेरे पापा का निधन हो गया"})
+    turn = r.json()
+    assert turn["engine"] == "care_handoff" and turn["language"] == "hi-IN"
+    session.expire_all()
+    assert session.get(VoiceSession, turn["session_id"]).language == "hi-IN"
 
 
 def test_live_speech_config_leaves_the_language_free_to_switch_mid_call():

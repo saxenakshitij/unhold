@@ -68,28 +68,31 @@ def test_statement_lines_are_returned(client, session):
     assert len(r.json()["lines"]) == expected
 
 
-def test_call_reply_hides_internal_traces_and_times_out(client, monkeypatch):
-    from agents import runtime
+def test_call_reply_hides_internal_traces_and_times_out(client, monkeypatch, scripted_engine):
+    """The app's support call runs on the voice harness. The reply carries only what a caller
+    would hear: no tool traces, agent names or logged actions."""
+    from agents.harness import orchestrator
     from cms.api import r_unhold
+    from cms.tests.harness_support import coord
 
     _, acc, h = _signed_in(client)
     call = client.post(f"{APP}/support/calls", headers=h,
                        json={"account_id": acc["account_id"]}).json()
 
-    async def answer(*args, **kwargs):
-        return {"reply": "Your balance is zero.", "language": "en",
-                "engine": "x", "tool_traces": [{"tool": "secret"}], "logged_actions": [1]}
-
-    monkeypatch.setattr(runtime, "run_agent_turn", answer)
+    scripted_engine.add(coord(intents=["GREETING"], reply="Hello! How can I help you today?"))
     r = client.post(f"{APP}/support/calls/{call['call_id']}/messages", headers=h,
-                    json={"message": "balance?"})
-    assert r.status_code == 200
+                    json={"message": "hello"})
+    assert r.status_code == 200, r.text
     assert set(r.json()) == {"reply", "language"}
+    assert r.json() == {"reply": "Hello! How can I help you today?", "language": "en-IN"}
+    # the call the app opened is the harness's call: its transcript has both sides
+    transcript = client.get(f"{APP}/support/calls/{call['call_id']}", headers=h).json()["turns"]
+    assert [t["speaker"] for t in transcript][-2:] == ["CUSTOMER", "AGENT"]
 
     async def stalled(*args, **kwargs):
         await asyncio.sleep(5)
 
-    monkeypatch.setattr(runtime, "run_agent_turn", stalled)
+    monkeypatch.setattr(orchestrator, "run_turn", stalled)
     monkeypatch.setattr(r_unhold, "_CHAT_TURN_TIMEOUT_S", 0.05)
     r = client.post(f"{APP}/support/calls/{call['call_id']}/messages", headers=h,
                     json={"message": "hello?"})

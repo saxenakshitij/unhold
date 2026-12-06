@@ -36,7 +36,7 @@ def _spend(session, account_id, amount, merchant="Croma", mcc="5732"):
 
 # ---- card blocks need no policy; loans follow theirs -------------------------
 
-def test_card_block_skips_policy_lookup(account, session, monkeypatch):
+def test_card_block_skips_policy_lookup(account, session, monkeypatch, outbound_agent):
     from agents import tools
     from cms.services.sr_policy import POLICY_FREE_CODES
 
@@ -331,28 +331,41 @@ def test_signal_detection_and_scores():
     assert score_utterance("??? !!").low
 
 
-def test_bereavement_hands_the_call_to_a_person(client, account, session):
-    session.commit()
-    acc = account["account"].account_id
+def test_bereavement_hands_the_call_to_a_person(client, voice_world, scripted_engine, session):
+    acc = voice_world.acc
     r = client.post(f"{API}/unhold/chat", headers=H, json={
         "account_id": acc, "message": "My wife passed away and I need help with her card"})
     assert r.status_code == 200, r.text
     turn = r.json()
     assert turn["engine"] == "care_handoff"
     assert turn["confidence"]["escalated"] is True
+    # no model and no account tool ran; the hand-off is the one traced call
+    assert scripted_engine.calls == []
+    assert [t["tool"] for t in turn["tool_traces"]] == ["handoff_to_human"]
+    assert turn["state"] == "ESCALATED"
     session.expire_all()
     sig = session.scalar(select(CustomerSignal).where(CustomerSignal.account_id == acc))
     assert sig.signal_type == "BEREAVEMENT" and sig.status == "ACTIVE"
     vs = session.get(VoiceSession, turn["session_id"])
-    assert vs.escalated and vs.care_flag == "BEREAVEMENT"
+    assert vs.escalated and vs.care_flag == "BEREAVEMENT" and vs.state == "ESCALATED"
+    assert vs.session_status == "ESCALATED"
+    # one hand-off, recorded once (the care stop and the confidence step do not both log it)
+    escalations = [a for a in turn["logged_actions"] if a["action_type"] == "ESCALATION"]
+    assert len(escalations) == 1 and "bereavement" in escalations[0]["description"].lower()
     # Signals are listed and can be closed by staff.
     items = client.get(f"{API}/accounts/{acc}/signals", headers=H).json()["items"]
     done = client.post(f"{API}/signals/{items[0]['signal_id']}/resolve", headers=H,
                        json={"note": "Spoke to the family"})
     assert done.status_code == 200 and done.json()["status"] == "RESOLVED"
+    # the call is over for the automation: a further turn is answered with a fixed line
+    again = client.post(f"{API}/unhold/chat", headers=H, json={
+        "account_id": acc, "message": "hello?", "session_id": turn["session_id"]}).json()
+    assert again["state"] == "ESCALATED" and scripted_engine.calls == []
 
 
-def test_guard_refuses_changes_but_allows_protection(account, session):
+def test_guard_refuses_changes_but_allows_protection(account, session, outbound_agent):
+    """The outbound agents run in legacy mode: the turn guard reaches the tools through
+    CURRENT_TURN_GUARD, and the checkpoint refuses a change but lets protection through."""
     from agents import tools
 
     session.commit()
@@ -374,15 +387,25 @@ def test_guard_refuses_changes_but_allows_protection(account, session):
         tools.CURRENT_ACCOUNT_ID.reset(tok_acc)
 
 
-def test_two_unclear_turns_escalate(client, account, session):
-    session.commit()
-    acc = account["account"].account_id
+def test_two_unclear_turns_escalate(client, voice_world, scripted_engine):
+    """Unclear turns still run the model (nothing is refused for being unclear except a
+    change); two in a row hand the call to a person."""
+    from cms.tests.harness_support import coord
+
+    acc = voice_world.acc
+    scripted_engine.add(coord(intents=["CLARIFY"], reply="Sorry, could you say that again?"))
     first = client.post(f"{API}/unhold/chat", headers=H,
                         json={"account_id": acc, "message": "umm not sure"}).json()
     assert first["confidence"]["low"] and not first["confidence"]["escalated"]
+    assert first["state"] == "LISTENING"
+    scripted_engine.add(coord(intents=["CLARIFY"], reply="Could you tell me a bit more?"))
     second = client.post(f"{API}/unhold/chat", headers=H, json={
         "account_id": acc, "message": "maybe, I don't know", "session_id": first["session_id"]})
-    assert second.json()["confidence"]["escalated"] is True
+    body = second.json()
+    assert body["confidence"]["escalated"] is True and body["confidence"]["low_turns_in_a_row"] == 2
+    assert body["state"] == "ESCALATED"
+    assert body["reply"].startswith("Could you tell me a bit more?")
+    assert "colleague" in body["reply"]                     # the caller is told it is handed over
 
 
 def test_collections_skip_customers_who_need_care(account, session):

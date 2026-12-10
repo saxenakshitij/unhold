@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/app/styles.css?v=9" />
+<link rel="stylesheet" href="/app/styles.css?v=10" />
 </head>
 <body>
   <div class="phone" id="phone">
@@ -209,7 +209,20 @@
         </button>
       </div>
     </div>
+    <!-- Live Video KYC (RBI V-CIP) Full-Screen Studio -->
+    <div class="vkyc-overlay" id="vkyc-overlay" hidden role="dialog" aria-modal="true" aria-label="Live Video KYC">
+      <div class="vkyc-top">
+        <div class="call-enc">
+          <span class="call-live-dot" aria-hidden="true"></span>
+          <span>Unhold Video KYC · RBI V-CIP</span>
+        </div>
+        <button type="button" class="vkyc-close-btn" id="vkyc-close" aria-label="Close Video KYC">✕</button>
+      </div>
+      <div class="vkyc-step-bar" id="vkyc-step-bar"></div>
+      <div class="vkyc-stage" id="vkyc-stage"></div>
+    </div>
   </div>
-  <script src="/app/app.js?v=10"></script>
+  <script src="/app/app.js?v=11"></script>
+  <script src="/app/vkyc.js?v=1"></script>
 </body>
 </html>

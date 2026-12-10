@@ -1055,7 +1055,115 @@ renderOperations = async function renderOperationsWB() {
       <button class="btn btn-secondary btn-sm" data-go="disputes">Open Disputes</button></div>`;
   }
   renderOpsPendingRows();
+  renderVkycAuditCard();
 };
+
+async function renderVkycAuditCard() {
+  const host = $("#ops-body");
+  if (!host) return;
+  let card = $("#ops-vkyc-card");
+  if (!card) {
+    card = document.createElement("div");
+    card.id = "ops-vkyc-card";
+    card.className = "card";
+    card.style.marginTop = "16px";
+    host.appendChild(card);
+  }
+  try {
+    const res = await api(`${CMS}/vkyc/sessions?limit=30`);
+    const items = res.items || [];
+    card.innerHTML = `
+      <div class="card-head">
+        <div>
+          <h2>Video KYC (RBI V-CIP) — Concurrent Audit Queue</h2>
+          <p class="hint">Per RBI Master Direction, every Video KYC session requires concurrent audit review of the live selfie, captured OVD, India geo-tag, and biometric face match.</p>
+        </div>
+        <span class="badge brand">${items.length} session${items.length === 1 ? "" : "s"}</span>
+      </div>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th>Started</th><th>Customer</th><th>OVD</th><th>Liveness</th><th>Face Match</th><th>India GPS</th><th>Status</th><th></th></tr></thead>
+        <tbody>${items.map((r) => {
+          const fm = r.face_match || {};
+          const fmTone = fm.verdict === "MATCH" ? "ok" : (fm.verdict === "BORDERLINE" ? "warn" : (fm.verdict ? "bad" : "plain"));
+          const stTone = r.status === "APPROVED" ? "ok" : (r.status === "REJECTED" ? "bad" : (r.status === "PENDING_AUDIT" ? "warn" : "info"));
+          return `<tr class="row-link" data-vkyc-inspect="${esc(r.vkyc_id)}">
+            <td style="white-space:nowrap">${shortDateTime(r.created_at)}</td>
+            <td><strong>${esc(r.customer_name)}</strong><div class="mono muted" style="font-size:11.5px">${esc(r.mobile_number || "")}</div></td>
+            <td>${esc(r.ovd_label || r.ovd_type)}</td>
+            <td>${r.liveness?.passed ? badge(`Live · ${r.liveness?.result?.liveness_score ?? 90}%`, "ok") : badge("Pending", "plain")}</td>
+            <td>${fm.verdict ? badge(`${fm.verdict} · ${fm.score ?? 0}%`, fmTone) : `<span class="muted">—</span>`}</td>
+            <td>${r.geo?.in_india ? badge("India ✓", "ok") : badge("Flagged", "bad")}</td>
+            <td>${badge(r.status, stTone)}</td>
+            <td><button type="button" class="btn btn-secondary btn-sm" data-vkyc-inspect="${esc(r.vkyc_id)}">Inspect &amp; Audit</button></td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">No Video KYC sessions yet. Open <code>/app/</code> → Support → <strong>Complete Live Video KYC (RBI V-CIP)</strong> to run one.</td></tr>`}</tbody>
+      </table></div>`;
+  } catch (e) {
+    card.innerHTML = `<div class="muted" style="font-size:12.5px">Video KYC audit queue unavailable: ${esc(e.message || "")}</div>`;
+  }
+}
+
+async function openVkycAuditModal(vkycId) {
+  try {
+    const res = await api(`${CMS}/vkyc/sessions/${encodeURIComponent(vkycId)}`);
+    const r = res.session;
+    const ovd = r.ovd?.result || {};
+    const fm = r.face_match || {};
+    const lv = r.liveness?.result || {};
+    const fmTone = fm.verdict === "MATCH" ? "ok" : (fm.verdict === "BORDERLINE" ? "warn" : "bad");
+    showHtmlModal(`V-CIP Concurrent Audit · ${r.customer_name}`, `
+      <div class="grid grid-2" style="margin-bottom:14px">
+        <div class="card" style="padding:10px">
+          <div class="stat-label" style="margin-bottom:6px">Live Customer Selfie</div>
+          ${r.selfie_b64 ? `<img src="${r.selfie_b64}" alt="Live selfie" style="width:100%;max-height:200px;object-fit:cover;border-radius:8px" />` : `<div class="muted">Not captured</div>`}
+          <div class="hint">Liveness: ${r.liveness?.passed ? "PASSED" : "FAILED"} (${lv.liveness_score ?? "—"}%) · Code: <code>${esc(r.liveness?.code || "")}</code></div>
+        </div>
+        <div class="card" style="padding:10px">
+          <div class="stat-label" style="margin-bottom:6px">Captured OVD · ${esc(r.ovd_label)}</div>
+          ${r.ovd_image_b64 ? `<img src="${r.ovd_image_b64}" alt="Captured OVD" style="width:100%;max-height:200px;object-fit:cover;border-radius:8px" />` : `<div class="muted">Not captured</div>`}
+          <div class="hint">Extracted: <strong>${esc(ovd.extracted_name || "—")}</strong> · <span class="mono">${esc(ovd.extracted_document_number || "—")}</span></div>
+        </div>
+      </div>
+      <div class="effect-box">
+        <div class="list-row"><span class="k">Real-Time Face Match</span><span class="v">${badge(`${fm.verdict || "PENDING"} · ${fm.score ?? "—"}%`, fmTone)}</span></div>
+        <div class="list-row"><span class="k">AI Biometric Notes</span><span class="v">${esc(fm.result?.feature_analysis || "—")}</span></div>
+        <div class="list-row"><span class="k">OVD Authentic &amp; Type Match</span><span class="v">${ovd.document_matches_requested_type ? "Verified ✓" : "Needs Review"}</span></div>
+        <div class="list-row"><span class="k">RBI Geo-Tag &amp; Consent</span><span class="v">${r.geo?.in_india ? "India Verified ✓" : "Flagged"} (${r.geo?.lat ?? "—"}, ${r.geo?.lng ?? "—"})</span></div>
+        <div class="list-row"><span class="k">Current Status</span><span class="v">${badge(r.status)}</span></div>
+      </div>
+      ${r.status === "PENDING_AUDIT" || r.status === "LIVENESS_PASSED" ? `
+        <div class="field" style="margin:12px 0">
+          <label for="vkyc-audit-notes">Concurrent Audit Remarks (RBI Log)</label>
+          <input id="vkyc-audit-notes" placeholder="e.g. Live face and PAN photograph match; India GPS &amp; consent verified." />
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" data-vkyc-decide="APPROVED" data-vkyc-id="${esc(r.vkyc_id)}">Approve V-CIP (Pass Audit)</button>
+          <button type="button" class="btn btn-danger" data-vkyc-decide="REJECTED" data-vkyc-id="${esc(r.vkyc_id)}">Reject V-CIP</button>
+        </div>` : `<p class="hint">Audited by <strong>${esc(r.audit?.audited_by || "—")}</strong>: ${esc(r.audit?.notes || r.audit?.decision || "")}</p>`}
+    `);
+  } catch (e) {
+    toast(e.message || "Could not load V-CIP session.", "error");
+  }
+}
+
+document.addEventListener("click", async (e) => {
+  const insp = e.target.closest("[data-vkyc-inspect]");
+  if (insp) { openVkycAuditModal(insp.dataset.vkycInspect); return; }
+  const dec = e.target.closest("[data-vkyc-decide]");
+  if (dec) {
+    const id = dec.dataset.vkycId;
+    const decision = dec.dataset.vkycDecide;
+    const notes = $("#vkyc-audit-notes")?.value?.trim() || (decision === "APPROVED" ? "Concurrent audit passed." : "Rejected in concurrent audit.");
+    try {
+      await api(`${CMS}/vkyc/sessions/${encodeURIComponent(id)}/audit`, { method: "POST", body: { decision, notes } });
+      toast(`Video KYC ${decision.toLowerCase()}.`, decision === "APPROVED" ? "ok" : "");
+      closeModal();
+      renderVkycAuditCard();
+    } catch (err) {
+      toast(err.message || "Audit decision failed.", "error");
+    }
+  }
+});
 
 document.addEventListener("click", async (e) => {
   const sc = e.target.closest("[data-ops-scope]");

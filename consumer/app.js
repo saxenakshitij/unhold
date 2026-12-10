@@ -1244,6 +1244,16 @@ function renderSupport() {
 
     <section class="card tight">
       <div class="list">
+        <div class="item" role="link" tabindex="0" id="start-vkyc-call">
+          <div class="ico" style="background:rgba(16,185,129,.14);color:var(--emerald)" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+          </div>
+          <div class="body">
+            <div class="name">Complete Live Video KYC (RBI V-CIP)</div>
+            <div class="meta">Live liveness, OVD capture &amp; real-time face match</div>
+          </div>
+          <span class="chev" aria-hidden="true">›</span>
+        </div>
         <div class="item" role="link" tabindex="0" id="start-chat-call">
           <div class="ico spend" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -1285,6 +1295,7 @@ function renderSupport() {
     if (liveCall.active) liveCall.expand();
     else liveCall.start();
   });
+  $("#start-vkyc-call")?.addEventListener("click", () => liveVkyc.open());
   $("#start-chat-call").addEventListener("click", startCall);
 }
 

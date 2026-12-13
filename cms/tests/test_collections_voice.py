@@ -155,7 +155,8 @@ def test_audience_applies_mandatory_exclusions(client, session):
     reasons = {x["code"]: x["count"] for x in p["exclusion_breakdown"]}
     assert reasons["NO_OVERDUE"] == 1 and reasons["CONTACT_RESTRICTED"] == 1
     assert p["eligible"] == 2
-    assert all(s["mobile_masked"].startswith("XXXXXX") for s in p["sample"])
+    # Collections shows the customer's full name and registered mobile; nothing is masked.
+    assert all(s["mobile"] and s["mobile"].isdigit() and len(s["mobile"]) >= 10 and s["name"] for s in p["sample"])
 
 
 def test_campaign_validation_enforces_central_policy(client, session):

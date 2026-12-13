@@ -8,7 +8,7 @@ CARD_ACTIVATION: I will activate {card}. {effect} Shall I go ahead?
 CARD_PIN_RESET: I will send a link to your registered mobile so you can set a new PIN for {card}. Shall I go ahead?
 CARD_UPGRADE_TO: I will raise a request to upgrade {card} to the {variant} variant. {effect} Shall I go ahead?
 CARD_UPGRADE_NEXT: I will raise a request to upgrade {card} to the next variant. {effect} Shall I go ahead?
-SUPPLEMENTARY_CARD: I will raise a request for a supplementary card for {name}, your {relationship}. {effect} Shall I go ahead?
+SUPPLEMENTARY_CARD: I will raise a request for a supplementary card, an extra card in your name on this account. {effect} Shall I go ahead?
 ADDON_CARD: I will raise a request for an add-on card for {name}, your {relationship}. {effect} Shall I go ahead?
 DOMESTIC_INTL_USAGE: I will switch {scope} usage {state} on {cards}. {effect} Shall I go ahead?
 CHANNEL_LIMIT_TOGGLE: I will switch {channel} {state}. {effect} Shall I go ahead?

@@ -1,0 +1,667 @@
+{
+  "about": "Collections and Offers agents and running campaigns, recreated on an empty database at startup (cms.seed_voice_platform). Exported from the demo environment.",
+  "agents": [
+    {
+      "kind": "COLLECTIONS",
+      "name": "Early Collections – English",
+      "description": null,
+      "template": "EARLY_DPD_REMINDER",
+      "products": [
+        "prog_sapphiro_cc"
+      ],
+      "owner_team": "COLLECTIONS",
+      "config": {
+        "language": {
+          "primary": "en-IN",
+          "additional": [
+            "hi-IN"
+          ],
+          "handling": "ALLOW_SWITCH",
+          "voice": "Kore",
+          "style": "PROFESSIONAL",
+          "speed": "NORMAL"
+        },
+        "stages": {
+          "opening": "Greet the customer by first name, introduce yourself as the virtual collections assistant of the bank, say the call is recorded, and ask if it is a good time to talk.",
+          "verification": "Before sharing any account detail, confirm you are speaking to the account holder: ask them to confirm their full name and the last four digits of their registered mobile number. If they cannot, do not disclose anything.",
+          "account_summary": "State the overdue amount, the days past due and the due date in plain words. Use rupees with Indian grouping. Never threaten or mention legal action.",
+          "payment_discussion": "Ask, without pressure, why the payment was missed and when they can pay. Listen for hardship; if they mention job loss, illness or bereavement, be empathetic and offer a human follow-up.",
+          "resolution": "If they give a date and amount, record a promise to pay. If they ask, send a payment link. If they are busy, schedule a callback. If they dispute the dues, create a case. If they ask for a person, escalate.",
+          "closing": "Repeat the agreed next step with its date and amount, thank them, and end the call politely."
+        },
+        "additional_instructions": "",
+        "documents": [],
+        "cms_fields": [
+          "CUSTOMER_NAME",
+          "MOBILE_MASKED",
+          "ACCOUNT_NUMBER",
+          "PRODUCT",
+          "DPD",
+          "OVERDUE_AMOUNT",
+          "DUE_DATE",
+          "TOTAL_OUTSTANDING",
+          "LAST_PAYMENT_DATE",
+          "LAST_PAYMENT_AMOUNT"
+        ],
+        "actions": [
+          "FETCH_DUES",
+          "FETCH_PAYMENTS",
+          "RECORD_PTP",
+          "SCHEDULE_CALLBACK",
+          "SEND_PAYMENT_LINK",
+          "CREATE_CASE",
+          "ESCALATE"
+        ],
+        "guardrails": {
+          "policy_profile": "RBI_FPC_COLLECTIONS",
+          "verification_before_disclosure": true,
+          "escalation_triggers": [
+            "CUSTOMER_REQUESTS_HUMAN",
+            "DISPUTE_OR_COMPLAINT",
+            "HARDSHIP_OR_VULNERABILITY",
+            "VERIFICATION_FAILED",
+            "CANNOT_RESOLVE"
+          ],
+          "escalation_destination": "COLLECTIONS_FOLLOW_UP",
+          "low_confidence": "CLARIFY",
+          "action_failure": "FOLLOW_UP"
+        }
+      }
+    },
+    {
+      "kind": "COLLECTIONS",
+      "name": "Demo 1",
+      "description": null,
+      "template": "PTP_FOLLOW_UP",
+      "products": [
+        "prog_sapphiro_cc"
+      ],
+      "owner_team": null,
+      "config": {
+        "instructions": "Be strong and pushy about obtaining PTP",
+        "stages": {
+          "opening": "Greet the customer by first name, introduce yourself as the virtual collections assistant of the bank, say the call is recorded, and ask if it is a good time to talk.",
+          "verification": "Before sharing any account detail, confirm you are speaking to the account holder: ask them to confirm their full name and the last four digits of their registered mobile number. If they cannot, do not disclose anything.",
+          "account_summary": "Remind the customer of the payment they promised: its date and amount, and the overdue amount still outstanding.",
+          "payment_discussion": "Ask whether the promised payment has been made or is still on track.",
+          "resolution": "If they give a date and amount, record a promise to pay. If they ask, send a payment link. If they are busy, schedule a callback. If they dispute the dues, create a case. If they ask for a person, escalate.",
+          "closing": "Repeat the agreed next step with its date and amount, thank them, and end the call politely."
+        },
+        "additional_instructions": "",
+        "documents": [],
+        "cms_fields": [
+          "CUSTOMER_NAME",
+          "MOBILE_MASKED",
+          "ACCOUNT_NUMBER",
+          "PRODUCT",
+          "ACCOUNT_STATUS",
+          "DPD",
+          "BUCKET",
+          "OVERDUE_AMOUNT",
+          "TOTAL_OUTSTANDING",
+          "DUE_DATE",
+          "MINIMUM_DUE",
+          "LAST_PAYMENT_DATE",
+          "LAST_PAYMENT_AMOUNT",
+          "PTP_DATE",
+          "PTP_AMOUNT",
+          "PTP_STATUS",
+          "LAST_CALL_DATE",
+          "LAST_CALL_DISPOSITION",
+          "PREFERRED_LANGUAGE"
+        ],
+        "actions": [
+          "FETCH_DUES",
+          "FETCH_PAYMENTS",
+          "RECORD_PTP",
+          "SCHEDULE_CALLBACK",
+          "GENERATE_PAYMENT_LINK",
+          "SEND_PAYMENT_LINK",
+          "CREATE_CASE",
+          "ESCALATE"
+        ],
+        "guardrails": {
+          "policy_profile": "RBI_FPC_COLLECTIONS",
+          "verification_before_disclosure": true,
+          "escalation_triggers": [
+            "CUSTOMER_REQUESTS_HUMAN",
+            "DISPUTE_OR_COMPLAINT",
+            "HARDSHIP_OR_VULNERABILITY",
+            "VERIFICATION_FAILED",
+            "CANNOT_RESOLVE"
+          ],
+          "escalation_destination": "COLLECTIONS_FOLLOW_UP",
+          "low_confidence": "CLARIFY",
+          "action_failure": "FOLLOW_UP"
+        }
+      }
+    },
+    {
+      "kind": "OFFERS",
+      "name": "Card EMI Offers – English",
+      "description": null,
+      "template": "EMI_CONVERSION",
+      "products": [
+        "EMI_CONVERSION"
+      ],
+      "owner_team": null,
+      "config": {
+        "language": {
+          "primary": "en-IN",
+          "additional": [],
+          "handling": "PRIMARY_ONLY",
+          "voice": "Aoede",
+          "style": "CONSULTATIVE",
+          "speed": "NORMAL"
+        },
+        "conversation": {
+          "purpose": "EMI_CONVERSION",
+          "stages": {
+            "opening": "Greet the customer by first name and introduce yourself as the bank's virtual assistant. Say the call is recorded and ask if it is a good time to talk.",
+            "offer_intro": "Tell the customer they have a personalised, pre-approved offer that is valid until the expiry date, and ask if they would like to hear the details.",
+            "benefit": "Spread a large purchase into fixed monthly instalments you can plan around.",
+            "intent_question": "Ask clearly: would you like to go ahead with this offer, would you prefer not to, or would you like some time to decide and a call back later?",
+            "closing": "Repeat the recorded choice. If they chose to go ahead, explain that the bank will complete the next step separately and that nothing has been booked or changed yet. Thank them and close."
+          },
+          "explanation_style": "STANDARD",
+          "objection_style": "ACKNOWLEDGE",
+          "faqs": [
+            "EMI_FORECLOSE",
+            "EMI_LIMIT",
+            "EMI_TENURE"
+          ],
+          "additional_instructions": ""
+        },
+        "offer_fields": [
+          "OFFER_REF",
+          "OFFER_TYPE",
+          "OFFER_STATUS",
+          "OFFER_EXPIRY",
+          "PRODUCT_NAME",
+          "OFFER_SUMMARY",
+          "TXN_REF",
+          "TXN_DATE",
+          "TXN_AMOUNT",
+          "CONVERSION_AMOUNT",
+          "TENURE_OPTIONS",
+          "RATE",
+          "EMI_AMOUNT",
+          "PROCESSING_FEE",
+          "TOTAL_PAYABLE",
+          "CUSTOMER_FIRST_NAME",
+          "MERCHANT",
+          "FIRST_EMI_DATE",
+          "PREPAYMENT_TERMS"
+        ],
+        "intent": {
+          "confirm_before_saving": true,
+          "capture_decline_reason": true,
+          "decline_reasons": [
+            "NOT_INTERESTED",
+            "RATE_OR_FEES",
+            "AMOUNT_NOT_SUITABLE",
+            "HAS_SIMILAR",
+            "REVIEW_LATER",
+            "OTHER"
+          ],
+          "capture_deferral_reason": true,
+          "deferral_reasons": [
+            "BUSY",
+            "NEEDS_TIME",
+            "DISCUSS_FAMILY",
+            "SALARY_DATE",
+            "HAS_QUESTIONS",
+            "OTHER"
+          ],
+          "capture_callback": true
+        },
+        "outcomes": {
+          "accepted_action": "SALES_LEAD",
+          "accepted_destination": "SALES_QUEUE",
+          "decline_suppression": "90D",
+          "deferred_action": "SCHEDULE_CALLBACK",
+          "deferred_owner": "SAME_AGENT",
+          "write_failure": "FOLLOW_UP"
+        }
+      }
+    },
+    {
+      "kind": "OFFERS",
+      "name": "Limit Increase",
+      "description": null,
+      "template": "LIMIT_INCREASE",
+      "products": [
+        "CREDIT_LIMIT_INCREASE"
+      ],
+      "owner_team": null,
+      "config": {
+        "instructions": "Introduction and bank/agent identification: Greet the customer by first name and introduce yourself as the bank's virtual assistant. Say the call is recorded and ask if it is a good time to talk.\n\nSpeak the language that the Customer speaks in\n\nConfirm that an offer is available and valid: Tell the customer they have a personalised, pre-approved offer that is valid until the expiry date, and ask if they would like to hear the details.\n\nPresent the benefits, without altering rates, fees or terms: More room for planned purchases and emergencies, at no change to your existing terms unless stated.\n\nAsk whether to proceed, decline or decide later: Ask clearly: would you like to go ahead with this offer, would you prefer not to, or would you like some time to decide and a call back later?\n\nConfirm the recorded intent and explain the next step: Repeat the recorded choice. If they chose to go ahead, explain that the bank will complete the next step separately and that nothing has been booked or changed yet. Thank them and close.",
+        "language": {
+          "primary": "en-IN"
+        },
+        "conversation": {
+          "purpose": "CREDIT_LIMIT_INCREASE",
+          "stages": {
+            "opening": "Greet the customer by first name and introduce yourself as the bank's virtual assistant. Say the call is recorded and ask if it is a good time to talk.",
+            "offer_intro": "Tell the customer they have a personalised, pre-approved offer that is valid until the expiry date, and ask if they would like to hear the details.",
+            "benefit": "More room for planned purchases and emergencies, at no change to your existing terms unless stated.",
+            "intent_question": "Ask clearly: would you like to go ahead with this offer, would you prefer not to, or would you like some time to decide and a call back later?",
+            "closing": "Repeat the recorded choice. If they chose to go ahead, explain that the bank will complete the next step separately and that nothing has been booked or changed yet. Thank them and close."
+          },
+          "explanation_style": "STANDARD",
+          "objection_style": "ACKNOWLEDGE",
+          "faqs": [
+            "CLI_FEES",
+            "CLI_EFFECT",
+            "CLI_OPT_OUT"
+          ],
+          "additional_instructions": ""
+        },
+        "offer_fields": [
+          "OFFER_REF",
+          "OFFER_TYPE",
+          "OFFER_STATUS",
+          "OFFER_EXPIRY",
+          "CUSTOMER_FIRST_NAME",
+          "PREFERRED_LANGUAGE",
+          "PRODUCT_NAME",
+          "OFFER_SUMMARY",
+          "EXISTING_LIMIT",
+          "OFFERED_LIMIT",
+          "INCREASE_AMOUNT",
+          "EFFECTIVE_DATE",
+          "CLI_FEES",
+          "TERMS_REF"
+        ],
+        "intent": {
+          "confirm_before_saving": true,
+          "capture_decline_reason": true,
+          "decline_reasons": [
+            "NOT_INTERESTED",
+            "RATE_OR_FEES",
+            "AMOUNT_NOT_SUITABLE",
+            "HAS_SIMILAR",
+            "REVIEW_LATER",
+            "OTHER"
+          ],
+          "capture_deferral_reason": true,
+          "deferral_reasons": [
+            "BUSY",
+            "NEEDS_TIME",
+            "DISCUSS_FAMILY",
+            "SALARY_DATE",
+            "HAS_QUESTIONS",
+            "OTHER"
+          ],
+          "capture_callback": true
+        },
+        "outcomes": {
+          "accepted_action": "SALES_LEAD",
+          "accepted_destination": "SALES_QUEUE",
+          "decline_suppression": "90D",
+          "deferred_action": "SCHEDULE_CALLBACK",
+          "deferred_owner": "SAME_AGENT",
+          "write_failure": "FOLLOW_UP"
+        }
+      }
+    }
+  ],
+  "campaigns": [
+    {
+      "kind": "COLLECTIONS",
+      "name": "Demo - Saphiro",
+      "description": null,
+      "program_id": "prog_sapphiro_cc",
+      "objective": "OBTAIN_PTP",
+      "offer_type": null,
+      "offer_program": null,
+      "agent": "Demo 1",
+      "priority": "NORMAL",
+      "days": 30,
+      "audience": {
+        "source": "CMS_SEGMENT",
+        "logic": "AND",
+        "filters": [
+          {
+            "field": "DPD",
+            "op": "GT",
+            "value": 60
+          },
+          {
+            "field": "DPD",
+            "op": "LT",
+            "value": 90
+          }
+        ],
+        "exclusions": []
+      },
+      "strategy": {
+        "calendar": {
+          "days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT"
+          ],
+          "exclude_holidays": true,
+          "holiday_calendar": "IN_NATIONAL",
+          "timezone": "Asia/Kolkata"
+        },
+        "window": {
+          "start": "10:00",
+          "end": "18:00",
+          "same_all_days": true,
+          "saturday": {
+            "start": "10:00",
+            "end": "14:00"
+          },
+          "sunday": null
+        },
+        "attempts": {
+          "max_campaign": 3,
+          "max_day": 1,
+          "min_gap": "24H",
+          "custom_gap_value": null,
+          "custom_gap_unit": "HOURS",
+          "count_unanswered": true
+        },
+        "retry": {
+          "NO_ANSWER": {
+            "action": "RETRY",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "BUSY": {
+            "action": "RETRY",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "UNREACHABLE": {
+            "action": "RETRY",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "REJECTED": {
+            "action": "RETRY",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "WRONG_NUMBER": {
+            "action": "SUPPRESS_NUMBER",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "NOT_VERIFIED": {
+            "action": "RETRY_LATER",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "CLAIMS_PAID": {
+            "action": "VERIFY_PAYMENT",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "PAYMENT_CONFIRMED": {
+            "action": "STOP_CUSTOMER",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "PTP_RECORDED": {
+            "action": "STOP_AND_TRACK_PTP",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "DISPUTE_RAISED": {
+            "action": "CASE_AND_STOP",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "CALLBACK_REQUESTED": {
+            "action": "SCHEDULE_CALLBACK",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "HUMAN_REQUESTED": {
+            "action": "HUMAN_FOLLOW_UP",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "UNABLE_OR_REFUSES": {
+            "action": "RETRY_LATER",
+            "delay": "48H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "TECHNICAL_FAILURE": {
+            "action": "PLATFORM_RETRY",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          }
+        },
+        "callbacks": {
+          "enabled": true,
+          "scheduling": "CUSTOMER_SELECTED",
+          "horizon": "3D",
+          "owner": "SAME_AGENT",
+          "missed": "RETRY_ONCE"
+        },
+        "capacity": {
+          "max_calls_day": 100,
+          "max_unique_day": 50,
+          "max_concurrent": 3,
+          "mode": "GRADUAL"
+        },
+        "priority": {
+          "sort": "DPD",
+          "order": "DESC",
+          "tie": "HIGHEST_OVERDUE"
+        },
+        "numbers": {
+          "source": "CMS_REGISTERED_MOBILE",
+          "sequence": "PRIMARY_ONLY",
+          "alternate_after": null,
+          "max_numbers": 1,
+          "stop_alternate_after_rpc": true
+        }
+      }
+    },
+    {
+      "kind": "OFFERS",
+      "name": "Limit Increase",
+      "description": null,
+      "program_id": "prog_sapphiro_cc",
+      "objective": "PRESENT_OFFER",
+      "offer_type": "CREDIT_LIMIT_INCREASE",
+      "offer_program": "OFFER_CREDIT_LIMIT_INCREASE",
+      "agent": "Limit Increase",
+      "priority": "NORMAL",
+      "days": 30,
+      "audience": {
+        "source": "CMS_SEGMENT",
+        "logic": "AND",
+        "filters": [
+          {
+            "field": "ACCOUNT_STATUS",
+            "op": "IS",
+            "value": "ACTIVE"
+          }
+        ],
+        "exclusions": []
+      },
+      "strategy": {
+        "calendar": {
+          "days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT"
+          ],
+          "exclude_holidays": true,
+          "holiday_calendar": "IN_NATIONAL",
+          "timezone": "Asia/Kolkata"
+        },
+        "window": {
+          "start": "10:00",
+          "end": "18:00",
+          "same_all_days": true,
+          "saturday": {
+            "start": "10:00",
+            "end": "14:00"
+          },
+          "sunday": null
+        },
+        "attempts": {
+          "max_campaign": 3,
+          "max_day": 1,
+          "min_gap": "24H",
+          "custom_gap_value": null,
+          "custom_gap_unit": "HOURS",
+          "count_unanswered": true
+        },
+        "retry": {
+          "NO_ANSWER": {
+            "action": "RETRY",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "BUSY": {
+            "action": "RETRY",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "UNREACHABLE": {
+            "action": "RETRY",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "REJECTED": {
+            "action": "RETRY",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "NOT_VERIFIED": {
+            "action": "RETRY_LATER",
+            "delay": "24H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "OFFER_UNAVAILABLE": {
+            "action": "STOP_CUSTOMER",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "ACCEPTED": {
+            "action": "RECORD_AND_NEXT_STEP",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "DECLINED": {
+            "action": "RECORD_AND_SUPPRESS",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "DEFERRED": {
+            "action": "RECORD_AND_CALLBACK",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "PRESENTED_NO_INTENT": {
+            "action": "RETRY_LATER",
+            "delay": "48H",
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "HUMAN_REQUESTED": {
+            "action": "HUMAN_SALES_FOLLOW_UP",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "WRONG_NUMBER": {
+            "action": "SUPPRESS_NUMBER",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "NO_MARKETING": {
+            "action": "RECORD_PREFERENCE",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          },
+          "TECHNICAL_FAILURE": {
+            "action": "PLATFORM_RETRY",
+            "delay": null,
+            "custom_value": null,
+            "custom_unit": null
+          }
+        },
+        "callbacks": {
+          "enabled": true,
+          "scheduling": "CUSTOMER_SELECTED",
+          "horizon": "3D",
+          "owner": "SAME_AGENT",
+          "missed": "RETRY_ONCE"
+        },
+        "capacity": {
+          "max_calls_day": 100,
+          "max_unique_day": 50,
+          "max_concurrent": 3,
+          "mode": "GRADUAL"
+        },
+        "priority": {
+          "sort": "OFFER_AMOUNT",
+          "order": "DESC",
+          "tie": null
+        },
+        "numbers": {
+          "source": "CMS_REGISTERED_MOBILE",
+          "sequence": "PRIMARY_ONLY",
+          "alternate_after": null,
+          "max_numbers": 1,
+          "stop_alternate_after_rpc": true
+        },
+        "frequency": {
+          "max_presentations": 1,
+          "after_deferred": "CALLBACK_ONLY"
+        },
+        "intent": {
+          "accepted_action": "SALES_LEAD",
+          "accepted_destination": "SALES_QUEUE",
+          "accepted_message": "Thank you. I have recorded that you would like to proceed. The bank will contact you to complete the next step; nothing has been changed or booked yet.",
+          "decline_suppression": "90D",
+          "deferred_action": "SCHEDULE_CALLBACK",
+          "deferred_owner": "SAME_AGENT",
+          "deferred_horizon": "3D",
+          "no_time": "NEXT_SLOT",
+          "write_failure": "FOLLOW_UP"
+        }
+      }
+    }
+  ]
+}

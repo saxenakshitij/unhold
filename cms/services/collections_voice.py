@@ -78,6 +78,18 @@ def mask_mobile(m: str | None) -> str | None:
     return f"XXXXXX{digits[-4:]}" if len(digits) >= 10 else None
 
 
+def contact_person(session, ct) -> tuple[str | None, str | None]:
+    """A campaign contact's full name and registered mobile, shown in full on the Collections and Offers
+    screens. Snapshots taken before the mobile was stored fall back to the customer record."""
+    snap = (ct.snapshot or {}) if ct is not None else {}
+    name, mobile = snap.get("name"), snap.get("mobile")
+    if ct is not None and (not name or not mobile) and ct.customer_id:
+        cust = session.get(Customer, ct.customer_id)
+        if cust:
+            name, mobile = name or cust.customer_full_name, mobile or cust.customer_mobile_number
+    return name or snap.get("name_masked"), mobile
+
+
 def mask_name(n: str | None) -> str:
     import re
 
@@ -540,6 +552,7 @@ class AudienceService:
             "customer_id": cust.customer_id, "name": cust.customer_full_name,
             "name_masked": mask_name(cust.customer_full_name),
             "mobile_masked": mask_mobile(cust.customer_mobile_number),
+            "mobile": cust.customer_mobile_number,
             "program_id": prog.program_id, "product": prog.program_name,
             "account_status": acc.account_status, "lifecycle": acc.account_lifecycle,
             "dpd": int(delinq.dpd) if delinq else 0, "bucket": delinq.bucket if delinq else "CURRENT",
@@ -684,8 +697,8 @@ class AudienceService:
                 continue
             seen_mobiles.add(key)
             unique.append(r)
-        sample = [{k: r[k] for k in ("name_masked", "account_number", "dpd", "bucket", "overdue_paise",
-                                     "language", "mobile_masked", "ptp_status")}
+        sample = [{k: r[k] for k in ("name", "account_number", "dpd", "bucket", "overdue_paise",
+                                     "language", "mobile", "ptp_status")}
                   | {"account_ref": f"…{str(r['account_number'])[-4:]}", "contact_status": "Valid · CMS registered mobile"}
                   for r in unique[:10]]
         return {
@@ -1233,7 +1246,7 @@ class CampaignService:
         names = {ct.contact_id: ct.snapshot for ct in contacts}
         recent = [{
             "attempt_id": a.attempt_id, "contact_id": a.contact_id,
-            "customer": (names.get(a.contact_id) or {}).get("name_masked"),
+            "customer": (names.get(a.contact_id) or {}).get("name"),
             "account_ref": f"…{str((names.get(a.contact_id) or {}).get('account_number', ''))[-4:]}",
             "time": _iso(a.started_at), "disposition": a.disposition,
             "disposition_label": disp_label(c.kind, a.disposition),
@@ -1319,7 +1332,7 @@ class CampaignService:
             "recent": [{
                 "attempt_id": a.attempt_id,
                 "campaign": camp_names.get(a.campaign_id), "campaign_id": a.campaign_id,
-                "customer": (contacts.get(a.contact_id).snapshot or {}).get("name_masked") if contacts.get(a.contact_id) else None,
+                "customer": (contacts.get(a.contact_id).snapshot or {}).get("name") if contacts.get(a.contact_id) else None,
                 "time": _iso(a.started_at), "disposition": a.disposition,
                 "disposition_label": disp_label(kind, a.disposition),
                 "duration_seconds": a.duration_seconds, "action_status": a.action_status,
@@ -1611,7 +1624,7 @@ class Dialler:
         self.session.add(att)
         self.session.commit()
         _close_session(self.session, session_id)
-        return {"attempt_id": att.attempt_id, "contact_id": ct.contact_id, "customer": snap.get("name_masked"),
+        return {"attempt_id": att.attempt_id, "contact_id": ct.contact_id, "customer": snap.get("name"),
                 "disposition": disposition,
                 "disposition_label": C.DISPOSITIONS.get(disposition, {}).get("label", disposition),
                 "next_action": C.NEXT_ACTIONS.get(next_action, next_action), "action_status": status_text,

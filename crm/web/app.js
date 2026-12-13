@@ -190,6 +190,9 @@ async function api(path, options = {}) {
     "Content-Type": "application/json",
     "X-Actor": options.actor || currentActor(),
   };
+  if (window.__UNHOLD_SESSION__?.token) {
+    headers["Authorization"] = `Bearer ${window.__UNHOLD_SESSION__.token}`;
+  }
   if (method !== "GET" && method !== "HEAD") {
     headers["Idempotency-Key"] = options.idempotencyKey || makeIdempotencyKey();
   }
@@ -379,6 +382,10 @@ document.querySelectorAll(".nav-item").forEach((btn) => {
 function canModule(modKey) {
   const p = state.access?.permissions;
   if (!p) return false;
+  if (modKey.startsWith("cv-")) {
+    const alt = "of-" + modKey.slice(3);
+    return Boolean(p[modKey]?.enabled || p[alt]?.enabled);
+  }
   if (!(modKey in p)) return false;
   return Boolean(p[modKey]?.enabled);
 }
@@ -856,6 +863,22 @@ document.addEventListener("click", async (e) => {
   if (clearTx) { state.txFilters = {}; renderAccountPanel(); return; }
   const bdProg = e.target.closest("[data-block-def-program]");
   if (bdProg) { state.blockDefProgramId = bdProg.dataset.blockDefProgram; renderBlockDefs(); return; }
+  const collRing = e.target.closest("[data-collections-ring-account]");
+  if (collRing) {
+    e.stopPropagation();
+    api(`${CMS}/unhold/outbound/ring`, {
+      method: "POST",
+      body: {
+        account_id: collRing.dataset.collectionsRingAccount,
+        mode: "OUTBOUND_COLLECTIONS_OTS",
+        caller_label: "Sunrise Bank · Collections",
+        campaign_title: "Collections & Repayment Support",
+      },
+    })
+      .then((res) => toast(`Ringing ${res.ring?.customer_name || "customer"} on Consumer App (${res.ring?.mobile || ""}) — pick up in /app!`, "ok"))
+      .catch((err) => toast(err.message, "error"));
+    return;
+  }
   const collOpen = e.target.closest("[data-collections-open]");
   if (collOpen) { state.collectionsSelectedAccountId = collOpen.dataset.collectionsOpen; renderCollections(); return; }
   if (e.target.closest("[data-collections-back]")) { state.collectionsSelectedAccountId = null; renderCollections(); return; }
@@ -3238,6 +3261,7 @@ async function renderCollections() {
           <div class="btn-row">
             <span class="mono strong">${esc(ctx.customer?.full_name || "")} · #${esc(String(ctx.account?.number || "—"))}</span>
             ${badge(ctx.account?.account_lifecycle || "ACTIVE")}
+            <button class="btn btn-sm" type="button" data-collections-ring-account="${esc(accId)}" title="Ring this customer's Consumer App with an incoming Collections call">&#128222; Test Campaign Call</button>
           </div>
         </div>
         <div id="collections-delinq-panel"></div>`;
@@ -3294,7 +3318,7 @@ async function renderCollections() {
         </div>
         <div class="table-wrap"><table class="data">
           <thead><tr><th>Account ID</th><th>Customer</th><th>Program</th><th class="num">DPD</th>
-            <th>Ageing Bucket</th><th class="num">Overdue Amount</th><th>Status</th>${showingRecent ? "<th>Last Viewed</th>" : ""}</tr></thead>
+            <th>Ageing Bucket</th><th class="num">Overdue Amount</th><th>Status</th>${showingRecent ? "<th>Last Viewed</th>" : ""}<th>Campaign Call</th></tr></thead>
           <tbody>${rows.map((a) => `
             <tr class="row-link" data-collections-open="${esc(a.account_id)}">
               <td class="mono strong" style="color:var(--brand)">#${esc(String(a.account_number || "—"))}</td>
@@ -3305,7 +3329,8 @@ async function renderCollections() {
               <td class="num strong">${money(a.overdue_amount_paise)}</td>
               <td>${badge(a.npa_flag ? "NPA" : a.status, a.npa_flag ? "bad" : "warn")}</td>
               ${showingRecent ? `<td class="muted">${shortDateTime(a.viewed_at)}</td>` : ""}
-            </tr>`).join("") || `<tr><td colspan="${showingRecent ? 8 : 7}" class="muted">No delinquent accounts found.</td></tr>`}</tbody>
+              <td><button class="btn btn-sm" type="button" data-collections-ring-account="${esc(a.account_id)}" title="Ring customer on Consumer App">&#128222; Test Call</button></td>
+            </tr>`).join("") || `<tr><td colspan="${showingRecent ? 9 : 8}" class="muted">No delinquent accounts found.</td></tr>`}</tbody>
         </table></div>
       </div>`;
   } catch (e) {

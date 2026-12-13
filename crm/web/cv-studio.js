@@ -1,11 +1,46 @@
 /* Collections Voice — shared helpers and Agent Studio (screens A1–A8).
    Loaded after enhance.js. Registers view loaders; never edits other files' internals. */
 
-/* Two modules share these screens: Collections Voice (cv-*) and Offer Calls (of-*).
-   Each keeps its own page state, API base and permission keys. */
-const cvKind = () => (String(state.view || "").startsWith("of-") ? "OFFERS" : "COLLECTIONS");
+/* Unified Outbound Agents layer: Collections Voice (cv) and Offer Calls (of) share one UX
+   with a top-level Outbound Type switcher (Collections | Offers) so policies, agents, campaigns,
+   and voice footprints are configured cleanly by type. */
+const cvKind = () => {
+  if (String(state.view || "").startsWith("of-")) return "OFFERS";
+  if (state.outboundKind === "OFFERS" || state.outboundKind === "COLLECTIONS") return state.outboundKind;
+  if (typeof canModule === "function" && !canModule("cv-studio") && canModule("of-studio")) return "OFFERS";
+  return "COLLECTIONS";
+};
 const cvPfx = () => (cvKind() === "OFFERS" ? "of" : "cv");
 const cvApi = () => `${CMS}/${cvPfx()}`;
+const cvBodyId = (screen) => `#${String(state.view || "").startsWith("of-") ? "of" : "cv"}-${screen}-body`;
+function syncOutboundSwitchers() {
+  const v = String(state.view || "cv-studio");
+  const suffix = v.replace(/^(cv|of)-/, "");
+  const p = state.access?.permissions;
+  const allowCv = !p || Boolean(p[`cv-${suffix}`]?.enabled);
+  const allowOf = !p || Boolean(p[`of-${suffix}`]?.enabled);
+  if (state.outboundKind === "COLLECTIONS" && !allowCv && allowOf) state.outboundKind = "OFFERS";
+  if (state.outboundKind === "OFFERS" && !allowOf && allowCv) state.outboundKind = "COLLECTIONS";
+  const k = cvKind();
+  document.querySelectorAll("[data-outbound-switcher] [data-outbound-kind]").forEach((btn) => {
+    const kind = btn.dataset.outboundKind;
+    btn.hidden = (kind === "COLLECTIONS" && !allowCv) || (kind === "OFFERS" && !allowOf);
+    btn.classList.toggle("is-active", kind === k);
+  });
+}
+document.addEventListener("click", (e) => {
+  const sw = e.target.closest("[data-outbound-kind]");
+  if (!sw) return;
+  const next = sw.dataset.outboundKind;
+  if (next === state.outboundKind) return;
+  state.outboundKind = next;
+  syncOutboundSwitchers();
+  const v = String(state.view || "");
+  if (v.endsWith("-studio")) renderCvStudio();
+  else if (v.endsWith("-campaigns")) renderCvCampaigns();
+  else if (v.endsWith("-footprint")) renderFp();
+  else if (v.endsWith("-sessions")) renderCvSessions();
+});
 /* Both modules render the same element ids into their own page: query the visible one. */
 const cvq = (sel) => document.querySelector(`#view-${state.view} ${sel}`) || $(sel);
 const cvStore = (state.cvByKind ||= {});
@@ -85,7 +120,8 @@ document.addEventListener("click", (e) => {
 });
 
 async function renderCvStudio() {
-  const body = $(`#${cvPfx()}-studio-body`);
+  syncOutboundSwitchers();
+  const body = $(cvBodyId("studio"));
   if (!body) return;
   if (cv.creating) return renderCvCreate(body);
   if (cv.agentId) return renderCvAgent(body);

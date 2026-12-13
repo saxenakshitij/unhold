@@ -69,6 +69,57 @@ def init_db(bind=None) -> None:
         _ensure_sqlite_columns(target)
     elif url_str.startswith("postgresql"):
         _ensure_postgres_columns(target)
+    _add_missing_model_columns(target)
+
+
+def _column_default_sql(column, dialect_name: str) -> str | None:
+    """A constant Python or server default as SQL, so existing rows get a usable
+    value (``turn_count`` 0, not NULL). Callable defaults have no SQL form."""
+    sd = column.server_default
+    if sd is not None and isinstance(getattr(sd, "arg", None), str):
+        return f"'{sd.arg}'"
+    default = column.default
+    if default is None or not getattr(default, "is_scalar", False):
+        return None
+    value = default.arg
+    if isinstance(value, bool):
+        return ("TRUE" if value else "FALSE") if dialect_name == "postgresql" else str(int(value))
+    if isinstance(value, int | float):
+        return str(value)
+    if isinstance(value, str):
+        return "'" + value.replace("'", "''") + "'"
+    return None
+
+
+def _add_missing_model_columns(target) -> None:
+    """Add every column a model declares that an existing table lacks.
+
+    ``create_all`` only creates missing tables, and there are no migrations, so a
+    database created before a model gained columns fails every query that selects
+    them (Voice Sessions returned 500 on ``voice_session.state``). Columns are added
+    nullable, with their constant default where there is one; adding a column never
+    rewrites or locks rows for long on either SQLite or PostgreSQL.
+    """
+    from sqlalchemy import inspect
+
+    dialect = target.dialect
+    with target.begin() as conn:
+        if dialect.name == "postgresql":
+            conn.exec_driver_sql("SET LOCAL lock_timeout = '3s'")
+        inspector = inspect(conn)
+        existing_tables = set(inspector.get_table_names())
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue
+            have = {c["name"] for c in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if column.name in have:
+                    continue
+                ddl = f"{dialect.identifier_preparer.quote(column.name)} {column.type.compile(dialect=dialect)}"
+                default = _column_default_sql(column, dialect.name)
+                if default is not None:
+                    ddl += f" DEFAULT {default}"
+                conn.exec_driver_sql(f"ALTER TABLE {table.name} ADD COLUMN {ddl}")
 
 
 def _ensure_postgres_columns(target) -> None:
@@ -93,6 +144,18 @@ def _ensure_postgres_columns(target) -> None:
                 conn.exec_driver_sql(
                     f"ALTER TABLE {table} ALTER COLUMN {col} TYPE VARCHAR({min_len})"
                 )
+        add_cols = (
+            ("voice_agent", "kind", "VARCHAR(32) DEFAULT 'INBOUND'"),
+            ("voice_agent", "direction", "VARCHAR(16) DEFAULT 'INBOUND'"),
+        )
+        for table, col, col_def in add_cols:
+            has_col = conn.exec_driver_sql(
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND table_name = %s AND column_name = %s",
+                (table, col),
+            ).scalar()
+            if not has_col:
+                conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
 
 
 def _ensure_sqlite_columns(target) -> None:
@@ -111,6 +174,10 @@ def _ensure_sqlite_columns(target) -> None:
             ("human_eval_notes", "VARCHAR(1000)"),
             ("human_evaluated_by", "VARCHAR(64)"),
             ("human_evaluated_at", "DATETIME"),
+        ],
+        "voice_agent": [
+            ("kind", "VARCHAR(32) DEFAULT 'INBOUND'"),
+            ("direction", "VARCHAR(16) DEFAULT 'INBOUND'"),
         ],
         "voice_action": [
             ("specialist_agent_code", "VARCHAR(48)"),

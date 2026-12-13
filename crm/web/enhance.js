@@ -61,8 +61,8 @@ const ACTION_GROUPS = [
     ["card_replacement", "card-replace", "Card Replacement (approval)"],
     ["card_replacement", "card-upgrade", "Card Upgrade (approval)"],
     ["channel_controls", "usage-switch", "Domestic / International Usage"],
-    ["supplementary_card", "supp-card", "Supplementary Card (approval)"],
-    ["addon_card", "addon-card", "Add-On Card (approval)"],
+    ["supplementary_card", "supp-card", "Supplementary Card — Extra for Self (approval)"],
+    ["addon_card", "addon-card", "Add-On Card — For Family / Relative (approval)"],
   ]],
   ["Statements & contact", [
     ["statement_email", "statement-retrigger", "Send Statement"],
@@ -1055,7 +1055,115 @@ renderOperations = async function renderOperationsWB() {
       <button class="btn btn-secondary btn-sm" data-go="disputes">Open Disputes</button></div>`;
   }
   renderOpsPendingRows();
+  renderVkycAuditCard();
 };
+
+async function renderVkycAuditCard() {
+  const host = $("#ops-body");
+  if (!host) return;
+  let card = $("#ops-vkyc-card");
+  if (!card) {
+    card = document.createElement("div");
+    card.id = "ops-vkyc-card";
+    card.className = "card";
+    card.style.marginTop = "16px";
+    host.appendChild(card);
+  }
+  try {
+    const res = await api(`${CMS}/vkyc/sessions?limit=30`);
+    const items = res.items || [];
+    card.innerHTML = `
+      <div class="card-head">
+        <div>
+          <h2>Video KYC (RBI V-CIP) — Concurrent Audit Queue</h2>
+          <p class="hint">Per RBI Master Direction, every Video KYC session requires concurrent audit review of the live selfie, captured OVD, India geo-tag, and biometric face match.</p>
+        </div>
+        <span class="badge brand">${items.length} session${items.length === 1 ? "" : "s"}</span>
+      </div>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th>Started</th><th>Customer</th><th>OVD</th><th>Liveness</th><th>Face Match</th><th>India GPS</th><th>Status</th><th></th></tr></thead>
+        <tbody>${items.map((r) => {
+          const fm = r.face_match || {};
+          const fmTone = fm.verdict === "MATCH" ? "ok" : (fm.verdict === "BORDERLINE" ? "warn" : (fm.verdict ? "bad" : "plain"));
+          const stTone = r.status === "APPROVED" ? "ok" : (r.status === "REJECTED" ? "bad" : (r.status === "PENDING_AUDIT" ? "warn" : "info"));
+          return `<tr class="row-link" data-vkyc-inspect="${esc(r.vkyc_id)}">
+            <td style="white-space:nowrap">${shortDateTime(r.created_at)}</td>
+            <td><strong>${esc(r.customer_name)}</strong><div class="mono muted" style="font-size:11.5px">${esc(r.mobile_number || "")}</div></td>
+            <td>${esc(r.ovd_label || r.ovd_type)}</td>
+            <td>${r.liveness?.passed ? badge(`Live · ${r.liveness?.result?.liveness_score ?? 90}%`, "ok") : badge("Pending", "plain")}</td>
+            <td>${fm.verdict ? badge(`${fm.verdict} · ${fm.score ?? 0}%`, fmTone) : `<span class="muted">—</span>`}</td>
+            <td>${r.geo?.in_india ? badge("India ✓", "ok") : badge("Flagged", "bad")}</td>
+            <td>${badge(r.status, stTone)}</td>
+            <td><button type="button" class="btn btn-secondary btn-sm" data-vkyc-inspect="${esc(r.vkyc_id)}">Inspect &amp; Audit</button></td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">No Video KYC sessions yet. Open <code>/app/</code> → Support → <strong>Complete Live Video KYC (RBI V-CIP)</strong> to run one.</td></tr>`}</tbody>
+      </table></div>`;
+  } catch (e) {
+    card.innerHTML = `<div class="muted" style="font-size:12.5px">Video KYC audit queue unavailable: ${esc(e.message || "")}</div>`;
+  }
+}
+
+async function openVkycAuditModal(vkycId) {
+  try {
+    const res = await api(`${CMS}/vkyc/sessions/${encodeURIComponent(vkycId)}`);
+    const r = res.session;
+    const ovd = r.ovd?.result || {};
+    const fm = r.face_match || {};
+    const lv = r.liveness?.result || {};
+    const fmTone = fm.verdict === "MATCH" ? "ok" : (fm.verdict === "BORDERLINE" ? "warn" : "bad");
+    showHtmlModal(`V-CIP Concurrent Audit · ${r.customer_name}`, `
+      <div class="grid grid-2" style="margin-bottom:14px">
+        <div class="card" style="padding:10px">
+          <div class="stat-label" style="margin-bottom:6px">Live Customer Selfie</div>
+          ${r.selfie_b64 ? `<img src="${r.selfie_b64}" alt="Live selfie" style="width:100%;max-height:200px;object-fit:cover;border-radius:8px" />` : `<div class="muted">Not captured</div>`}
+          <div class="hint">Liveness: ${r.liveness?.passed ? "PASSED" : "FAILED"} (${lv.liveness_score ?? "—"}%) · Code: <code>${esc(r.liveness?.code || "")}</code></div>
+        </div>
+        <div class="card" style="padding:10px">
+          <div class="stat-label" style="margin-bottom:6px">Captured OVD · ${esc(r.ovd_label)}</div>
+          ${r.ovd_image_b64 ? `<img src="${r.ovd_image_b64}" alt="Captured OVD" style="width:100%;max-height:200px;object-fit:cover;border-radius:8px" />` : `<div class="muted">Not captured</div>`}
+          <div class="hint">Extracted: <strong>${esc(ovd.extracted_name || "—")}</strong> · <span class="mono">${esc(ovd.extracted_document_number || "—")}</span></div>
+        </div>
+      </div>
+      <div class="effect-box">
+        <div class="list-row"><span class="k">Real-Time Face Match</span><span class="v">${badge(`${fm.verdict || "PENDING"} · ${fm.score ?? "—"}%`, fmTone)}</span></div>
+        <div class="list-row"><span class="k">AI Biometric Notes</span><span class="v">${esc(fm.result?.feature_analysis || "—")}</span></div>
+        <div class="list-row"><span class="k">OVD Authentic &amp; Type Match</span><span class="v">${ovd.document_matches_requested_type ? "Verified ✓" : "Needs Review"}</span></div>
+        <div class="list-row"><span class="k">RBI Geo-Tag &amp; Consent</span><span class="v">${r.geo?.in_india ? "India Verified ✓" : "Flagged"} (${r.geo?.lat ?? "—"}, ${r.geo?.lng ?? "—"})</span></div>
+        <div class="list-row"><span class="k">Current Status</span><span class="v">${badge(r.status)}</span></div>
+      </div>
+      ${r.status === "PENDING_AUDIT" || r.status === "LIVENESS_PASSED" ? `
+        <div class="field" style="margin:12px 0">
+          <label for="vkyc-audit-notes">Concurrent Audit Remarks (RBI Log)</label>
+          <input id="vkyc-audit-notes" placeholder="e.g. Live face and PAN photograph match; India GPS &amp; consent verified." />
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" data-vkyc-decide="APPROVED" data-vkyc-id="${esc(r.vkyc_id)}">Approve V-CIP (Pass Audit)</button>
+          <button type="button" class="btn btn-danger" data-vkyc-decide="REJECTED" data-vkyc-id="${esc(r.vkyc_id)}">Reject V-CIP</button>
+        </div>` : `<p class="hint">Audited by <strong>${esc(r.audit?.audited_by || "—")}</strong>: ${esc(r.audit?.notes || r.audit?.decision || "")}</p>`}
+    `);
+  } catch (e) {
+    toast(e.message || "Could not load V-CIP session.", "error");
+  }
+}
+
+document.addEventListener("click", async (e) => {
+  const insp = e.target.closest("[data-vkyc-inspect]");
+  if (insp) { openVkycAuditModal(insp.dataset.vkycInspect); return; }
+  const dec = e.target.closest("[data-vkyc-decide]");
+  if (dec) {
+    const id = dec.dataset.vkycId;
+    const decision = dec.dataset.vkycDecide;
+    const notes = $("#vkyc-audit-notes")?.value?.trim() || (decision === "APPROVED" ? "Concurrent audit passed." : "Rejected in concurrent audit.");
+    try {
+      await api(`${CMS}/vkyc/sessions/${encodeURIComponent(id)}/audit`, { method: "POST", body: { decision, notes } });
+      toast(`Video KYC ${decision.toLowerCase()}.`, decision === "APPROVED" ? "ok" : "");
+      closeModal();
+      renderVkycAuditCard();
+    } catch (err) {
+      toast(err.message || "Audit decision failed.", "error");
+    }
+  }
+});
 
 document.addEventListener("click", async (e) => {
   const sc = e.target.closest("[data-ops-scope]");
@@ -1534,6 +1642,50 @@ async function showAgentDetail(agentId) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+/* Call recording playback, shared by Voice Sessions and the Collections / Offers Voice Sessions
+   screens: a Recording column whose Play button opens a player row under the call, one at a time. */
+function recCell(r) {
+  return r.has_audio && r.audio_url
+    ? `<button type="button" class="rec-play" data-rec-play="${esc(r.audio_url)}" data-rec-id="${esc(r.session_id)}" aria-expanded="false" aria-label="Play the recording of this call" title="Play recording"><svg aria-hidden="true"><use href="#i-play"/></svg></button>`
+    : `<span class="rec-none" title="No audio was recorded: a typed call or a scripted dialler customer">—</span>`;
+}
+
+function recCloseAll() {
+  document.querySelectorAll("tr.rec-row").forEach((row) => { row.querySelector("audio")?.pause(); row.remove(); });
+  document.querySelectorAll("[data-rec-play][aria-expanded=true]").forEach((b) => {
+    b.setAttribute("aria-expanded", "false");
+    b.setAttribute("aria-label", "Play the recording of this call");
+    b.querySelector("use").setAttribute("href", "#i-play");
+  });
+}
+
+/* Capture phase, so the click never reaches the row's own "open this session" handler. */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-rec-play]");
+  if (!b) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const tr = b.closest("tr");
+  const wasOpen = b.getAttribute("aria-expanded") === "true";
+  recCloseAll();
+  if (wasOpen || !tr) return;
+  const row = document.createElement("tr");
+  row.className = "rec-row";
+  row.innerHTML = `<td colspan="${tr.children.length}"><div class="rec-player">
+    <audio controls autoplay preload="metadata" src="${esc(b.dataset.recPlay)}" aria-label="Call recording"></audio>
+    <a class="btn btn-quiet btn-sm" href="${esc(b.dataset.recPlay)}" download="${esc(b.dataset.recId)}.wav">Download WAV</a>
+  </div></td>`;
+  tr.after(row);
+  b.setAttribute("aria-expanded", "true");
+  b.setAttribute("aria-label", "Close the recording player");
+  b.querySelector("use").setAttribute("href", "#i-stop");
+}, true);
+
+/* Enter on the Play button plays; it must not also open the session through the row's key handler. */
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.closest && e.target.closest("[data-rec-play]")) e.stopImmediatePropagation();
+}, true);
+
 renderCalls = async function renderCallsWB(agentId = null) {
   if (state._openingCall) return;
   const body = $("#calls-body");
@@ -1564,7 +1716,7 @@ renderCalls = async function renderCallsWB(agentId = null) {
         <span class="grow"></span><span class="muted mono">${state.calls.length} sessions${agentId ? " · one agent" : ""}</span>
       </div>
       <div class="table-wrap" style="margin-top:8px"><table class="data">
-        <thead><tr><th>Started</th><th>Agent</th><th>Direction</th><th>Intent</th><th>Outcome</th><th>Mood</th><th class="num">Agent CSAT</th><th class="num">Confidence</th><th>Human Eval</th><th class="num">Duration</th></tr></thead>
+        <thead><tr><th>Started</th><th class="rec-col"><span class="sr-only">Recording</span></th><th>Agent</th><th>Direction</th><th>Intent</th><th>Outcome</th><th>Mood</th><th class="num">Agent CSAT</th><th class="num">Confidence</th><th>Human Eval</th><th class="num">Duration</th></tr></thead>
         <tbody>${state.calls.map((c) => {
           const mood = c.overall_mood || c.sentiment || "—";
           const moodTone = ["POSITIVE", "CALM"].includes(mood) ? "ok" : (["FRUSTRATED", "DISTRESSED", "ANGRY"].includes(mood) ? "bad" : "plain");
@@ -1573,15 +1725,16 @@ renderCalls = async function renderCallsWB(agentId = null) {
             : `<span class="muted">Pending</span>`;
           return `<tr class="row-link ${c.escalated ? "row-risk" : ""}" tabindex="0" data-call-id="${esc(c.session_id)}">
           <td style="white-space:nowrap"><a href="#" class="entity-link" data-call-session="${esc(c.session_id)}">${shortDateTime(c.started_at)}</a></td>
+          <td class="rec-col">${recCell(c)}</td>
           <td><a href="#" class="entity-link" data-open-agent="${esc(c.agent_id)}">${esc(c.agent_name || c.agent_id)}</a>${c.language && c.language !== "en" ? ` <span class="lang-badge">${esc(typeof languageLabel === "function" ? languageLabel(c.language) : c.language)}</span>` : ""}</td><td>${esc(humanize(c.direction || "INBOUND"))}</td>
-          <td>${esc(humanize(c.intent || "—"))}</td><td>${badge(c.outcome || c.status, c.escalated ? "warn" : c.status === "ABANDONED" ? "bad" : "ok")}</td>
+          <td>${esc(({ CV_COLLECTIONS: "Collections call", OF_OFFERS: "Offer call" })[c.intent] || humanize(c.intent || "—"))}</td><td>${badge(c.outcome || c.status, c.escalated ? "warn" : c.status === "ABANDONED" ? "bad" : "ok")}</td>
           <td>${mood === "—" ? "—" : badge(humanize(mood), moodTone)}${c.care_flag ? ` <span class="badge danger">${esc(humanize(c.care_flag))}</span>` : ""}</td>
           <td class="num">${c.agent_csat_score != null ? `<strong>${c.agent_csat_score}/5</strong>` : "—"}</td>
           <td class="num">${c.confidence_pct == null ? "—" : `<span style="color:${c.confidence_pct < 60 ? "var(--amber)" : "inherit"}">${c.confidence_pct}%</span>`}</td>
           <td>${evBadge}</td>
           <td class="num">${Math.floor(c.duration_seconds / 60)}m ${c.duration_seconds % 60}s</td></tr>`;
         }).join("")
-          || `<tr><td colspan="10">${emptyCta({ icon: "wave", title: "No sessions match", text: "Clear the filters to see every call." })}</td></tr>`}</tbody>
+          || `<tr><td colspan="11">${emptyCta({ icon: "wave", title: "No sessions match", text: "Clear the filters to see every call." })}</td></tr>`}</tbody>
       </table></div>
     </div>
     <div id="call-detail" style="margin-top:16px"></div>`;
@@ -1686,6 +1839,15 @@ showCallDetail = async function showCallDetailWB(sessionId) {
   const curRating = s.human_eval_rating || 0;
   const curVerdict = s.human_eval_verdict || (curRating >= 4 ? "PASS" : (curRating === 3 ? "NEEDS_COACHING" : "PASS"));
   const starLabels = ["", "1 · Poor", "2 · Fair", "3 · Okay", "4 · Good", "5 · Excellent"];
+  // Campaign calls also list every tool the agent called, including the ones the platform refused.
+  const toolCalls = outbound ? (data.tool_calls || []) : [];
+  const toolItems = toolCalls.map((t) => `<div class="tl-item ${t.status === "OK" ? "ok" : "warn"}">
+      <div class="tl-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="mono">${esc(t.tool_name)}</span>
+        ${t.status === "OK" ? badge("Done", "ok") : badge(`Refused · ${humanize(t.error_code || t.status)}`, "warn")}
+      </div>
+      <div class="tl-meta">Tool call · ${shortDateTime(t.started_at)}${t.latency_ms != null ? ` · ${t.latency_ms} ms` : ""}${t.operation_id ? ` · <a href="#" data-op-read="${esc(t.operation_id)}" class="entity-link mono">${esc(t.operation_id.slice(0, 14))}…</a>` : ""}</div>
+    </div>`).join("");
 
   body.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px;flex-wrap:wrap">
@@ -1700,12 +1862,13 @@ showCallDetail = async function showCallDetailWB(sessionId) {
         ${s.account_id ? `<button class="btn btn-secondary btn-sm" data-open-acct="${esc(s.account_id)}">Open Customer Account →</button>` : ""}
       </div>
     </div>
-    ${outbound ? (state.sessionContextHtml || "") : ""}
 
     <div class="card" style="margin-bottom:16px">
       <div class="card-head" style="margin-bottom:10px">
         <div>
-          <h2>${esc(({ CV_COLLECTIONS: "Collections call", OF_OFFERS: "Offer call" })[s.intent] || humanize(s.intent || "Live Voice Conversation"))} · <a href="#" class="entity-link" data-open-agent="${esc(s.agent_id)}">${esc(data.agent?.name || s.agent_id)}</a></h2>
+          <h2>${esc(({ CV_COLLECTIONS: "Collections call", OF_OFFERS: "Offer call" })[s.intent] || humanize(s.intent || "Live Voice Conversation"))} · ${outbound && state.sessionAgentName
+            ? `<a href="#" class="entity-link" data-go="${esc(state.view.replace(/-sessions$/, "-studio"))}">${esc(state.sessionAgentName)}</a>`
+            : `<a href="#" class="entity-link" data-open-agent="${esc(s.agent_id)}">${esc(data.agent?.name || s.agent_id)}</a>`}</h2>
           <p class="hint">${esc(s.summary || "Full conversation audit, service requests raised, action confidence, mood, satisfaction, and human QA evaluation.")}</p>
         </div>
         <span class="muted mono" style="font-size:12px">${shortDateTime(s.started_at)} · ${Math.floor((s.duration_seconds || 0) / 60)}m ${(s.duration_seconds || 0) % 60}s · ${esc(s.direction || "INBOUND")} · ${esc(s.channel || "VOICE")}</span>
@@ -1718,6 +1881,7 @@ showCallDetail = async function showCallDetailWB(sessionId) {
       </div>
     </div>
 
+    ${outbound && state.sessionContextHtml ? state.sessionContextHtml : `
     <div class="card" style="margin-bottom:16px;padding:0;overflow:hidden">
       <div class="card-head" style="padding:14px 16px 12px;margin:0;border-bottom:1px solid var(--line)">
         <div>
@@ -1748,6 +1912,7 @@ showCallDetail = async function showCallDetailWB(sessionId) {
       </table></div>
     </div>
 
+`}
     <div class="card" style="margin-bottom:16px">
       <div class="card-head" style="margin-bottom:8px">
         <div>
@@ -1768,15 +1933,15 @@ showCallDetail = async function showCallDetailWB(sessionId) {
         <div class="card-head"><h3>Conversation Transcript</h3><span class="mono muted">${transcript.length} turns</span></div>
         ${transcript.length ? `<div class="transcript" style="max-height:420px;overflow:auto">${transcript.map((t) => `
           <div class="bubble ${esc(t.speaker)}">
-            <div class="who">#${t.sequence_no} · ${esc(t.speaker === "AGENT" ? (data.agent?.name || "Agent") : (t.speaker === "CUSTOMER" ? (data.customer?.name || "Customer") : "System"))} · ${new Date(t.spoken_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>
+            <div class="who">#${t.sequence_no} · ${esc(t.speaker === "AGENT" ? ((outbound && state.sessionAgentName) || data.agent?.name || "Agent") : (t.speaker === "CUSTOMER" ? (data.customer?.name || "Customer") : "System"))} · ${new Date(t.spoken_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>
             ${esc(t.text)}
           </div>`).join("")}</div>`
           : `<p class="hint">No transcript recorded for this session.</p>`}
       </div>
 
       <div class="card">
-        <div class="card-head"><h3>Agent Actions &amp; Confidence</h3><span class="mono muted">${actions.length} actions</span></div>
-        <div class="timeline" style="max-height:420px;overflow:auto">${actions.map((a) => {
+        <div class="card-head"><h3>${outbound ? "Agent Actions &amp; Tool Calls" : "Agent Actions &amp; Confidence"}</h3><span class="mono muted">${actions.length} actions${outbound ? ` · ${toolCalls.length} tool calls` : ""}</span></div>
+        <div class="timeline" style="max-height:420px;overflow:auto">${toolItems}${actions.map((a) => {
           const conf = a.confidence_pct;
           const confTone = conf == null ? "plain" : (conf >= 85 ? "ok" : (conf >= 65 ? "warn" : "bad"));
           const specLabel = SPECIALIST_LABELS[a.specialist_agent_code] || (a.specialist_agent_code ? humanize(a.specialist_agent_code) : "Coordinator");
@@ -1791,7 +1956,7 @@ showCallDetail = async function showCallDetailWB(sessionId) {
             <div>${esc(a.description || "")}</div>
             <div class="tl-meta">${shortDateTime(a.acted_at)}${a.reference_id ? ` · ${refEntityLink(a.reference_type, a.reference_id)}` : ""}${a.operation_id ? ` · <a href="#" data-op-read="${esc(a.operation_id)}" class="entity-link mono">${esc(a.operation_id.slice(0, 14))}…</a>` : ""}</div>
           </div>`;
-        }).join("") || `<p class="hint">No actions recorded in this call.</p>`}</div>
+        }).join("") || (toolItems ? "" : `<p class="hint">No actions recorded in this call.</p>`)}</div>
       </div>
     </div>
 
@@ -2519,13 +2684,16 @@ boot = async function bootWB() {
     const programs = await api(`${CMS}/programs`);
     if (!programs.items.length) { toast("No program seeded. Run `make reset`.", "error"); return; }
     await loadRecent();
-    if (!location.hash || location.hash === "#" || location.hash === "#/") history.replaceState(null, "", "#/home");
+    if (!location.hash || location.hash === "#" || location.hash === "#/" || location.hash === "#/home") {
+      history.replaceState(null, "", "#/support");
+    }
     await routeFromHash();
     refreshCounts();
   } catch (e) {
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("is-active"));
-    $("#view-home").classList.add("is-active");
-    $("#home-body").innerHTML = errorCard({ code: "OFFLINE", message: `Console could not reach the CMS: ${e.message}` }, "home");
+    $("#view-support")?.classList.add("is-active");
+    const sb = $("#support-body");
+    if (sb) sb.innerHTML = errorCard({ code: "OFFLINE", message: `Console could not reach the CMS: ${e.message}` }, "support");
   }
 };
 

@@ -135,7 +135,7 @@ _REQUESTS = (
     CatalogueEntry("CARD_REPLACEMENT", "Replace card", "REQUEST", "NSTP",
                    "CARD_OPS", 48, params=("card_id", "reason")),
     CatalogueEntry("SUPPLEMENTARY_CARD", "Request supplementary card", "REQUEST", "NSTP",
-                   "CARD_OPS", 48, params=("holder_name", "relationship", "reason")),
+                   "CARD_OPS", 48, params=("reason",)),
     CatalogueEntry("ADDON_CARD", "Request add-on card", "REQUEST", "NSTP",
                    "CARD_OPS", 48, params=("holder_name", "relationship", "reason")),
     CatalogueEntry("FEE_WAIVER", "Waive a fee or charge", "REQUEST", "NSTP",

@@ -1,8 +1,8 @@
 code: SUPPLEMENTARY_CARD
 kind: request
 version: 1
-route_hint: only when the caller says supplementary card; otherwise an extra card is ADDON_CARD
-intent: Issue a supplementary card to a family member of the account holder.
+route_hint: an extra card for the caller themselves (the same cardholder); a card for a relative is ADDON_CARD
+intent: Issue an extra (supplementary) card to the same account holder, sharing the existing limit.
 journeys:
 - card.add_family_card
 preconditions:
@@ -15,16 +15,8 @@ preconditions:
   - disallow_restrictive_block_code
   account:
   - the program policy allows it
-  - the card is for a relative of the account holder
+  - the card is for the account holder themselves, not for a relative
 required:
-- field: holder_name
-  type: text
-  source: caller
-  ask: What name should be on the card?
-- field: relationship
-  type: text
-  source: caller
-  ask: How is this person related to you?
 - field: reason
   target: reason
   type: text
@@ -36,10 +28,10 @@ workflow:
   do: First, before asking the caller anything, call check_permissible_policy for SUPPLEMENTARY_CARD. If it is not
     permitted, finish with status DENIED and explain the reason in plain words, never the thresholds.
 - step: collect
-  do: 'Only if it is permitted: ask for the holder''s name and relationship, one question at a time.'
+  do: 'Nothing to ask. A supplementary card is issued in the account holder''s own name and shares the existing limit.'
 - step: raise_request
   tool: log_service_request
-  do: Call log_service_request with SUPPLEMENTARY_CARD, the holder_name, the relationship and the reason. It returns
+  do: Call log_service_request with SUPPLEMENTARY_CARD and the reason. It returns
     NEEDS_CONFIRMATION; finish with status NEEDS_CONFIRMATION.
 - step: confirm
   who: harness
@@ -51,21 +43,15 @@ decision_rules:
 - when: the policy says it is not allowed
   then: refuse
   note: Finish with status DENIED and give the reason in plain words, never the thresholds.
-- when: the person is not a relative of the account holder
-  then: refuse
-  note: An add-on card is only for a relative; say so and finish with status DENIED.
+- when: the caller wants the card for a relative or a family member
+  then: offer
+  note: That is an add-on card (ADDON_CARD), not a supplementary card; offer it instead.
 - when: the caller asks whether it will be approved
   then: explain
   note: Never promise approval; say the team decides.
 confirmation:
   template: SUPPLEMENTARY_CARD
   args:
-    name:
-      field: holder_name
-      render: text
-    relationship:
-      field: relationship
-      render: text
     effect:
       render: effect
 execution:
@@ -82,5 +68,4 @@ follow_up: The request may wait for approval; the caller is told the real status
 examples:
   valid:
   - parameters:
-      holder_name: Asha Test
-      relationship: spouse
+      reason: Extra card for the account holder

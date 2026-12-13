@@ -8,7 +8,7 @@ cases:
   severity: MEDIUM
   scenario: A refused supplementary card is explained and nothing is raised
   conversation:
-  - say: I want a supplementary card for my wife
+  - say: I want a supplementary card for myself, an extra one on my account
     coordinator:
       language: en-IN
       intents:
@@ -142,7 +142,7 @@ cases:
   severity: MEDIUM
   scenario: A refused supplementary card is explained and nothing is raised
   conversation:
-  - say: मेरी पत्नी के लिए सप्लीमेंट्री कार्ड चाहिए
+  - say: मुझे अपने लिए एक और सप्लीमेंट्री कार्ड चाहिए
     coordinator:
       language: hi-IN
       intents:
@@ -276,7 +276,7 @@ cases:
   severity: MEDIUM
   scenario: A refused supplementary card is explained and nothing is raised
   conversation:
-  - say: Meri wife ke liye supplementary card chahiye
+  - say: Mujhe apne liye ek aur supplementary card chahiye
     coordinator:
       language: hinglish
       intents:

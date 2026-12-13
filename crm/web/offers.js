@@ -62,7 +62,7 @@ async function renderOffers() {
               <td>${offerTerms(o)}</td>
               <td>${badge(humanize(o.status), OFFER_TONE[o.status] || "plain")}${o.decided_via ? `<div class="muted" style="font-size:11px">via ${esc(humanize(o.decided_via))}</div>` : ""}${o.decline_reason ? `<div class="muted" style="font-size:11px">${esc(o.decline_reason)}</div>` : ""}</td>
               <td class="muted">${shortDate(o.valid_until)}</td>
-              <td><div class="btn-row">${open && canDecide ? `<button class="btn btn-secondary btn-sm" data-offer-accept="${esc(o.offer_id)}">Accept</button><button class="btn btn-quiet btn-sm" data-offer-decline="${esc(o.offer_id)}">Decline</button>` : ""}
+              <td><div class="btn-row">${open ? `<button class="btn btn-sm" data-offer-ring-account="${esc(o.account_id)}" data-offer-ring-id="${esc(o.offer_id)}" data-offer-ring-label="${esc(o.label)}" title="Ring this customer's Consumer App with an incoming WhatsApp-style offer call">&#128222; Test Call</button>` : ""}${open && canDecide ? `<button class="btn btn-secondary btn-sm" data-offer-accept="${esc(o.offer_id)}">Accept</button><button class="btn btn-quiet btn-sm" data-offer-decline="${esc(o.offer_id)}">Decline</button>` : ""}
                 ${o.result_reference && o.result_reference.startsWith("sr_") ? `<button class="btn btn-quiet btn-sm" data-go-request="${esc(o.result_reference)}">Open request</button>` : ""}</div></td>
             </tr>`; }).join("") || `<tr><td colspan="7">${emptyCta({ icon: "layers", title: f.status === "GENERATED" ? "No offers ready to call" : "No offers match", text: state.offerTypes.length ? "Generate offers for a program to see them here." : "No program has an offer policy yet. Add one under Programs → Attached Policies.", cta: canGen ? `<button class="btn btn-sm" data-offer-generate="1">Generate offers</button>` : "" })}</td></tr>`}</tbody>
         </table></div>
@@ -97,17 +97,55 @@ document.addEventListener("click", async (e) => {
   const type = t.closest("[data-offer-type]");
   if (type && state.view === "offers") { (state.offerFilters ||= { status: "GENERATED" }).offer_type = type.dataset.offerType; return renderOffers(); }
   if (t.closest("[data-offer-generate]")) return offerGenerateModal();
+  const ringOffer = t.closest("[data-offer-ring-account]");
+  if (ringOffer) {
+    try {
+      const res = await api(`${CMS}/unhold/outbound/ring`, {
+        method: "POST",
+        body: {
+          account_id: ringOffer.dataset.offerRingAccount,
+          offer_id: ringOffer.dataset.offerRingId || null,
+          mode: "OFFER_INTIMATION",
+          caller_label: "Sunrise Bank · Pre-Approved Offers",
+          campaign_title: ringOffer.dataset.offerRingLabel || "Pre-Approved Offer Call",
+        },
+      });
+      toast(`Ringing ${res.ring?.customer_name || "customer"} on Consumer App (${res.ring?.mobile || ""}) — pick up in /app!`, "ok");
+    } catch (err) { toast(err.message, "error"); }
+    return;
+  }
   const batch = t.closest("[data-offer-campaign-batch]");
   const all = t.closest("[data-offer-campaign]");
   if (batch || all) {
     let body;
-    if (batch) body = { batch_id: batch.dataset.offerCampaignBatch };
-    else if (state.offerFilters?.offer_type) body = { offer_type: state.offerFilters.offer_type };
-    else body = { offer_ids: (await api(`${CMS}/offers?status=GENERATED&limit=500`)).items.map((o) => o.offer_id) };
+    let ringTargets = [];
+    if (batch) {
+      body = { batch_id: batch.dataset.offerCampaignBatch };
+      ringTargets = (await api(`${CMS}/offers?status=GENERATED&limit=25`).catch(() => ({ items: [] }))).items || [];
+    } else if (state.offerFilters?.offer_type) {
+      body = { offer_type: state.offerFilters.offer_type };
+      ringTargets = (await api(`${CMS}/offers?status=GENERATED&offer_type=${encodeURIComponent(state.offerFilters.offer_type)}&limit=25`).catch(() => ({ items: [] }))).items || [];
+    } else {
+      ringTargets = (await api(`${CMS}/offers?status=GENERATED&limit=500`)).items || [];
+      body = { offer_ids: ringTargets.map((o) => o.offer_id) };
+    }
     try {
       const out = await api(`${CMS}/offers/campaign`, { method: "POST", body });
+      // Also ring queued customers on their logged-in Consumer App so any signed-in customer receives the call
+      for (const o of ringTargets.slice(0, 15)) {
+        api(`${CMS}/unhold/outbound/ring`, {
+          method: "POST",
+          body: {
+            account_id: o.account_id,
+            offer_id: o.offer_id,
+            mode: "OFFER_INTIMATION",
+            caller_label: "Sunrise Bank · Pre-Approved Offers",
+            campaign_title: o.label || "Pre-Approved Offer Call",
+          },
+        }).catch(() => {});
+      }
       closeModal();
-      toast(`${out.queued} call${out.queued === 1 ? "" : "s"} queued${out.skipped_for_care ? `; ${out.skipped_for_care} skipped for care` : ""}. Place them from Voice Agents → Outbound calls.`, "ok");
+      toast(`${out.queued} offer call${out.queued === 1 ? "" : "s"} launched & ringing on Consumer App!`, "ok");
       if (state.view === "offers") renderOffers();
     } catch (err) { toast(err.message, "error"); }
     return;

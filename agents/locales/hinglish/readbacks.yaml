@@ -8,7 +8,7 @@ CARD_ACTIVATION: Main {card} activate kar dunga. {effect} Kya main aage badhoon?
 CARD_PIN_RESET: Main aapke registered mobile par {card} ka naya PIN set karne ka link bhejunga. Kya main aage badhoon?
 CARD_UPGRADE_TO: Main {card} ko {variant} variant mein upgrade karne ka request karunga. {effect} Kya main aage badhoon?
 CARD_UPGRADE_NEXT: Main {card} ko agle variant mein upgrade karne ka request karunga. {effect} Kya main aage badhoon?
-SUPPLEMENTARY_CARD: Main aapke {relationship} {name} ke liye supplementary card ka request karunga. {effect} Kya main aage badhoon?
+SUPPLEMENTARY_CARD: Main is account par aapke naam ka ek aur supplementary card ka request karunga. {effect} Kya main aage badhoon?
 ADDON_CARD: Main aapke {relationship} {name} ke liye add-on card ka request karunga. {effect} Kya main aage badhoon?
 DOMESTIC_INTL_USAGE: Main {cards} par {scope} usage {state} kar dunga. {effect} Kya main aage badhoon?
 CHANNEL_LIMIT_TOGGLE: Main {channel} ko {state} kar dunga. {effect} Kya main aage badhoon?

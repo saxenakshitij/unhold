@@ -8,9 +8,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/console/styles.css?v=24" />
-<link rel="stylesheet" href="/console/workbench.css?v=49" />
+<link rel="stylesheet" href="/console/styles.css?v=25" />
+<link rel="stylesheet" href="/console/workbench.css?v=57" />
 <link rel="stylesheet" href="/console/txn_detail.css?v=3" />
+<link rel="stylesheet" href="/console/login.css?v=1" />
 <script>try{if(localStorage.getItem("unhold.theme")==="dark")document.documentElement.dataset.theme="dark";if(localStorage.getItem("unhold.rail")==="collapsed")document.documentElement.dataset.rail="collapsed";}catch(e){}</script>
 </head>
 <body>
@@ -30,6 +31,8 @@
   <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2l2-6 4 12 3-9 2 3h5"/></symbol>
   <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
@@ -61,11 +64,6 @@
     <nav class="nav" id="nav" aria-label="Modules">
     <div class="nav-group" data-group="work">
       <div class="nav-group-label">Work</div>
-      <a class="nav-item" href="#/home" data-view="home" title="Home">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-home"/></svg>
-        <span class="nav-text"><span class="nav-label">Home</span><span class="nav-hint">What needs doing now</span></span>
-        <span class="nav-count" data-count="home" hidden></span>
-      </a>
       <a class="nav-item" href="#/support" data-view="support" title="Account 360">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-user"/></svg>
         <span class="nav-text"><span class="nav-label">Account 360</span><span class="nav-hint">Find a customer, act on an account</span></span>
@@ -114,15 +112,10 @@
         <span class="nav-text"><span class="nav-label">Access Control</span><span class="nav-hint">Users, roles and permissions</span></span>
         <span class="nav-count" data-count="admin" hidden></span>
       </a>
-      <a class="nav-item" href="#/audit" data-view="audit" title="Audit Trail">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-list"/></svg>
-        <span class="nav-text"><span class="nav-label">Audit Trail</span><span class="nav-hint">Who changed what, and when</span></span>
-        <span class="nav-count" data-count="audit" hidden></span>
-      </a>
     </div>
-    <div class="nav-group" data-group="monitor">
-      <div class="nav-group-label">Agents</div>
-      <a class="nav-item" href="#/agents" data-view="agents" title="Voice Agents">
+    <div class="nav-group" data-group="inbound-agents">
+      <div class="nav-group-label">Inbound Agents</div>
+      <a class="nav-item" href="#/agents" data-view="agents" title="Inbound Voice Agents">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-mic"/></svg>
         <span class="nav-text"><span class="nav-label">Voice Agents</span><span class="nav-hint">Coordinator &amp; specialist roster</span></span>
         <span class="nav-count" data-count="agents" hidden></span>
@@ -132,66 +125,43 @@
         <span class="nav-text"><span class="nav-label">Agent Prompts</span><span class="nav-hint">Versions, pins and preview</span></span>
         <span class="nav-count" data-count="prompts" hidden></span>
       </a>
-      <a class="nav-item" href="#/calls" data-view="calls" title="Voice Sessions">
+      <a class="nav-item" href="#/footprint" data-view="footprint" title="Inbound Voice Footprint">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
-        <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Transcripts, issues &amp; human evals</span></span>
-        <span class="nav-count" data-count="calls" hidden></span>
-      </a>
-      <a class="nav-item" href="#/footprint" data-view="footprint" title="Voice Footprint">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-chart"/></svg>
         <span class="nav-text"><span class="nav-label">Voice Footprint</span><span class="nav-hint">Live caller &amp; last 10 sessions</span></span>
         <span class="nav-count" data-count="footprint" hidden></span>
       </a>
-      <a class="nav-item" href="#/agent-policies" data-view="agent-policies" title="Agent Policies">
+      <a class="nav-item" href="#/calls" data-view="calls" title="Inbound Voice Sessions">
+        <svg class="nav-icon" aria-hidden="true"><use href="#i-list"/></svg>
+        <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Replay, transcripts &amp; human QA</span></span>
+        <span class="nav-count" data-count="calls" hidden></span>
+      </a>
+      <a class="nav-item" href="#/agent-policies" data-view="agent-policies" title="Inbound Agent Policies">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-doc"/></svg>
         <span class="nav-text"><span class="nav-label">Agent Policies</span><span class="nav-hint">Support, waiver &amp; agentic rules</span></span>
         <span class="nav-count" data-count="agent-policies" hidden></span>
       </a>
     </div>
-    <div class="nav-group" data-group="collections-voice">
-      <div class="nav-group-label">Collections Voice</div>
-      <a class="nav-item" href="#/cv-studio" data-view="cv-studio" title="Agent Studio">
+    <div class="nav-group" data-group="outbound-agents">
+      <div class="nav-group-label">Outbound Agents</div>
+      <a class="nav-item" href="#/cv-studio" data-view="cv-studio" title="Outbound Voice Agents">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-mic"/></svg>
-        <span class="nav-text"><span class="nav-label">Agent Studio</span><span class="nav-hint">Configure, test and publish agents</span></span>
+        <span class="nav-text"><span class="nav-label">Voice Agents</span><span class="nav-hint">Collections &amp; Offers agent studio</span></span>
         <span class="nav-count" data-count="cv-studio" hidden></span>
       </a>
-      <a class="nav-item" href="#/cv-campaigns" data-view="cv-campaigns" title="Campaigns">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-phone"/></svg>
-        <span class="nav-text"><span class="nav-label">Campaigns</span><span class="nav-hint">Audience, strategy, launch, monitor</span></span>
-        <span class="nav-count" data-count="cv-campaigns" hidden></span>
-      </a>
-      <a class="nav-item" href="#/cv-footprint" data-view="cv-footprint" title="Voice Footprint">
+      <a class="nav-item" href="#/cv-footprint" data-view="cv-footprint" title="Outbound Voice Footprint">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
-        <span class="nav-text"><span class="nav-label">Voice Footprint</span><span class="nav-hint">Call a queued customer</span></span>
+        <span class="nav-text"><span class="nav-label">Voice Footprint</span><span class="nav-hint">Live call or ring consumer app</span></span>
         <span class="nav-count" data-count="cv-footprint" hidden></span>
       </a>
-      <a class="nav-item" href="#/cv-sessions" data-view="cv-sessions" title="Sessions">
+      <a class="nav-item" href="#/cv-sessions" data-view="cv-sessions" title="Outbound Voice Sessions">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-list"/></svg>
-        <span class="nav-text"><span class="nav-label">Sessions</span><span class="nav-hint">Transcripts, outcomes, QA</span></span>
+        <span class="nav-text"><span class="nav-label">Voice Sessions</span><span class="nav-hint">Unified replay, transcripts &amp; QA</span></span>
         <span class="nav-count" data-count="cv-sessions" hidden></span>
       </a>
-    </div>
-    <div class="nav-group" data-group="offer-calls">
-      <div class="nav-group-label">Offer Calls</div>
-      <a class="nav-item" href="#/of-studio" data-view="of-studio" title="Agent Studio">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-mic"/></svg>
-        <span class="nav-text"><span class="nav-label">Agent Studio</span><span class="nav-hint">Configure, test and publish agents</span></span>
-        <span class="nav-count" data-count="of-studio" hidden></span>
-      </a>
-      <a class="nav-item" href="#/of-campaigns" data-view="of-campaigns" title="Campaigns">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-phone"/></svg>
-        <span class="nav-text"><span class="nav-label">Campaigns</span><span class="nav-hint">Audience, strategy, launch, monitor</span></span>
-        <span class="nav-count" data-count="of-campaigns" hidden></span>
-      </a>
-      <a class="nav-item" href="#/of-footprint" data-view="of-footprint" title="Voice Footprint">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
-        <span class="nav-text"><span class="nav-label">Voice Footprint</span><span class="nav-hint">Call a queued customer</span></span>
-        <span class="nav-count" data-count="of-footprint" hidden></span>
-      </a>
-      <a class="nav-item" href="#/of-sessions" data-view="of-sessions" title="Sessions">
-        <svg class="nav-icon" aria-hidden="true"><use href="#i-list"/></svg>
-        <span class="nav-text"><span class="nav-label">Sessions</span><span class="nav-hint">Transcripts, outcomes, QA</span></span>
-        <span class="nav-count" data-count="of-sessions" hidden></span>
+      <a class="nav-item" href="#/cv-campaigns" data-view="cv-campaigns" title="Outbound Campaigns &amp; Policies">
+        <svg class="nav-icon" aria-hidden="true"><use href="#i-doc"/></svg>
+        <span class="nav-text"><span class="nav-label">Campaigns &amp; Policies</span><span class="nav-hint">Campaigns, strategies &amp; bank rules</span></span>
+        <span class="nav-count" data-count="cv-campaigns" hidden></span>
       </a>
     </div>
     <div class="nav-group" data-group="sandbox">
@@ -216,16 +186,28 @@
   <main class="main" id="main-content">
     <header class="topbar">
       <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+      <button class="cmdk-btn" id="cmdk-open" type="button" aria-label="Search accounts, pages and actions" title="Quick search &amp; commands (⌘K or /)">
+        <svg aria-hidden="true"><use href="#i-search"/></svg>
+        <span>Search accounts, #IDs, pages…</span>
+        <kbd>⌘K</kbd>
+      </button>
       <div class="topbar-right">
         <div id="last-op-chip" class="op-chip" hidden title="Inspect last operation read-back"></div>
-        <button class="icon-btn" id="activity-open" type="button" aria-label="Recent activity" title="Recent activity">
-          <svg aria-hidden="true"><use href="#i-activity"/></svg>
-        </button>
+        <button class="btn btn-secondary btn-sm" id="guide-open" type="button" title="How to use Unhold Console &amp; Consumer App">Starter Guide</button>
+        <button class="icon-btn" id="shortcuts-open" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" style="font-family:var(--mono);font-size:13px;font-weight:700">?</button>
         <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
           <svg aria-hidden="true"><use href="#i-moon"/></svg>
         </button>
         <div id="account-chip" class="account-chip is-empty">No account selected</div>
-        <label class="operator" title="Switch active operator to test maker-checker &amp; RBAC permissions">
+        <div id="console-session-pill" class="session-pill" hidden>
+          <span class="session-avatar" aria-hidden="true">U</span>
+          <span class="session-meta">
+            <span class="session-name">Operator</span>
+            <span class="session-role">Role</span>
+          </span>
+          <button type="button" class="session-signout" id="console-signout-btn" title="Switch persona or sign out">Sign out</button>
+        </div>
+        <label class="operator" title="Switch active operator to test maker-checker &amp; RBAC permissions" style="display:none">
           <span>Actor</span>
           <select id="operator-select">
             <option value="admin" selected>admin</option>
@@ -241,12 +223,6 @@
     </header>
 
 <div class="content">
-      <section id="view-home" class="view">
-        <div class="view-head"><h1>Home</h1>
-          <p class="view-sub">Your approvals, breaches and follow-ups for today. Start here.</p></div>
-        <div id="home-body"></div>
-      </section>
-
       <section id="view-disputes" class="view">
         <div class="view-head"><h1>Disputes</h1>
           <p class="view-sub">Every chargeback across the book. Move each one to a decision before its stage deadline.</p></div>
@@ -260,26 +236,50 @@
       </section>
 
       <section id="view-cv-studio" class="view">
-        <div class="view-head"><h1>Agent Studio</h1>
-          <p class="view-sub">Create collections voice agents, write their instructions and guardrails, and publish them. Campaigns use only published versions. Bank settings are on the second tab.</p></div>
+        <div class="view-head ops-bar">
+          <div>
+            <h1>Outbound Agent Studio &amp; Policies</h1>
+            <p class="view-sub">Unified outbound voice studio: switch between Collections and Offer Calls to configure agents, instructions, guardrails, and type-specific bank policies.</p>
+          </div>
+          <div class="btn-row" data-outbound-switcher="1" role="group" aria-label="Outbound agent type">
+            <button type="button" class="pill is-active" data-outbound-kind="COLLECTIONS">Collections</button>
+            <button type="button" class="pill" data-outbound-kind="OFFERS">Offers</button>
+          </div>
+        </div>
         <div id="cv-studio-body"></div>
       </section>
 
       <section id="view-cv-campaigns" class="view">
-        <div class="view-head"><h1>Campaigns</h1>
-          <p class="view-sub">Choose a CMS segment and a published agent, set the calling strategy, launch, then monitor each running campaign.</p></div>
+        <div class="view-head ops-bar">
+          <div>
+            <h1>Outbound Campaigns</h1>
+            <p class="view-sub">Choose an outbound type (Collections or Offers), select a segment and published agent, configure calling strategy, launch, and monitor live performance.</p>
+          </div>
+          <div class="btn-row" data-outbound-switcher="1" role="group" aria-label="Outbound campaign type">
+            <button type="button" class="pill is-active" data-outbound-kind="COLLECTIONS">Collections</button>
+            <button type="button" class="pill" data-outbound-kind="OFFERS">Offers</button>
+          </div>
+        </div>
         <div id="cv-campaigns-body"></div>
       </section>
 
       <section id="view-cv-footprint" class="view">
-        <div class="view-head"><h1>Voice Footprint</h1>
-          <p class="view-sub">Start a simulated outbound call with a collections campaign's published agent, play the customer, and see the promise, case or callback it records.</p></div>
+        <div class="view-head ops-bar">
+          <div>
+            <h1>Outbound Voice Footprint</h1>
+            <p class="view-sub">Place a live internet voice call or ring the customer's Consumer App directly from any launched Collections or Offers campaign.</p>
+          </div>
+          <div class="btn-row" data-outbound-switcher="1" role="group" aria-label="Outbound footprint type">
+            <button type="button" class="pill is-active" data-outbound-kind="COLLECTIONS">Collections</button>
+            <button type="button" class="pill" data-outbound-kind="OFFERS">Offers</button>
+          </div>
+        </div>
         <div id="cv-footprint-body"></div>
       </section>
 
       <section id="view-cv-sessions" class="view">
-        <div class="view-head"><h1>Sessions</h1>
-          <p class="view-sub">Every collections conversation from the dialler and from Voice Footprint: transcript, agent actions, outcome, mood and human QA.</p></div>
+        <div class="view-head"><h1>Outbound Voice Sessions</h1>
+          <p class="view-sub">Unified session log across Collections and Offer Calls: audio playback, transcripts, agent tool actions, outcomes, mood, and human QA.</p></div>
         <div id="cv-sessions-body"></div>
       </section>
 
@@ -302,15 +302,9 @@
       </section>
 
       <section id="view-of-sessions" class="view">
-        <div class="view-head"><h1>Sessions</h1>
-          <p class="view-sub">Every offer conversation from the dialler and from Voice Footprint: transcript, agent actions, recorded intent, mood and human QA.</p></div>
+        <div class="view-head"><h1>Voice Sessions</h1>
+          <p class="view-sub">Replay an offer call, read its transcript and see the intent its campaign recorded.</p></div>
         <div id="of-sessions-body"></div>
-      </section>
-
-      <section id="view-audit" class="view">
-        <div class="view-head"><h1>Audit Trail</h1>
-          <p class="view-sub">Every change to money, accounts, requests, access and configuration — who did it, with what input.</p></div>
-        <div id="audit-body"></div>
       </section>
 
       <section id="view-support" class="view">
@@ -386,20 +380,20 @@
         <div id="agent-policies-body"></div>
       </section>
 
-      <section id="view-agents" class="view">
-        <div class="view-head">
-          <h1>Voice Agents</h1>
-          <p class="view-sub">How each voice agent is performing and what it changed in the core.</p>
-        </div>
-        <div id="agents-body"></div>
-      </section>
-
       <section id="view-prompts" class="view">
         <div class="view-head">
           <h1>Agent Prompts</h1>
           <p class="view-sub">Each agent's prompt is versioned and pinned. A change reaches an agent only through its own evaluated, second-person-approved release.</p>
         </div>
         <div id="prompts-body"></div>
+      </section>
+
+      <section id="view-agents" class="view">
+        <div class="view-head">
+          <h1>Voice Agents</h1>
+          <p class="view-sub">How each voice agent is performing and what it changed in the core.</p>
+        </div>
+        <div id="agents-body"></div>
       </section>
 
       <section id="view-calls" class="view">
@@ -440,21 +434,123 @@
   </div>
 </div>
 
-<div id="drawer" class="drawer" hidden></div>
 <div id="cmdk" class="cmdk-backdrop" hidden></div>
-<script src="/console/voice_studio.js?v=32"></script>
-<script src="/console/app.js?v=43"></script>
-<script src="/console/workbench.js?v=40"></script>
-<script src="/console/enhance.js?v=40"></script>
+
+<!-- Benchmarked Institutional Console Login Gate -->
+<div id="console-login-gate" class="login-gate" hidden role="dialog" aria-modal="true" aria-labelledby="login-heading">
+  <section class="login-brand-pane" aria-label="Unhold Platform">
+    <div class="login-brand-top">
+      <div class="login-logo">
+        <div class="login-logo-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M6 5v9a6 6 0 0 0 12 0V5" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="18" cy="5" r="2.2" fill="#10B981"/>
+          </svg>
+        </div>
+        <div>
+          <div class="login-logo-name">Unhold</div>
+          <div class="login-logo-sub">Credit Core &amp; Ops</div>
+        </div>
+      </div>
+      <div class="login-status-pill"><span class="dot" aria-hidden="true"></span> Core Ledger · INR</div>
+    </div>
+
+    <div class="login-hero">
+      <span class="login-eyebrow">Operations Console</span>
+      <h1>Precision Credit Core &amp; Voice Operations</h1>
+      <p>Sign in with your team credentials to manage customer accounts, maker-checker approvals, deterministic policies, and AI voice campaigns under strict RBAC governance.</p>
+      <div class="login-pillars">
+        <div class="login-pillar">
+          <div class="login-pillar-ico"><svg aria-hidden="true"><use href="#i-shield"/></svg></div>
+          <div>
+            <h3>11 Pre-Configured Role Personas &amp; Teams</h3>
+            <p>Scoped permissions across Support, Back-Office Approvals, Risk, Collections, Growth Offers, Voice AI, Product Maker/Checker, and Compliance Audit.</p>
+          </div>
+        </div>
+        <div class="login-pillar">
+          <div class="login-pillar-ico"><svg aria-hidden="true"><use href="#i-mic"/></svg></div>
+          <div>
+            <h3>Inbound &amp; Outbound AI Voice Estate</h3>
+            <p>Live bidirectional Gemini voice agents with real-time core ledger tools, collections calling queues, and WhatsApp-style consumer app ringing.</p>
+          </div>
+        </div>
+        <div class="login-pillar">
+          <div class="login-pillar-ico"><svg aria-hidden="true"><use href="#i-flask"/></svg></div>
+          <div>
+            <h3>Double-Entry Core &amp; Time-Travel Simulator</h3>
+            <p>Every fee, bill, loan offer, and delinquency bucket is computed through the real EOD/SOD batch engine with DR = CR verification.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="login-brand-foot">
+      <span>Synthetic Core · Maker-Checker Enforced</span>
+      <a href="/app/" target="_blank" rel="noreferrer">Open Consumer App ↗</a>
+    </div>
+  </section>
+
+  <section class="login-form-pane">
+    <div class="login-card">
+      <div class="login-card-head">
+        <h2 id="login-heading">Sign in to Unhold Console</h2>
+        <p>Use your work email or username, or select any seeded team persona below.</p>
+      </div>
+
+      <form id="console-login-form" class="login-form" novalidate>
+        <div class="field">
+          <label for="login-identifier">Work email or username</label>
+          <input id="login-identifier" type="text" autocomplete="username" placeholder="e.g. admin@unhold.bank or priya.sharma" required />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <div class="login-pw-wrap">
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter workspace password" required />
+            <button type="button" class="login-pw-toggle" id="login-pw-toggle">Show</button>
+          </div>
+        </div>
+        <div class="login-hint-row">
+          <span>Workspace demo password: <code id="login-pw-hint">unhold2026</code></span>
+        </div>
+        <div id="login-error" class="login-error" role="alert" hidden></div>
+        <button type="submit" class="btn login-submit" id="login-submit">Sign in to Console</button>
+      </form>
+
+      <div class="login-divider">or quick sign-in as a persona</div>
+
+      <div class="persona-tools">
+        <input id="login-persona-search" type="search" class="search-input persona-search" placeholder="Filter by name, role, or team…" aria-label="Filter personas" />
+        <div class="persona-filters" id="login-persona-filters">
+          <button type="button" class="pill is-active" data-persona-filter="all">All</button>
+          <button type="button" class="pill" data-persona-filter="admin">Admin &amp; Ops</button>
+          <button type="button" class="pill" data-persona-filter="support">Support &amp; Risk</button>
+          <button type="button" class="pill" data-persona-filter="collections">Collections</button>
+          <button type="button" class="pill" data-persona-filter="growth">Offers &amp; Voice</button>
+          <button type="button" class="pill" data-persona-filter="product">Product &amp; Audit</button>
+        </div>
+      </div>
+
+      <div id="login-persona-grid" class="persona-grid" aria-label="Workspace personas">
+        <div class="muted" style="grid-column:1/-1;text-align:center;padding:16px;font-size:12.5px">Loading personas…</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="/console/voice_studio.js?v=33"></script>
+<script src="/console/app.js?v=45"></script>
+<script src="/console/workbench.js?v=45"></script>
+<script src="/console/enhance.js?v=47"></script>
 <script src="/console/voice_harness.js?v=5"></script>
-<script src="/console/offers.js?v=24"></script>
+<script src="/console/offers.js?v=25"></script>
 <script src="/console/languages.js?v=2"></script>
 <script src="/console/txn_detail.js?v=7"></script>
-<script src="/console/cv-studio.js?v=44"></script>
-<script src="/console/cv-campaigns.js?v=44"></script>
+<script src="/console/cv-studio.js?v=46"></script>
+<script src="/console/cv-campaigns.js?v=46"></script>
 <script src="/console/of-pages.js?v=42"></script>
-<script src="/console/cv-footprint.js?v=6"></script>
-<script src="/console/cv-sessions.js?v=1"></script>
+<script src="/console/cv-footprint.js?v=12"></script>
+<script src="/console/cv-sessions.js?v=9"></script>
 <script src="/console/prompts.js?v=3"></script>
+<script src="/console/login.js?v=1"></script>
 </body>
 </html>

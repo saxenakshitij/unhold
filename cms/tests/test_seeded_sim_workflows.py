@@ -19,7 +19,10 @@ def test_seeded_simulator_workflows_clean_and_generate_balanced_data(client, ses
     wf_list = client.get("/api/cms/v1/simulations/workflows")
     assert wf_list.status_code == 200
     items = wf_list.json()["items"]
-    assert len(items) == 14
+    from cms.services.sim_workflows import SEEDED_WORKFLOWS
+    assert [w["code"] for w in items] == [w.code for w in SEEDED_WORKFLOWS]
+    assert {"WF_OUTBOUND_LOAN_OFFERS_READY", "WF_OUTBOUND_COLLECTIONS_CALLING_READY"} <= {w["code"] for w in items}
+    assert all(w["customer_name"] and w["mobile"] for w in items)
 
     # 2. Clean transactional data & run a healthy + auth-hold workflow via API
     run_resp = client.post(

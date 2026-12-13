@@ -1869,6 +1869,53 @@ class Offer(Base, TimestampMixin):
     decline_reason: Mapped[str | None] = mapped_column(String(200))
 
 
+class VideoKycSession(Base, TimestampMixin):
+    """RBI Master Direction V-CIP (Video-based Customer Identification Process) session."""
+
+    __tablename__ = "video_kyc_session"
+
+    vkyc_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    customer_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    account_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    customer_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    mobile_number: Mapped[str | None] = mapped_column(String(24))
+
+    ovd_type: Mapped[str] = mapped_column(String(32), default="PAN")  # PAN | PASSPORT | DRIVING_LICENCE | VOTER_ID | MASKED_AADHAAR
+    status: Mapped[str] = mapped_column(String(24), default="STARTED", index=True)  # STARTED | LIVENESS_PASSED | PENDING_AUDIT | APPROVED | REJECTED
+
+    # RBI V-CIP Consent, Geo-Tagging & Network Compliance
+    consent_given: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    geo_lat: Mapped[float | None] = mapped_column(Float)
+    geo_lng: Mapped[float | None] = mapped_column(Float)
+    geo_accuracy_m: Mapped[float | None] = mapped_column(Float)
+    geo_in_india: Mapped[bool] = mapped_column(Boolean, default=True)
+    client_ip: Mapped[str | None] = mapped_column(String(64))
+
+    # Dynamic Liveness Challenge & Vision Results
+    liveness_code: Mapped[str] = mapped_column(String(12), default="0000")
+    liveness_prompt: Mapped[str] = mapped_column(String(240), default="")
+    liveness_passed: Mapped[bool] = mapped_column(Boolean, default=False)
+    liveness_result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    # OVD Verification & Real-Time Face-to-OVD Match
+    ovd_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    ovd_result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    face_match_verdict: Mapped[str | None] = mapped_column(String(24))  # MATCH | BORDERLINE | MISMATCH
+    face_match_score: Mapped[int | None] = mapped_column(Integer)  # 0..100
+    face_match_result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    # Captured JPEG snapshots (data URLs / base64) for RBI Concurrent Audit
+    selfie_b64: Mapped[str | None] = mapped_column(Text)
+    ovd_image_b64: Mapped[str | None] = mapped_column(Text)
+
+    # RBI Mandatory Concurrent Audit (Maker-Checker)
+    audit_decision: Mapped[str | None] = mapped_column(String(24))  # APPROVED | REJECTED
+    audited_by: Mapped[str | None] = mapped_column(String(80))
+    audit_notes: Mapped[str | None] = mapped_column(String(600))
+    audited_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
 # Registered at the end so the mapper classes exist before the listeners attach.
 import cms.models_agent  # noqa: E402,F401  (voice agent platform tables)
 import cms.models_collections  # noqa: E402,F401  (collections voice agents & campaigns)

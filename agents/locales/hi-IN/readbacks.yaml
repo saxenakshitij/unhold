@@ -8,7 +8,7 @@ CARD_ACTIVATION: मैं {card} चालू कर दूँगा। {effect
 CARD_PIN_RESET: मैं आपके रजिस्टर्ड मोबाइल पर {card} का नया पिन सेट करने का लिंक भेजूँगा। क्या मैं आगे बढ़ूँ?
 CARD_UPGRADE_TO: मैं {card} को {variant} वेरिएंट में अपग्रेड करने का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
 CARD_UPGRADE_NEXT: मैं {card} को अगले वेरिएंट में अपग्रेड करने का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
-SUPPLEMENTARY_CARD: मैं आपके {relationship} {name} के लिए सप्लीमेंट्री कार्ड का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
+SUPPLEMENTARY_CARD: मैं इस अकाउंट पर आपके नाम से एक और सप्लीमेंट्री कार्ड का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
 ADDON_CARD: मैं आपके {relationship} {name} के लिए ऐड-ऑन कार्ड का अनुरोध करूँगा। {effect} क्या मैं आगे बढ़ूँ?
 DOMESTIC_INTL_USAGE: मैं {cards} पर {scope} उपयोग {state} कर दूँगा। {effect} क्या मैं आगे बढ़ूँ?
 CHANNEL_LIMIT_TOGGLE: मैं {channel} को {state} कर दूँगा। {effect} क्या मैं आगे बढ़ूँ?

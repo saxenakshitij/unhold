@@ -288,6 +288,26 @@ def record(suite: Suite, *, triggered_by: str) -> str:
         return run_row.eval_run_id
 
 
+def export_run(eval_run_id: str) -> dict[str, Any]:
+    """One recorded run as plain JSON, so a run made on a scratch database can be imported into
+    another (the console's evaluation screen). Everything in it is already masked."""
+    with session_scope() as db:
+        run = db.get(EvalRun, eval_run_id)
+        rows = db.execute(
+            select(EvalResult, EvalCase.case_key).join(EvalCase, EvalCase.eval_case_id == EvalResult.eval_case_id)
+            .where(EvalResult.eval_run_id == eval_run_id)).all()
+        return {
+            "engine": run.engine, "model": run.model, "git_sha": run.git_sha,
+            "config_hashes": list(run.config_hashes or []), "cost_usd_micros": run.cost_usd_micros,
+            "started_at": run.started_at.isoformat() if run.started_at else None,
+            "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+            "results": [{"case_key": key, "passed": r.passed, "score_bp": r.score_bp,
+                         "actual": r.actual, "failure_reason": r.failure_reason,
+                         "evaluator": r.evaluator, "latency_ms": r.latency_ms,
+                         "input_tokens": r.input_tokens, "output_tokens": r.output_tokens}
+                        for r, key in rows]}
+
+
 def transcript(result: CaseResult) -> str:
     """The conversation, the tool calls and the records, for reading a failing case."""
     run = result.run

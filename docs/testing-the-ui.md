@@ -23,6 +23,7 @@ identify with the date of birth or father's name, which never change). A live mo
 | Talk to the inbound agent (text) | **Voice Agents** (left menu, under AGENTS) -> scroll to the card **Google ADK Multi-Agent Console** -> pick the account, set the mode to **Inbound voice harness**, **New call (voice harness)**, type, **Send to ADK Agent** |
 | See what the agents did | **Voice Sessions** (`#/calls`): transcript, agent, state, tool calls, actions |
 | See each agent's work and numbers | **Voice Agents** (`#/agents`): coordinator, 7 specialists and the outbound agents |
+| See how the agents score on their test conversations, or run the evals | **Agent Evals** (`#/evals`): every run with its pass rate, failures first, a conversation view per case, compare two runs, a pass-rate trend; **Run evaluations** starts a scripted run (free, about a minute) or a live run (real Gemini model, costs money, confirmed first) |
 | See and release prompts and agent versions | **Agent Prompts** (`#/prompts`): components, versions, eval runs, activate and roll back (maker and checker are different people) |
 | Place an outbound call | **Account 360** -> pick the account -> Overview tab -> the outbound tabs (Unusual spend, Activation, Offers, Surplus refund, Dispute form, Collections, Pre-due) -> **Call now** |
 | Speak to the inbound agent | **Voice Agents** -> same card, panel **Voice call (harness)** (section 6). It uses the account and language picked in the card above it |
@@ -141,6 +142,30 @@ Known limits:
 - Unit tests for the pure parts (resampler, voice detector, message handling): open
   `/console/tests/voice_harness_test.html`, or `node --test crm/web/tests/voice_harness.test.mjs`.
 - To try the panel without the server voice layer: `scripts/voice_fake_server.py` (see its header).
+
+## 7a. Agent Evals (run and read the evaluations)
+
+**Agent Evals** (left menu, under the inbound agents, next to Agent Prompts).
+
+- **Run evaluations:** pick scripted or live, optionally one agent, one language or one severity. The
+  card says how many cases would run and, for live, the estimated cost and minutes. A **scripted** run
+  uses a fake scripted model: free, about a minute, it checks routing, verification, read-back and yes,
+  exactly-once writes, refusals and no invented figures. A **live** run calls the real Gemini model for
+  every case and a second model call judges the answer; it needs `GEMINI_API_KEY`, shows the estimate
+  and asks "Yes, spend it" before it starts (a full live run is roughly 420 cases, about $1 and 20
+  minutes, 4 agents at a time). Only one run at a time; **Cancel** stops it and records nothing.
+- A run is played by child processes on a scratch database, so it **never touches the demo data**.
+  Only its results are copied into this database. The job lives in memory: restarting the server
+  while a run is going loses it.
+- **Read a run:** headline, then breakdowns (dimension, agent, language, category, severity), then the
+  **failures first** (critical and high first) with the reason, and a click on any case shows the caller
+  lines and the agent's replies, the tools it used, the records it created and each check.
+- **Compare** two runs (what regressed, what was fixed) and the **trend** of the pass rate.
+- Permissions: `evals.view_evals` to read, `evals.run_evals` for a scripted run, `evals.run_evals_live`
+  for a live run. The admin and the voice operations lead have all three; the agent maker and checker
+  can run scripted but not live.
+- From the terminal: `make eval` still prints the report; `scripts/run_evals.py --export-json run.json`
+  then `scripts/import_evals.py run.json` puts that run on the screen.
 
 ## 7. What to look at when something looks wrong
 

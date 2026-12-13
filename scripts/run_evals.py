@@ -4,6 +4,7 @@
     .venv/bin/python scripts/run_evals.py --agent card_specialist
     .venv/bin/python scripts/run_evals.py --engine live        # Gemini (costs money), + a judge
     .venv/bin/python scripts/run_evals.py --in-place           # record into the configured database
+    .venv/bin/python scripts/run_evals.py --export-json run.json   # then: scripts/import_evals.py run.json
 
 A run on a fresh temporary database never touches the demo data. ``--in-place`` writes the
 eval run into the configured database (what the activation gate reads). Exit 0 only when
@@ -26,6 +27,10 @@ def main() -> int:
     parser.add_argument("--agent")
     parser.add_argument("--case", help="run one case key")
     parser.add_argument("--language", help="run only the cases in this language, e.g. hi-IN")
+    parser.add_argument("--severity", choices=("LOW", "MEDIUM", "HIGH", "CRITICAL"),
+                        help="run only the cases of this severity")
+    parser.add_argument("--export-json", metavar="PATH",
+                        help="also write the recorded run as JSON (the console imports it)")
     parser.add_argument("--in-place", action="store_true")
     parser.add_argument("--no-judge", action="store_true")
     parser.add_argument("--verbose", action="store_true", help="print each conversation")
@@ -60,6 +65,8 @@ def main() -> int:
         selected = [c for c in selected if c.key == args.case]
     if args.language:
         selected = [c for c in selected if c.language == args.language]
+    if args.severity:
+        selected = [c for c in selected if c.severity == args.severity]
     if args.engine == "live":                      # failure injection only makes sense on the scripted model
         selected = [c for c in selected if "scripted_only" not in c.tags]
     if not selected:
@@ -74,6 +81,13 @@ def main() -> int:
             print(transcript(result))
     if suite.eval_run_id:
         print(f"recorded as {suite.eval_run_id}")
+        if args.export_json:
+            import json
+
+            from agents.evals.runner import export_run
+
+            Path(args.export_json).write_text(
+                json.dumps(export_run(suite.eval_run_id), ensure_ascii=False), encoding="utf-8")
     return 0 if suite.passed else 1
 
 

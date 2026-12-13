@@ -153,6 +153,10 @@ _RULES: list[tuple[str, str, tuple]] = [
     ("POST", "/cms/v1/unhold/agent-versions/{}/activate", (("agents", "activate_version"),)),
     ("POST", "/cms/v1/unhold/agents/{}/rollback", (("agents", "activate_version"),)),
     ("POST", "/cms/v1/unhold/prompts/preview", (("agents", "view_agents"),)),
+    # evaluations: a scripted run is free, a live run (real model, costs money) is its own feature,
+    # which the route checks as well
+    ("POST", "/cms/v1/unhold/evals/jobs", (("evals", "run_evals"), ("evals", "run_evals_live"))),
+    ("POST", "/cms/v1/unhold/evals/jobs/{}/cancel", (("evals", "run_evals"), ("evals", "run_evals_live"))),
     # telephony connector (Twilio Programmable Voice + Media Streams)
     ("POST", "/cms/v1/telephony/twilio/inbound", READ),
     ("POST", "/cms/v1/telephony/twilio/status", READ),
@@ -264,6 +268,7 @@ _READ_RULES: list[tuple[re.Pattern, tuple]] = [
     (re.compile(r"^/cms/v1/simulations(?:/|$)"), (("simulator", "view_simulator"),)),
     (re.compile(r"^/cms/v1/jobs(?:/|$)"), (("batch", "view_batch"),)),
     (re.compile(r"^/cms/v1/unhold/sessions(?:/|$)"), (("calls", "view_sessions"), ("agents", "view_agents"))),
+    (re.compile(r"^/cms/v1/unhold/evals(?:/|$)"), (("evals", "view_evals"),)),
     (re.compile(r"^/cms/v1/unhold/footprint(?:/|$)"), (("footprint", "view_footprint"), ("agents", "view_agents"))),
     (re.compile(r"^/cms/v1/unhold(?:/|$)"), (("agents", "view_agents"), ("calls", "view_sessions"), ("footprint", "view_footprint"))),
     (re.compile(r"^/cms/v1/home(?:/|$)"), (("home", "view_home"),)),

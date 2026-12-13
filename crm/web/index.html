@@ -125,6 +125,11 @@
         <span class="nav-text"><span class="nav-label">Agent Prompts</span><span class="nav-hint">Versions, pins and preview</span></span>
         <span class="nav-count" data-count="prompts" hidden></span>
       </a>
+      <a class="nav-item" href="#/evals" data-view="evals" title="Agent Evals">
+        <svg class="nav-icon" aria-hidden="true"><use href="#i-chart"/></svg>
+        <span class="nav-text"><span class="nav-label">Agent Evals</span><span class="nav-hint">Runs, results and live checks</span></span>
+        <span class="nav-count" data-count="evals" hidden></span>
+      </a>
       <a class="nav-item" href="#/footprint" data-view="footprint" title="Inbound Voice Footprint">
         <svg class="nav-icon" aria-hidden="true"><use href="#i-wave"/></svg>
         <span class="nav-text"><span class="nav-label">Voice Footprint</span><span class="nav-hint">Live caller &amp; last 10 sessions</span></span>
@@ -380,6 +385,14 @@
         <div id="agent-policies-body"></div>
       </section>
 
+      <section id="view-evals" class="view">
+        <div class="view-head">
+          <h1>Agent Evals</h1>
+          <p class="view-sub">How well each voice agent does on its test conversations: run them, read the failures and compare runs. A scripted run is free; a live run uses the real model and costs money.</p>
+        </div>
+        <div id="evals-body"></div>
+      </section>
+
       <section id="view-prompts" class="view">
         <div class="view-head">
           <h1>Agent Prompts</h1>
@@ -551,6 +564,7 @@
 <script src="/console/cv-footprint.js?v=12"></script>
 <script src="/console/cv-sessions.js?v=9"></script>
 <script src="/console/prompts.js?v=3"></script>
+<script src="/console/evals.js?v=1"></script>
 <script src="/console/login.js?v=1"></script>
 </body>
 </html>
